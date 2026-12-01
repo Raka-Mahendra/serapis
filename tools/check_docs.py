@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 IGNORED_DIRS = {".git", "node_modules", "target", "build", "dist", "out", ".venv"}
-TEXT_SUFFIXES = {".md", ".yml", ".yaml", ".py", ".toml", ".txt", ".json"}
+TEXT_SUFFIXES = {".md", ".yml", ".yaml", ".py", ".toml", ".txt", ".json", ".rs"}
 SKIP_PREFIXES = ("http://", "https://", "mailto:", "tel:")
 
 # Menangkap target pada [teks](target) maupun ![alt](target).

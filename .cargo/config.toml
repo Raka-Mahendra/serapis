@@ -1,0 +1,4 @@
+# Alias tunggal supaya perintah pengembangan sama di Windows dan Linux.
+# Semua yang dirujuk di docs/plans/ memakai `cargo xtask ...`, bukan jalur skrip.
+[alias]
+xtask = "run --quiet --package xtask --"

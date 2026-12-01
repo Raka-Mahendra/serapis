@@ -8,13 +8,17 @@ Desktop.ini
 .idea/
 *.swp
 
-# Build output (disiapkan untuk M0+)
+# Build output
 build/
 target/
 dist/
 out/
 
-# Artefak besar — tidak pernah masuk repo
+# Jalur kerja M0: hasil pengukuran dan log mentah tidak masuk repo
+run/
+*.snap/
+
+# Artefak besar: tidak pernah masuk repo
 *.img
 *.qcow2
 *.iso
