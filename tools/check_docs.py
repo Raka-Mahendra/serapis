@@ -21,7 +21,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-IGNORED_DIRS = {".git", "node_modules", "target", "build", "dist", "out", ".venv"}
+# `run/` berisi artefak lokal (help, log, image) yang tidak masuk git; isinya
+# mengikuti alat yang menghasilkannya dan tidak tunduk pada aturan dokumentasi.
+IGNORED_DIRS = {
+    ".git",
+    "node_modules",
+    "target",
+    "build",
+    "dist",
+    "out",
+    ".venv",
+    "run",
+}
 TEXT_SUFFIXES = {".md", ".yml", ".yaml", ".py", ".toml", ".txt", ".json", ".rs"}
 SKIP_PREFIXES = ("http://", "https://", "mailto:", "tel:")
 

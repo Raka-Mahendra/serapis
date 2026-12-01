@@ -99,7 +99,7 @@ distribusi (keputusan D8; alasan GPL ada di
 | 1 | Bekukan crosvm dan rekam flag | 0,5 | `docs/reference/crosvm-flags.md` berisi versi + flag |
 | 2 | Baseline Linux dengan Cuttlefish | 1 | `launch_cvd` mencapai home screen |
 | 3 | Replay argv crosvm secara manual | 1 | boot headless tanpa Cuttlefish |
-| 4 | `adb` dari host lewat slirp | 1 | `adb shell getprop sys.boot_completed` = `1` |
+| 4 | `adb` dari host (**terblokir**: `--net slirp` tidak ada) | 1 | `adb shell getprop sys.boot_completed` = `1` |
 | 5 | `screencap` | 0,5 | PNG tidak kosong |
 | 6 | Lima kanal `hvc` | 0,5 | `/dev/hvc0`–`/dev/hvc4` ada dan bisa ditulis |
 | 7 | `crosvm_control` pause/resume | 0,5 | RPC C-ABI dijawab |
@@ -143,13 +143,14 @@ Catat SHA yang keluar. SHA itu masuk ke `docs/reference/crosvm-flags.md` dan ke 
 ```bash
 cd ~/src/crosvm
 cargo build --release --features gfxstream
-./target/release/crosvm --version
+./target/release/crosvm version
 ```
 
-Yang diharapkan: baris versi keluar. Bila `--features gfxstream` gagal karena pustaka
-gfxstream tidak ditemukan, catat pesan galatnya persis, lalu ulangi dengan
-`cargo build --release` dan tulis di berkas bukti bahwa gfxstream belum bisa dibangun —
-itu temuan, bukan kegagalan administratif.
+Yang diharapkan: `crosvm 0.1.0`. **Tidak ada `--version`**; flag itu ditolak parser
+(`arg parsing failed: Unrecognized argument: --version`, kode keluar 35). Bila
+`--features gfxstream` gagal karena pustaka gfxstream tidak ditemukan, catat pesan galatnya
+persis, lalu ulangi dengan `cargo build --release` dan tulis di berkas bukti bahwa gfxstream
+belum bisa dibangun — itu temuan, bukan kegagalan administratif.
 
 - [ ] **Langkah 3: Rekam bantuan lengkap**
 
@@ -171,18 +172,21 @@ Berkas itu hanya memuat flag yang dipakai kode, bukan seluruh bantuan. Format:
 
 | Flag | Nilai | Dipakai untuk | Catatan |
 |---|---|---|---|
-| `--kernel` | jalur | kernel GKI | |
+| `KERNEL` (posisional) | jalur | kernel GKI | argumen terakhir, bukan `--kernel` |
 | `--initrd` | jalur | initramfs | |
-| `--disk` | jalur | `super.img` | |
+| `--block` | `path=jalur` | `super.img` | `--disk`/`--rwdisk` sudah deprecated |
 | `--params` | string | kernel cmdline | memuat `console=hvc0` |
-| `--mem` | MB | batas RAM guest | |
-| `--cpus` | jumlah | vCPU | |
-| `--virtio-console` | jalur | satu kanal `hvc` per flag | urutan flag = nomor `hvc`; **diverifikasi di Tugas 6** |
-| `--serial` | jalur | log kernel awal | |
+| `--mem` | `size=MB` | batas RAM guest | |
+| `--cpus` | `num-cores=N` | vCPU | |
+| `--serial` | `hardware=virtio-console,num=N,name=hvc<N-1>,type=file,path=jalur` | satu kanal `hvc` per flag | `num` 1-based; pemetaan `/dev/hvcN` **diverifikasi di Tugas 6** |
+| `--serial` | `hardware=serial,type=file,path=jalur` | log kernel awal | |
 | `--socket` | jalur | soket `crosvm_control` | |
-| `--gpu` | `gfxstream` \| `2d` | mode grafis | |
-| `--shared-dir` | jalur | virtio-fs | |
-| `--net` | `slirp` | NAT | |
+| `--gpu` | `backend=gfxstream` \| `backend=2d` | mode grafis | nilai telanjang ditolak |
+| `--shared-dir` | jalur | virtio-fs | Linux/Android saja; tidak ada di Windows |
+| `--net` | — | **tidak dikirim** | crosvm hanya menerima TAP/host-ip; kebijakan jaringan di supervisor |
+
+Bentuk di atas sudah diukur pada binary Windows dari commit pin; lihat
+`docs/reference/crosvm-flags.md`.
 ```
 
 - [ ] **Langkah 5: Cocokkan kode dengan bantuan**
@@ -190,10 +194,13 @@ Berkas itu hanya memuat flag yang dipakai kode, bukan seluruh bantuan. Format:
 ```bash
 cd ~/serapis
 cargo test -p serapis-hypervisor
+SERAPIS_CROSVM_BIN=~/src/crosvm/target/release/crosvm \
+  cargo test -p serapis-hypervisor --test cli_conformance -- --ignored
 ```
 
-Bila ada flag di `crates/serapis-hypervisor/src/lib.rs` yang tidak ada di bantuan, perbaiki
-`argv()` **dan** tesnya. Jangan menambahkan flag yang tidak ada di bantuan.
+Tes kedua menjalankan binary dan memastikan argv diterima parser. Bila ada flag di
+`crates/serapis-hypervisor/src/lib.rs` yang tidak ada di bantuan, perbaiki `argv()` **dan**
+tesnya. Jangan menambahkan flag yang tidak ada di bantuan.
 
 - [ ] **Langkah 6: Commit**
 
@@ -293,10 +300,13 @@ Bila tercetak `pelanggaran:`, hentikan dan perbaiki `LaunchSpec` lebih dulu.
 ```bash
 cd ~/src/crosvm
 timeout 180 ./target/release/crosvm \
-  run --kernel ~/serapis/run/m0/kernel --initrd ~/serapis/run/m0/initramfs.img \
-  --disk ~/serapis/run/m0/super.img --params "console=hvc0" \
-  --mem 3072 --cpus 4 --serial ~/serapis/run/m0/serial.log \
-  --socket ~/serapis/run/m0/crosvm.sock --net slirp
+  run --initrd ~/serapis/run/m0/initramfs.img \
+  --block path=~/serapis/run/m0/super.img --params "console=hvc0" \
+  --mem size=3072 --cpus num-cores=4 \
+  --serial hardware=serial,type=file,path=~/serapis/run/m0/serial.log \
+  --serial hardware=virtio-console,num=1,name=hvc0,type=file,path=~/serapis/run/m0/hvc0.log \
+  --socket ~/serapis/run/m0/crosvm.sock \
+  ~/serapis/run/m0/kernel
 ```
 
 Jalankan persis argumen yang dicetak `serapis-m0 plan`, bukan salinan di atas — baris di
@@ -324,102 +334,43 @@ git commit -m "docs(m0): record the Linux baseline and argv diff"
 
 ---
 
-### Tugas 4 — `adb` dari host lewat slirp
+### Tugas 4 — `adb` dari host (terblokir, menunggu keputusan jaringan)
 
 Ini gate yang tidak ada di rencana awal: tanpa `adb` yang bisa dijangkau host, jembatan
 developer M1 (ADR-0003) tidak mungkin dibangun. Lebih baik gagal di sini.
 
-**Berkas:**
-- Ubah: `crates/serapis-hypervisor/src/lib.rs`
-- Ubah: `crates/serapis-hypervisor/tests/spec.rs`
-- Ubah: `docs/evidence/2026-12-01-m0-linux.md`
+**Status: terblokir sejak 2026-12-01.** Rencana lama mengasumsikan `--net slirp`, dan
+asumsi itu salah pada pin `80376d9`:
 
-- [ ] **Langkah 1: Tulis tes yang gagal**
+| Temuan | Bukti |
+|---|---|
+| `--net` hanya menerima `tap-name`, `tap-fd`, atau triplet `host-ip`/`netmask`/`mac` | `run --help`; `src/crosvm/cmdline.rs:1528` |
+| `--net` tidak ada di build Windows (`cfg(all(unix, feature = "net"))`) | 0 kemunculan di `run --help` Windows |
+| slirp bawaan crosvm **hanya Windows** | `net_util/src/slirp/sys.rs:8` — `compile_error!("Unsupported platform (slirp supported only on Windows)")` |
+| di Windows, slirp adalah proses terpisah yang dijalankan broker | subperintah `run-slirp --bootstrap` |
 
-Tambahkan ke `tests/spec.rs`:
+Akibatnya penerusan port `adb` tidak bisa ditulis sebagai satu flag. Pilihannya:
 
-```rust
-#[test]
-fn a_port_forward_is_emitted_as_a_single_net_argument() {
-    let mut spec = spec();
-    spec.adb_port = Some(6520);
+1. **Linux:** TAP + NAT host. Butuh `CAP_NET_ADMIN`/root, bertentangan dengan D5
+   (tanpa admin). Hanya layak bila dipasang sebagai helper sekali-jalan saat instalasi.
+2. **Linux:** NAT user-mode eksternal (passt atau slirp4netns) yang dihubungkan sebagai
+   backend `vhost-user-net`. Perlu bukti bahwa crosvm pada pin ini bisa memakai
+   `tap-fd`/backend itu.
+3. **Windows:** jalur broker `run-mp` yang menjalankan `run-slirp`; penerusan port harus
+   dikonfigurasi di sisi slirp, bukan di CLI `run`.
 
-    let argv = spec.argv_display();
-    let net = argv.iter().position(|arg| arg == "--net").expect("--net ada");
-    assert_eq!(argv[net + 1], "slirp,host-port=6520,guest-port=5555");
-}
-```
+Keputusan ini tidak boleh diambil dengan menebak. Urutannya: Tugas 2 mencatat bagaimana
+Cuttlefish memberi jaringan, lalu tulis ADR baru untuk mekanisme jaringan v1. Sebelum ADR
+itu ada, Tugas 4 tetap terblokir dan `LaunchSpec` sengaja tidak mengirim `--net`
+(dikunci oleh tes `argv_never_emits_net_because_crosvm_needs_a_tap`).
 
-- [ ] **Langkah 2: Jalankan dan pastikan gagal**
+Berkas yang akan berubah setelah keputusan: `crates/serapis-hypervisor/src/lib.rs`,
+`tests/spec.rs`, `src/bin/serapis_m0.rs`, `docs/evidence/2026-12-01-m0-linux.md`.
 
-```bash
-cargo test -p serapis-hypervisor a_port_forward
-```
-
-Yang diharapkan: gagal karena `LaunchSpec` belum punya `adb_port`.
-
-- [ ] **Langkah 3: Tambahkan bidang dan pemakaiannya**
-
-Di `LaunchSpec`, tambahkan:
-
-```rust
-/// Port host yang diteruskan ke `adbd` di guest. `None` berarti tidak ada `adb`.
-pub adb_port: Option<u16>,
-```
-
-Isi `None` di `headless_m0`. Ganti blok `--net` menjadi:
-
-```rust
-if self.net == NetMode::Slirp {
-    args.push("--net".into());
-    args.push(match self.adb_port {
-        Some(port) => format!("slirp,host-port={port},guest-port=5555").into(),
-        None => "slirp".into(),
-    });
-}
-```
-
-- [ ] **Langkah 4: Jalankan tes**
-
-```bash
-cargo test -p serapis-hypervisor
-```
-
-Yang diharapkan: seluruh tes lulus, termasuk yang lama.
-
-- [ ] **Langkah 4b: Teruskan opsi ke binary M0**
-
-Di `crates/serapis-hypervisor/src/bin/serapis_m0.rs`, tambahkan cabang `--adb-port`
-pada `run_plan` yang mengisi `spec.adb_port`, dan sebutkan opsinya di `USAGE`. Tes integrasi
-untuk binary tidak diperlukan: yang diuji adalah `LaunchSpec`, dan binary hanya memindahkan
-nilai.
-
-- [ ] **Langkah 5: Buka `adb` ke guest**
-
-```bash
-adb connect 127.0.0.1:6520
-adb -s 127.0.0.1:6520 shell getprop sys.boot_completed
-```
-
-Yang diharapkan: `connected to 127.0.0.1:6520` lalu `1`.
-
-Bila gagal, **jangan** mengubah ejaan flag secara acak. Cari di
-`run/crosvm-run-help.txt`:
-
-```bash
-grep -n -i -A3 -- '--net' ~/serapis/run/crosvm-run-help.txt
-```
-
-Rekam ejaan yang benar di `docs/reference/crosvm-flags.md`, perbarui tes, ulangi. Bila tidak
-ada bentuk penerusan port sama sekali, tulis di berkas bukti bahwa jembatan developer M1
-**berisiko** dan usulkan jalur alternatif di komentar issue — jangan diamkan.
-
-- [ ] **Langkah 6: Commit**
-
-```bash
-git add crates/serapis-hypervisor docs/evidence/2026-12-01-m0-linux.md
-git commit -m "feat(hypervisor): forward the adb port through slirp"
-```
+- [ ] **Langkah 1: Ukur jalur jaringan Cuttlefish** (Tugas 2)
+- [ ] **Langkah 2: Tulis ADR mekanisme jaringan v1**
+- [ ] **Langkah 3: Implementasi sesuai ADR, dengan tes lebih dulu**
+- [ ] **Langkah 4: Buktikan `adb connect` dari host, rekam di berkas bukti**
 
 ---
 
@@ -485,9 +436,9 @@ adb -s 127.0.0.1:6520 shell 'echo selftest-hvc3 > /dev/hvc3'
 head -c 200 ~/serapis/run/m0/hvc3.log
 ```
 
-Bila bantuan crosvm menyatakan `--virtio-console` menerima **soket**, bukan berkas, baca sisi
-host dengan `socat -u UNIX-CONNECT:$HOME/serapis/run/m0/hvc3.log -`. Ikuti medium yang
-dinyatakan bantuan; yang diuji adalah **string dari guest muncul di sisi host kanal 3**.
+Bentuk `--serial` sudah terukur: `hardware=virtio-console,num=N,type=file,path=...`
+menulis ke berkas biasa, jadi tidak perlu `socat`. Yang diuji adalah **string dari
+guest muncul di sisi host kanal 3**, bukan cara mediumnya.
 
 - [ ] **Langkah 3: Catat hasilnya**
 
@@ -501,7 +452,7 @@ Jangan mengubah ADR diam-diam. Tulis temuan dan usulannya di berkas bukti:
 ```markdown
 ## Temuan: satu kanal, bukan lima
 
-crosvm <SHA> hanya membuat /dev/hvc0 dari lima flag --virtio-console.
+crosvm 80376d9 hanya membuat /dev/hvc0 dari lima flag --serial virtio-console.
 Konsekuensi: peta kanal ADR-0004 gagal. Usulan: satu kanal dengan id aliran 1 byte
 (0=log kernel, 1=logcat, 2=RPC, 3=event), dibingkai serapis-agent-protocol.
 ```
@@ -684,14 +635,22 @@ git commit -m "docs(m0): measure gfxstream on KVM"
 ```powershell
 git clone https://chromium.googlesource.com/crosvm/crosvm $HOME\src\crosvm
 cd $HOME\src\crosvm
+git submodule update --init --depth 1 third_party/minijail
 git rev-parse HEAD
-cargo build --release --features whpx,gfxstream
+cargo build --release --features whpx
 ```
 
 > **Bangun dasar lebih dulu.** `gfxstream` menarik `rutabaga_gfx/gfxstream`, yang butuh pustaka
 > gfxstream hasil build terpisah; `cargo build --release --features whpx` membuktikan toolchain
 > Windows dan menghasilkan binary untuk merekam `run --help`. Tambahkan `gfxstream` hanya setelah
 > pustakanya ada ([Tugas 11](2026-12-01-m0-feasibility.md)).
+
+Dua jebakan yang sudah terukur, jangan diulang:
+
+| Gejala | Sebab | Tindakan |
+|---|---|---|
+| `patch location ...\third_party\minijail\... does not contain packages matching 'minijail'` | submodule belum diinisialisasi | `git submodule update --init --depth 1 third_party/minijail` |
+| panic `deps("...\target\debug\build\deps") directory not found` | `prebuilts` menaikkan tiga tingkat dari `OUT_DIR` | buat `target\<profil>\build\deps` sebelum build |
 
 Yang diharapkan: `target\release\crosvm.exe` ada.
 
@@ -704,11 +663,12 @@ yang hilang, bukan bug kode.
 - [ ] **Langkah 3: Verifikasi binary**
 
 ```powershell
-.\target\release\crosvm.exe --version
-.\target\release\crosvm.exe run --help | Select-String -Pattern "whpx|gfxstream|virtio-console"
+.\target\release\crosvm.exe version
+.\target\release\crosvm.exe run --help | Select-String -Pattern "whpx|gfxstream|block|serial"
 ```
 
-Yang diharapkan: versi keluar dan ketiga kata kunci muncul di bantuan.
+Yang diharapkan: `crosvm 0.1.0` dan kata kunci muncul di bantuan. `--version` tidak ada;
+`--virtio-console` juga tidak ada (kanal memakai `--serial hardware=virtio-console`).
 
 - [ ] **Langkah 4: Commit**
 
@@ -729,7 +689,7 @@ git commit -m "docs(m0): record the Windows crosvm build"
 ```powershell
 cd $HOME\Dokumen\Projects\Serapis
 cargo run -p serapis-hypervisor --bin serapis-m0 -- `
-  plan --backend whpx --adb-port 6520 --root $HOME\Dokumen\Projects\Serapis\run\m0-whpx --mem 3072 --profile phone
+  plan --backend whpx --root $HOME\Dokumen\Projects\Serapis\run\m0-whpx --mem 3072 --profile phone
 ```
 
 - [ ] **Langkah 2: Jalankan crosvm**
@@ -740,14 +700,15 @@ $argv = Get-Content $HOME\Dokumen\Projects\Serapis\run\m0-whpx\argv.txt
   Tee-Object -FilePath $HOME\Dokumen\Projects\Serapis\run\m0-whpx\crosvm.log
 ```
 
-- [ ] **Langkah 3: Cek boot**
+- [ ] **Langkah 3: Cek boot** (terblokir sampai mekanisme jaringan di Tugas 4 ada)
 
 ```powershell
 adb connect 127.0.0.1:6520
 adb -s 127.0.0.1:6520 shell getprop sys.boot_completed
 ```
 
-Yang diharapkan: `1` dalam < 90 detik.
+Yang diharapkan: `1` dalam < 90 detik. Selama Tugas 4 terblokir, bukti boot diambil dari
+`hvc0.log`/`serial.log`, bukan dari `adb`.
 
 - [ ] **Langkah 4: Bila gagal, mulai jam 5 hari**
 
@@ -1000,6 +961,7 @@ git commit -m "docs(m0): record the feasibility verdict"
 | 2026-12-01 | Versi awal | ditulis bersama scaffold workspace |
 | 2026-12-01 | §0 mendapat berkas bukti sendiri; jalur `run/` di Windows dibetulkan ke dalam repo | §0 tidak punya keluaran sehingga pemeriksaan prasyarat tidak bisa ditinjau; `$HOME\serapis` tidak menunjuk ke repositori |
 | 2026-12-01 | Ditambah pemeriksa host Linux dan panduan bootstrap | §0 menyebut syarat tanpa cara memeriksanya, dan host Linux belum ada |
+| 2026-12-01 | Tugas 1 memakai hasil `run --help` Windows; Tugas 4 ditandai terblokir; ejaan flag di §3 Langkah 2 dibetulkan | `--kernel`, `--disk`, `--virtio-console`, `--net slirp`, dan `--gpu gfxstream` tidak ada/ditolak; slirp bawaan crosvm hanya Windows |
 
 Rencana ini berubah hanya dengan alasan yang ditulis di tabel di atas. Perubahan gate
 memerlukan ADR, bukan revisi tabel.

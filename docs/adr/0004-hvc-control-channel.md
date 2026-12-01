@@ -66,3 +66,22 @@ menjadi satu-satunya jalur untuk fitur apa pun.
 - `hvc` tersedia di kedua hypervisor tanpa konfigurasi tambahan, sehingga M0 tidak lagi
   bergantung pada vsock yang belum tentu ada di Windows.
 - Dokumen desain §1, §3, dan §6 diperbarui; R14 ditambahkan ke daftar persyaratan turunan.
+
+## Catatan implementasi (2026-12-01, crosvm `80376d9`)
+
+Mekanisme yang tersedia di CLI crosvm pada pin tersebut:
+
+```text
+--serial hardware=virtio-console,num=N,name=hvc<N-1>,type=file,path=PATH
+```
+
+- Tidak ada flag `--virtio-console`. Lima kanal dibuat dengan lima `--serial`.
+- `num` **diterima** sampai `num=5` (bahkan `num=9`) oleh parser; teks bantuan
+  `num=(1,2,3,4)` bukan validator. Sumber: `run --help` dan uji parser di
+  [`docs/reference/crosvm-flags.md`](../reference/crosvm-flags.md) §4.
+- Klaim `/dev/hvc{num-1}` baru bersandar pada kode (`arch/src/serial.rs:214`).
+  Urutan port di guest ditentukan oleh enumerasi driver, bukan oleh `num`. Karena itu
+  Tugas 6 **wajib** mencocokkan `num` dengan `/dev/hvc*` sebelum `hvc3` dipakai
+  sebagai kanal RPC.
+- Bila pencocokan itu gagal, ADR ini tidak diubah diam-diam: tulis temuan di berkas
+  bukti dan usulkan satu kanal dengan id aliran, sesuai rencana M0 Tugas 6 Langkah 4.

@@ -26,7 +26,7 @@ AOSP asli harus dijalankan, bukan ditiru.
 | D2 | crosvm sebagai hypervisor, di balik trait yang bisa ditukar | Apache-2.0, dipakai ARCVM & Android Emulator |
 | D3 | gfxstream untuk grafis | terbukti (ARCVM), Apache-2.0 |
 | D4 | v1 = satu jendela; per-app window di M3 | hindari framework hacking di iterasi pertama |
-| D5 | Networking = user-mode NAT (slirp) | tanpa admin/UAC, tanpa driver TAP |
+| D5 | Networking = user-mode NAT (slirp) | tanpa admin/UAC, tanpa driver TAP; **belum terpenuhi di Linux**: slirp bawaan crosvm hanya Windows, `--net` butuh TAP (lihat [referensi flag](../reference/crosvm-flags.md) §5) |
 | D6 | Play Services di luar v1, sebagai varian image | implikasi legal berbeda dari proyek inti |
 | D7 | v1 x86_64-saja | translator ARM proprietary |
 | D8 | Pakai image AOSP prebuilt sampai M5, **hanya untuk pengembangan lokal** | build dari source = 200 GB, 4–8 jam/siklus; distribusi tetap butuh build sendiri (§9.4) |
@@ -216,7 +216,7 @@ Shell → Supervisor.start(profile, mode)
   │    │     ya  → crosvm run(--restore=<dir>) → READY
   │    │     tdk → snapshot dibuang, jatuh ke cold boot
   ▼
-  cold boot: crosvm run(kernel, image, --gfxstream, --net=slirp, hvc0..hvc4)
+  cold boot: crosvm run(kernel, image, --gpu backend=gfxstream, hvc0..hvc4)
              → handshake agent di hvc3 (< 2 s, maks 3 percobaan)
              → tunggu event boot_completed di hvc4
              → READY

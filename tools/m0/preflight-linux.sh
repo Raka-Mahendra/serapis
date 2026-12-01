@@ -77,7 +77,7 @@ done
 if command -v socat >/dev/null 2>&1; then
     ok "socat ada"
 else
-    bad "socat tidak ada; dibutuhkan Tugas 6 bila --virtio-console memakai soket"
+    note "socat tidak ada; tidak wajib, Tugas 6 memakai --serial type=file"
 fi
 
 for tool in xdotool import; do
