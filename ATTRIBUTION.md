@@ -11,7 +11,7 @@ dari karya yang dibuat dan dibagikan oleh **Google**, serta digunakan menurut ke
 | **Karya asal** | Android robot — <https://source.android.com/docs/setup/about/logo> |
 | **Lisensi** | CC BY 3.0 — <https://creativecommons.org/licenses/by/3.0/> |
 | **Pemegang hak** | Google LLC |
-| **Digunakan pada** | `serapis-lockup.svg`, `serapis-symbol.svg` |
+| **Digunakan pada** | [`assets/brand/serapis-lockup.svg`](assets/brand/serapis-lockup.svg), [`assets/brand/serapis-symbol.svg`](assets/brand/serapis-symbol.svg) |
 
 ### Perubahan yang dilakukan
 

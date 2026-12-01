@@ -1,0 +1,54 @@
+name: Feature request
+description: Usulan fitur, atau kritik terhadap spesifikasi
+title: "[proposal] "
+labels: ["proposal", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Kritik yang membatalkan rencana lebih berharga daripada usulan fitur baru.
+        Kalau Anda menemukan asumsi teknis yang salah di dokumen desain, sebutkan
+        seksi dan nomor barisnya.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Masalah yang ingin diselesaikan
+      description: Jelaskan masalahnya, bukan solusinya. Apa yang tidak bisa dilakukan pengguna saat ini?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Usulan
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatif yang sudah dipertimbangkan
+      description: Termasuk "tidak melakukan apa-apa" bila relevan.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Apakah ini menyentuh daftar "yang tidak dibangun"?
+      description: Lihat README bagian *Yang tidak dibangun*.
+      options:
+        - Tidak
+        - Ya — saya ingin membuka diskusi tentang mengubah daftar itu
+        - Tidak yakin
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: Dampak
+      description: Siapa yang terbantu, dan apa yang rusak bila usulan ini diabaikan?
+    validations:
+      required: false

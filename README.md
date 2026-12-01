@@ -1,34 +1,70 @@
 <p align="center">
-  <img src="serapis-lockup.svg" width="420" alt="Serapis">
+  <img src="assets/brand/serapis-lockup.svg" width="420" alt="Serapis">
 </p>
 
 <h1 align="center">Serapis</h1>
 
 <p align="center"><strong>Android Compatibility Layer for Windows and Linux</strong></p>
 
-<p align="center">Menjalankan APK sebagai aplikasi desktop — tanpa emulator penuh, tanpa reimplementasi framework.</p>
+<p align="center">
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <img alt="Status: design" src="https://img.shields.io/badge/status-design-blueviolet">
+  <img alt="Platforms: Windows, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey">
+</p>
 
-> **Status: desain.** Belum ada kode. Spesifikasi teknis lengkap ada di
-> [`docs/design/2026-12-01-serapis-design.md`](docs/design/2026-12-01-serapis-design.md).
+<p align="center">Menjalankan aplikasi Android sebagai jendela native di Windows 11 dan Linux x64, dengan satu basis kode.</p>
 
----
+> [!IMPORTANT]
+> **Tahap proyek: desain.** Belum ada kode yang bisa dijalankan. Repositori ini berisi
+> spesifikasi teknis yang sudah selesai sampai tingkat keputusan. Implementasi dimulai
+> lewat M0 (feasibility spike) — lihat [Roadmap](#roadmap).
 
-## Ringkas
+## Daftar isi
 
-Serapis menjalankan aplikasi Android sebagai jendela native di Windows 11 dan Linux x64,
-dengan satu basis kode. Guest-nya adalah **AOSP asli** di dalam VM ringan, bukan tiruan —
-karena aplikasi komersial membutuhkan Google Play Services yang tidak mungkin direplikasi.
+- [Apa itu Serapis](#apa-itu-serapis)
+- [Kenapa bukan "Wine untuk Android"](#kenapa-bukan-wine-untuk-android)
+- [Arsitektur](#arsitektur)
+- [Prinsip](#prinsip)
+- [Roadmap](#roadmap)
+- [Yang tidak dibangun](#yang-tidak-dibangun)
+- [Batasan yang diterima](#batasan-yang-diterima)
+- [Struktur repositori](#struktur-repositori)
+- [Dokumentasi](#dokumentasi)
+- [Berkontribusi](#berkontribusi)
+- [Keamanan](#keamanan)
+- [Lisensi](#lisensi)
+- [Atribusi](#atribusi)
+
+## Apa itu Serapis
+
+Serapis menjalankan APK sebagai aplikasi desktop: satu jendela, ikon di taskbar, input
+mouse dan keyboard, audio, clipboard, dan akses file — tanpa perlu membuka emulator
+Android penuh.
+
+Guest-nya adalah **AOSP asli** di dalam VM ringan, bukan tiruan. Alasannya ada di bagian
+berikutnya.
 
 ## Kenapa bukan "Wine untuk Android"
 
 Wine bisa ada karena Win32 adalah kontrak API yang sempit, stabil, dan terdokumentasi.
-Android tidak punya kontrak seperti itu: aplikasi berbicara ke seluruh OS — framework Java,
-Binder, bionic libc, SurfaceFlinger, dan layanan Google. Mereimplementasi semuanya setara
-membangun ulang Android, dan hasilnya tetap tidak bisa menjalankan aplikasi komersial.
+Aplikasi Windows berbicara ke sekumpulan DLL dengan permukaan yang terbatas.
+
+Android tidak punya kontrak seperti itu. Aplikasi berbicara ke seluruh OS:
+
+| Lapisan | Isi |
+|---|---|
+| Java/Kotlin (DEX) | framework `android.*`, ribuan kelas, berubah tiap versi |
+| IPC | Binder + puluhan system service |
+| Native | `.so` yang di-link ke **bionic libc**, bukan glibc |
+| Grafis/audio | SurfaceFlinger, gralloc, EGL/GLES, AAudio |
+| Layanan | Google Play Services, FCM, Play Integrity |
+
+Mereimplementasi semuanya setara membangun ulang Android — dan hasilnya tetap tidak bisa
+menjalankan aplikasi komersial, karena Play Services tidak bisa ditiru.
 
 Karena itu Serapis memilih jalan yang terbukti: **jalankan Android yang sebenarnya,
-secepat mungkin.** Yang kami bangun adalah lapisan integrasi — jendela, input, audio,
-file, jaringan, dan manajemen siklus hidup.
+secepat mungkin.** Yang dibangun adalah lapisan integrasi — jendela, input, audio, file,
+jaringan, dan manajemen siklus hidup.
 
 ## Arsitektur
 
@@ -53,16 +89,19 @@ file, jaringan, dan manajemen siklus hidup.
 | **gfxstream** | render guest langsung ke GPU host — tanpa encode video |
 | **virtio-fs / snd / input / slirp** | file, audio, input, jaringan tanpa admin |
 
+Detail lengkap, termasuk state machine dan alur data, ada di
+[dokumen desain](docs/design/2026-12-01-serapis-design.md).
+
 ## Prinsip
 
-1. **Protokol sempit, bukan FFI berlapis.** Kode host dan guest berkomunikasi lewat RPC
+1. **Protokol sempit, bukan FFI berlapis.** Host dan guest berkomunikasi lewat RPC
    berskema, sehingga mayoritas kode bisa dites tanpa VM.
 2. **VM tidak pernah boleh membekukan UI host.** Setiap panggilan punya timeout; gagal
    berarti pesan jelas, bukan spinner abadi.
 3. **Reuse, jangan bangun ulang.** crosvm (BSD-3), gfxstream (Apache-2.0), AOSP
-   (per-file). Tidak ada hypervisor atau driver GPU buatan sendiri.
-4. **Risiko paling besar dikerjakan paling awal.** Grafis di Windows adalah satu-satunya
-   hal yang bisa membatalkan proyek — karena itu jadi pekerjaan pertama, bukan terakhir.
+   (per-berkas). Tidak ada hypervisor atau driver GPU buatan sendiri.
+4. **Risiko terbesar dikerjakan paling awal.** Grafis di Windows adalah satu-satunya hal
+   yang bisa membatalkan proyek — karena itu jadi pekerjaan pertama, bukan terakhir.
 5. **Tidak ada telemetri.**
 
 ## Roadmap
@@ -76,9 +115,10 @@ file, jaringan, dan manajemen siklus hidup.
 | **M4** | Container backend Linux | aplikasi sama, overhead CPU lebih rendah |
 | **M5** | Distribusi | installer jalan di mesin bersih |
 
-M0 punya **kriteria mati** yang sudah ditetapkan lebih dulu — kalau crosvm/WHPX tidak
-bisa boot dalam 5 hari kerja, backend Windows pindah ke QEMU; kalau gfxstream tidak bisa
-di-embed, v1 dirilis Linux-only. Keputusan itu diambil sebelum emosi terlibat.
+M0 punya **kriteria mati** yang ditetapkan lebih dulu: kalau crosvm/WHPX tidak bisa boot
+dalam 5 hari kerja, backend Windows pindah ke QEMU; kalau gfxstream tidak bisa di-embed,
+v1 dirilis Linux-only. Keputusan itu diambil sebelum emosi terlibat — rinciannya di
+[dokumen desain §2](docs/design/2026-12-01-serapis-design.md).
 
 ## Yang tidak dibangun
 
@@ -94,43 +134,64 @@ distribusi ulang Play Store/GApps · dukungan ARM64 Windows di v1.
 | Aplikasi VPN tidak didukung | butuh TUN, bertentangan dengan user-mode NAT |
 | v1 hanya x86_64 | translator ARM proprietary |
 
-Batasan ini dinyatakan di UI dan FAQ, bukan ditemukan pengguna sendiri.
+Batasan ini dinyatakan di UI dan FAQ, bukan ditemukan sendiri oleh pengguna.
 
-## Dokumen
+## Struktur repositori
+
+```
+assets/brand/     aset identitas (SVG + PNG)
+docs/design/      spesifikasi teknis
+docs/adr/         catatan keputusan arsitektur
+tools/            skrip pendukung (pemeriksa dokumentasi)
+```
+
+Kode sumber menyusul di `crates/` dan `guest/` saat M0 dimulai.
+
+## Dokumentasi
 
 | Dokumen | Isi |
 |---|---|
 | [Desain teknis](docs/design/2026-12-01-serapis-design.md) | arsitektur, roadmap, strategi tes, lisensi & distribusi |
-| [Atribusi](ATTRIBUTION.md) | CC BY 3.0 untuk kepala Bugdroid, rincian perubahan, batasan merek dagang |
+| [ADR](docs/adr/) | catatan keputusan yang pernah diambil |
+| [Atribusi](ATTRIBUTION.md) | CC BY 3.0 untuk kepala Bugdroid, batasan merek dagang |
+| [Changelog](CHANGELOG.md) | riwayat perubahan |
 
-## Brand
+## Berkontribusi
 
-| Berkas | Penggunaan |
-|---|---|
-| `serapis-lockup.svg` | simbol + wordmark; header, splash, materi pemasaran |
-| `serapis-symbol.svg` | simbol saja; ikon aplikasi, favicon, avatar |
+Karena proyek masih di tahap desain, kontribusi paling berguna saat ini adalah **kritik
+terhadap spesifikasi** — terutama bagian yang Anda anggap keliru secara teknis atau legal.
 
-Palet: putih `#FFFFFF` dan hijau `#3DDC84`. Kedua berkas dirancang untuk **latar gelap** —
-di latar terang simbolnya akan hilang. Varian gelap belum ada.
+Baca [CONTRIBUTING.md](CONTRIBUTING.md) sebelum membuka issue atau pull request. Semua
+partisipasi tunduk pada [Code of Conduct](CODE_OF_CONDUCT.md).
 
-> **Catatan legal:** simbol memuat kepala Bugdroid, yang merupakan trademark Google.
-> Menggunakannya sebagai penanda kompatibilitas umumnya dapat diterima, tetapi
-> memakainya sebagai identitas produk berisiko menyiratkan afiliasi. Sesuai keputusan
-> L4 di dokumen desain §9.3, pertimbangkan varian yang hanya memakai tanduk Apis untuk
-> rilis publik.
+## Keamanan
 
-Kepala Bugdroid digunakan di bawah **CC BY 3.0**. Atribusi lengkap, rincian perubahan,
-dan batasan merek dagang ada di [`ATTRIBUTION.md`](ATTRIBUTION.md).
+Serapis menjalankan kode tak dipercaya dan membagikan filesystem host ke dalamnya.
+Laporkan kerentanan lewat [SECURITY.md](SECURITY.md) — jangan lewat issue publik.
 
 ## Lisensi
 
-Belum ditentukan — lihat §9.9 dokumen desain. Komponen pihak ketiga tetap tunduk pada
-lisensinya masing-masing: crosvm (BSD-3-Clause), gfxstream (Apache-2.0), AOSP (per-file),
-kernel Linux (GPL-2.0-only).
+[Apache License 2.0](LICENSE) — lihat juga [NOTICE](NOTICE).
 
-## Keputusan yang masih terbuka
+Alasan pemilihan, dibandingkan dua alternatif yang paling sering dipertimbangkan:
 
-1. Lisensi proyek sendiri: open source (GPL-3.0 / Apache-2.0) atau closed.
-2. Monetisasi: gratis, donasi, atau berbayar.
-3. Menyediakan jalur "BYO-Play" sama sekali, atau murni bebas-Google.
-4. Target pengguna pertama: pengguna biasa atau developer.
+| | Apache-2.0 (dipilih) | MIT | GPL-3.0 |
+|---|---|---|---|
+| Hibah paten eksplisit | ✅ §3 | ❌ | ✅ (implisit) |
+| Klausa merek dagang | ✅ §6 | ❌ | ❌ |
+| Boleh di-embed produk komersial | ✅ | ✅ | ❌ |
+| Kompatibel dengan dependensi | ✅ BSD-3, Apache-2.0, MIT | ✅ | ✅ tetapi memaksa |
+
+Proyek ini menyentuh grafis, codec, dan virtualisasi — wilayah dengan eksposur paten
+nyata. MIT tidak memberi hibah paten sama sekali; GPL-3.0 menghalangi distro dan produk
+komersial mengadopsinya. Apache-2.0 memberi keduanya tanpa biaya itu.
+
+Catatan: kewajiban copyleft kernel Linux (GPL-2.0-only) tetap berlaku terlepas dari
+lisensi proyek, dan dipenuhi lewat publikasi source + skrip build (lihat dokumen desain
+§9.3).
+
+## Atribusi
+
+Logo Serapis memuat kepala robot Android, digunakan di bawah **CC BY 3.0**.
+Atribusi lengkap, rincian perubahan, dan batasan merek dagang ada di
+[ATTRIBUTION.md](ATTRIBUTION.md).

@@ -1,0 +1,91 @@
+name: Bug report
+description: Sesuatu tidak berjalan sebagaimana didokumentasikan
+title: "[bug] "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melapor.
+
+        Proyek ini masih **tahap desain** — belum ada build yang bisa dijalankan. Kalau
+        Anda ingin melaporkan masalah pada **spesifikasi** (asumsi teknis yang salah,
+        rencana yang tidak akan berhasil), gunakan formulir *Feature request* atau
+        buka Discussion.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: Apa yang terjadi
+      description: Salin pesan error persis apa adanya. Jangan diparafrase.
+      placeholder: Menekan tombol Launch tidak melakukan apa pun, dan log supervisor berhenti di "vsock handshake".
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Apa yang seharusnya terjadi
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Langkah reproduksi
+      description: Sekecil mungkin. Kalau hanya terjadi pada APK tertentu, sebutkan nama paketnya — jangan lampirkan APK-nya.
+      placeholder: |
+        1. Pasang build ...
+        2. Klik ...
+        3. Tunggu ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Sistem operasi host
+      options:
+        - Windows 11
+        - Linux (Wayland)
+        - Linux (X11)
+        - Lainnya
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU dan versi driver
+      placeholder: NVIDIA RTX 3060, driver 555.42
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Versi Serapis
+      description: Commit hash atau nomor rilis. Tulis "tidak ada" bila belum ada build.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Bundle diagnostik
+      description: |
+        Tempel isi bundle dari tombol "Salin diagnostik", atau log supervisor dan logcat.
+        **Hapus data pribadi dan isi berkas pengguna sebelum menempel.**
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Konfirmasi
+      options:
+        - label: Saya sudah mencari issue serupa sebelumnya
+          required: true
+        - label: Laporan ini bukan permintaan melewati Play Integrity, DRM, atau deteksi VM
+          required: true

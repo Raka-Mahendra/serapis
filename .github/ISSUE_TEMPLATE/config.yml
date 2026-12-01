@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Pertanyaan terbuka
+    url: https://github.com/Raka-Mahendra/Serapis/discussions
+    about: Untuk diskusi, pertanyaan, dan ide yang belum jelas bentuknya.
+  - name: Laporan keamanan
+    url: https://github.com/Raka-Mahendra/Serapis/security/advisories/new
+    about: Jangan buka issue publik untuk kerentanan. Gunakan pelaporan privat.
+  - name: Baca desainnya dulu
+    url: https://github.com/Raka-Mahendra/Serapis/blob/main/docs/design/2026-12-01-serapis-design.md
+    about: Sebagian besar pertanyaan awal sudah dijawab di dokumen desain.

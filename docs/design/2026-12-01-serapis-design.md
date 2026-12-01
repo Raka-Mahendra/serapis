@@ -5,7 +5,7 @@
 **Tanggal:** 2026-12-01
 **Status:** Draf v0.2 — Seksi 1–4 selesai; keputusan terbuka di §9.9
 **Pendekatan terpilih:** C — satu VM ringan untuk kedua OS
-**Logo:** `serapis-lockup.svg` · `serapis-symbol.svg` (putih + `#3DDC84`, dirancang untuk latar gelap)
+**Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (putih + `#3DDC84`, dirancang untuk latar gelap)
 
 ---
 
