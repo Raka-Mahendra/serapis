@@ -48,6 +48,22 @@ M0 bukan demonstrasi, ia pemutus. Tiga keputusan diambil di akhirnya:
 Gerbang ini sengaja ditulis sebelum pengukuran, supaya angkanya tidak bisa disesuaikan
 setelah terlihat.
 
+## Mulai di sini
+
+Urutan pertama, sebelum menyentuh repositori:
+
+1. Periksa tabel prasyarat §0 rencana M0 di mesin Linux dan Windows. Jangan lanjut bila
+   `/dev/kvm` atau Windows Hypervisor Platform belum aktif.
+2. Unduh `cvd-host_package.tar.gz` dan image `aosp_cf_x86_64_phone-userdebug` dari
+   <https://ci.android.com>, lalu catat build ID-nya. Image ini hanya untuk pengembangan
+   lokal.
+3. Jalankan `cargo xtask ci` di repositori. Semua hijau berarti scaffold siap dan kegagalan
+   berikutnya berasal dari M0, bukan dari perkakas.
+
+Rencana M0 dimulai dengan membekukan crosvm dan merekam flag-nya, bukan dengan menjalankan
+VM. Itu disengaja: setiap argumen di kode adalah hipotesis sampai `crosvm run --help`
+membenarkannya.
+
 ## Cara menutup milestone
 
 1. Jalankan gate di berkas rencana milestone.

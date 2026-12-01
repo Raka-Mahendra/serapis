@@ -918,7 +918,8 @@ Jalankan perintah adb yang sama dari PowerShell; hasilnya diproses skrip yang sa
 
 Tulis di kedua berkas bukti: p50, p95, max, dan satu kalimat: "diukur di sisi guest; latensi
 host belum termasuk dan diukur di M1". Angka 25–60 ms dari riset tetap berstatus hipotesis
-sampai baris ini terisi.
+sampai baris ini terisi. Gate M0 memakai ambang **p95 ≤ 100 ms di KVM** (tabel putusan
+Tugas 13); bila hasilnya di atas ambang, tulis apa adanya dan biarkan gate yang memutuskan.
 
 - [ ] **Langkah 5: Commit**
 
@@ -947,7 +948,7 @@ git commit -m "feat(m0): measure guest-side input latency"
 | Kanal `hvc` | 5 perangkat terpisah | | | |
 | Kendali VMM | pause/resume dijawab | | | |
 | gfxstream | jendela berisi, fps ≥ 15 | | | |
-| Latensi guest | p95 tercatat | | | |
+| Latensi guest | p95 ≤ 100 ms di KVM (sisi guest) | | | |
 | Windows v1 | boot + gfxstream dalam 5 hari kerja | — | | |
 ```
 
