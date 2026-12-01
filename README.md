@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/brand/serapis-lockup.svg" width="420" alt="Serapis">
+  <img src="assets/brand/serapis-symbol.svg" width="420" alt="Serapis">
 </p>
 
 <h1 align="center">Serapis</h1>
