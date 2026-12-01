@@ -167,6 +167,10 @@ pub enum Violation {
     NoCpu,
     TooManyCpus(u8),
     VsockOnMandatoryPath,
+    /// `--shared-dir` tidak ada di `crosvm run --help` Windows (cfg android/linux).
+    SharedDirNeedsUnix,
+    /// Jalur dipakai di dalam daftar `key=value` yang dipisah koma.
+    PathNotEncodable,
 }
 
 /// Deskripsi satu peluncuran VM. Nilainya tidak bergantung pada OS, kecuali jalur.
@@ -269,43 +273,67 @@ impl LaunchSpec {
             out.push(Violation::VsockOnMandatoryPath);
         }
 
+        // `crosvm run --help` Windows tidak memuat `--shared-dir`; sumbernya
+        // `#[cfg(any(target_os = "android", target_os = "linux"))]`.
+        if self.backend == Backend::Whpx && self.shared_dir.is_some() {
+            out.push(Violation::SharedDirNeedsUnix);
+        }
+
+        // `--block` dan `--serial` menanam jalur di dalam daftar dipisah koma.
+        let embedded = std::iter::once(&self.disk)
+            .chain(std::iter::once(&self.serial))
+            .chain(self.consoles.iter().map(|port| &port.path));
+        if embedded.into_iter().any(|path| !embeddable(path)) {
+            out.push(Violation::PathNotEncodable);
+        }
+
         out
     }
 
     /// Argumen `crosvm`, tanpa nama program. Urutan deterministik supaya bisa di-snapshot.
+    ///
+    /// Ejaan setiap flag berasal dari `crosvm run --help` pada pin `80376d9`
+    /// (lihat `docs/reference/crosvm-flags.md`).
     pub fn argv(&self) -> Vec<OsString> {
         let mut args: Vec<OsString> = vec!["run".into()];
 
-        push(&mut args, "--kernel", &self.kernel);
         push(&mut args, "--initrd", &self.initrd);
-        push(&mut args, "--disk", &self.disk);
+        args.push("--block".into());
+        args.push(format!("path={}", self.disk.display()).into());
         args.push("--params".into());
         args.push(self.kernel_cmdline.clone().into());
         args.push("--mem".into());
-        args.push(self.memory_mb.to_string().into());
+        args.push(format!("size={}", self.memory_mb).into());
         args.push("--cpus".into());
-        args.push(self.vcpus.to_string().into());
+        args.push(format!("num-cores={}", self.vcpus).into());
 
         let mut consoles = self.consoles.clone();
         consoles.sort_by_key(|port| port.hvc);
         for port in &consoles {
-            push(&mut args, "--virtio-console", &port.path);
+            args.push("--serial".into());
+            args.push(console_serial(port).into());
         }
 
-        push(&mut args, "--serial", &self.serial);
+        args.push("--serial".into());
+        args.push(format!("hardware=serial,type=file,path={}", self.serial.display()).into());
+
         push(&mut args, "--socket", &self.control_socket);
 
         if let Some(backend) = self.gpu.crosvm_backend() {
             args.push("--gpu".into());
-            args.push(backend.into());
+            args.push(format!("backend={backend}").into());
         }
-        if let Some(dir) = &self.shared_dir {
-            push(&mut args, "--shared-dir", dir);
+        // `--shared-dir` hanya ada di build Linux/Android.
+        if self.backend == Backend::Kvm {
+            if let Some(dir) = &self.shared_dir {
+                push(&mut args, "--shared-dir", dir);
+            }
         }
-        if self.net == NetMode::Slirp {
-            args.push("--net".into());
-            args.push("slirp".into());
-        }
+        // `--net` sengaja tidak dikirim: crosvm hanya menerima TAP/host-ip, dan
+        // flag itu tidak ada di build Windows. Kebijakan jaringan diputuskan di
+        // lapisan supervisor, bukan di sini.
+
+        args.push(self.kernel.as_os_str().to_owned());
 
         args
     }
@@ -322,4 +350,21 @@ impl LaunchSpec {
 fn push(args: &mut Vec<OsString>, flag: &str, value: &Path) {
     args.push(flag.into());
     args.push(value.as_os_str().to_owned());
+}
+
+/// Satu `--serial` untuk virtio-console.
+///
+/// `num` 1-based dan dipetakan guest ke `/dev/hvc{num-1}` (`arch/src/serial.rs`).
+fn console_serial(port: &ConsolePort) -> String {
+    format!(
+        "hardware=virtio-console,num={},name=hvc{},type=file,path={}",
+        port.hvc + 1,
+        port.hvc,
+        port.path.display()
+    )
+}
+
+/// `key=value` dipisah koma, jadi koma di dalam jalur akan memecah daftar.
+fn embeddable(path: &Path) -> bool {
+    path.to_str().is_some_and(|text| !text.contains(','))
 }
