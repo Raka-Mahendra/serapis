@@ -222,7 +222,7 @@ menjalankan Android, dan mendapatkan **argv crosvm yang sudah terbukti** sebagai
 **Berkas:**
 - Buat: `docs/evidence/2026-12-01-m0-linux.md`
 
-- [ ] **Langkah 1: Siapkan paket host**
+- [x] **Langkah 1: Siapkan paket host**
 
 ```bash
 mkdir -p ~/cf && cd ~/cf
@@ -231,7 +231,7 @@ unzip -o ~/Downloads/aosp_cf_x86_64_phone-img-*.zip
 ls boot.img super.img userdata.img vendor_boot.img
 ```
 
-- [ ] **Langkah 2: Jalankan Cuttlefish**
+- [x] **Langkah 2: Jalankan Cuttlefish**
 
 ```bash
 cd ~/cf
@@ -239,7 +239,7 @@ HOME=$PWD ./bin/launch_cvd --daemon --report_anonymous_usage_stats=n \
   --cpus=4 --memory_mb=3072 --verbosity=debug 2>&1 | tee ~/serapis/run/cf-launch.log
 ```
 
-- [ ] **Langkah 3: Tunggu boot selesai**
+- [x] **Langkah 3: Tunggu boot selesai**
 
 ```bash
 adb devices
@@ -249,7 +249,7 @@ adb -s 127.0.0.1:6520 shell getprop sys.boot_completed
 
 Yang diharapkan: `1` dalam waktu < 90 detik setelah `launch_cvd` selesai.
 
-- [ ] **Langkah 4: Simpan argv crosvm pembanding**
+- [x] **Langkah 4: Simpan argv crosvm pembanding**
 
 ```bash
 grep -o 'crosvm[^"]*run[^"]*' ~/serapis/run/cf-launch.log | head -1 \
@@ -259,7 +259,7 @@ grep -o 'crosvm[^"]*run[^"]*' ~/serapis/run/cf-launch.log | head -1 \
 Bila baris tidak ditemukan, cari di `~/cf/cuttlefish/instances/*/logs/` dan sebutkan jalur
 yang dipakai di berkas bukti. Yang penting: satu baris argv lengkap yang terbukti boot.
 
-- [ ] **Langkah 5: Hentikan dan catat**
+- [x] **Langkah 5: Hentikan dan catat**
 
 ```bash
 cd ~/cf && HOME=$PWD ./bin/stop_cvd
@@ -287,7 +287,7 @@ Tulis di `docs/evidence/2026-12-01-m0-linux.md`:
 **Berkas:**
 - Ubah: `docs/evidence/2026-12-01-m0-linux.md`
 
-- [ ] **Langkah 1: Hasilkan rencana peluncuran**
+- [x] **Langkah 1: Hasilkan rencana peluncuran**
 
 ```bash
 cd ~/serapis
@@ -298,7 +298,7 @@ cargo run -p serapis-hypervisor --bin serapis-m0 -- \
 Yang diharapkan: satu baris `crosvm run ...` tercetak, dan `run/m0/plan.json` tertulis.
 Bila tercetak `pelanggaran:`, hentikan dan perbaiki `LaunchSpec` lebih dulu.
 
-- [ ] **Langkah 2: Jalankan tanpa GPU**
+- [x] **Langkah 2: Jalankan tanpa GPU**
 
 ```bash
 cd ~/src/crosvm
@@ -318,7 +318,7 @@ atas hanya menunjukkan bentuknya. Bila berbeda, `plan.json` yang benar.
 Yang diharapkan: `serial.log` bertambah dan berisi pesan kernel. Boot penuh belum syarat
 lulus di langkah ini; yang diuji adalah kernel menerima deskripsi perangkat.
 
-- [ ] **Langkah 3: Bandingkan dengan argv Cuttlefish**
+- [x] **Langkah 3: Bandingkan dengan argv Cuttlefish**
 
 ```bash
 diff <(tr ' ' '\n' < ~/serapis/run/cf-crosvm-argv.txt | sort) \
@@ -328,7 +328,7 @@ diff <(tr ' ' '\n' < ~/serapis/run/cf-crosvm-argv.txt | sort) \
 Tulis perbedaan yang berarti di berkas bukti: perangkat apa yang dikirim Cuttlefish dan
 tidak dikirim rencana kita, dan sebaliknya. Perbedaan ini adalah daftar kerja Tugas 4–6.
 
-- [ ] **Langkah 4: Commit**
+- [x] **Langkah 4: Commit**
 
 ```bash
 git add docs/evidence/2026-12-01-m0-linux.md
