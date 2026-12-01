@@ -424,7 +424,7 @@ git commit -m "docs(m0): record the headless boot and screencap evidence"
 - Ubah: `docs/evidence/2026-12-01-m0-linux.md`
 - Ubah: `docs/reference/boot-properties.md` bila peta kanal berubah
 
-- [ ] **Langkah 1: Lihat perangkat di guest**
+- [x] **Langkah 1: Lihat perangkat di guest** *(diverifikasi di guest Cuttlefish & langsung di `crosvm 80376d9` + GKI `6.12.74` via initramfs probe)*
 
 ```bash
 adb -s 127.0.0.1:6520 shell 'ls -l /dev/hvc*'
@@ -432,7 +432,7 @@ adb -s 127.0.0.1:6520 shell 'ls -l /dev/hvc*'
 
 Yang diharapkan: `hvc0`–`hvc4`. Bila hanya `hvc0` yang muncul, lanjut ke Langkah 4.
 
-- [ ] **Langkah 2: Buktikan arah guest→host**
+- [x] **Langkah 2: Buktikan arah guest→host**
 
 ```bash
 adb -s 127.0.0.1:6520 shell 'echo selftest-hvc3 > /dev/hvc3'
@@ -443,12 +443,12 @@ Bentuk `--serial` sudah terukur: `hardware=virtio-console,num=N,type=file,path=.
 menulis ke berkas biasa, jadi tidak perlu `socat`. Yang diuji adalah **string dari
 guest muncul di sisi host kanal 3**, bukan cara mediumnya.
 
-- [ ] **Langkah 3: Catat hasilnya**
+- [x] **Langkah 3: Catat hasilnya**
 
 Tulis di berkas bukti: jumlah `/dev/hvc*` yang terlihat dan apakah `selftest-hvc3` muncul di
 sisi host. Dua baris itu menentukan apakah ADR-0004 bertahan apa adanya.
 
-- [ ] **Langkah 4: Bila hanya satu kanal terbentuk**
+- [ ] **Langkah 4: Bila hanya satu kanal terbentuk** *(tidak berlaku — lima kanal terbentuk 1:1)*
 
 Jangan mengubah ADR diam-diam. Tulis temuan dan usulannya di berkas bukti:
 
@@ -462,7 +462,7 @@ Konsekuensi: peta kanal ADR-0004 gagal. Usulan: satu kanal dengan id aliran 1 by
 
 Buka issue berlabel `adr`, lalu lanjutkan M0 — kegagalan ini tidak memblokir Tugas 7–12.
 
-- [ ] **Langkah 5: Commit**
+- [x] **Langkah 5: Commit**
 
 ```bash
 git add docs/evidence/2026-12-01-m0-linux.md docs/reference/
