@@ -68,6 +68,8 @@ distribusi (keputusan D8; alasan GPL ada di
 | Berkas | Tugas | Isi |
 |---|---|---|
 | `docs/evidence/2026-12-01-m0-prerequisites.md` | 0 | hasil pemeriksaan §0 dan putusan boleh/tidak mulai |
+| `docs/plans/2026-12-01-m0-linux-host.md` | 0 | kriteria host Linux dan cara bootstrap |
+| `tools/m0/preflight-linux.sh` | 0 | pemeriksa host Linux, tidak mengubah sistem |
 | `docs/reference/crosvm-flags.md` | 1 | flag crosvm yang benar-benar dipakai, disalin dari `--help` binary yang di-pin |
 | `docs/evidence/2026-12-01-m0-linux.md` | 2–8, 12 | hasil mentah Linux |
 | `docs/evidence/2026-12-01-m0-windows.md` | 9–12 | hasil mentah Windows |
@@ -985,6 +987,7 @@ git commit -m "docs(m0): record the feasibility verdict"
 |---|---|---|
 | 2026-12-01 | Versi awal | ditulis bersama scaffold workspace |
 | 2026-12-01 | §0 mendapat berkas bukti sendiri; jalur `run/` di Windows dibetulkan ke dalam repo | §0 tidak punya keluaran sehingga pemeriksaan prasyarat tidak bisa ditinjau; `$HOME\serapis` tidak menunjuk ke repositori |
+| 2026-12-01 | Ditambah pemeriksa host Linux dan panduan bootstrap | §0 menyebut syarat tanpa cara memeriksanya, dan host Linux belum ada |
 
 Rencana ini berubah hanya dengan alasan yang ditulis di tabel di atas. Perubahan gate
 memerlukan ADR, bukan revisi tabel.

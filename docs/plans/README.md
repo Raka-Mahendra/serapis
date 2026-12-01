@@ -55,6 +55,10 @@ kurang WHPX aktif, LLVM, dan host Linux ([bukti](../evidence/2026-12-01-m0-prere
 Perbaiki ketiganya lebih dulu; jangan mulai tugas 1 di atas lingkungan yang belum memenuhi
 syarat.
 
+Untuk host Linux, [panduan host M0](2026-12-01-m0-linux-host.md) menyebut kriteria mesin,
+pilihan host, dan cara bootstrap; `tools/m0/preflight-linux.sh` memeriksa semua syaratnya
+tanpa mengubah sistem.
+
 Setelah itu, urutan pertama:
 
 1. Periksa ulang tabel prasyarat §0 rencana M0 di mesin Linux dan Windows. Jangan lanjut bila
