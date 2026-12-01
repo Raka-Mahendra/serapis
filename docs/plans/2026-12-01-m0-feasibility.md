@@ -10,8 +10,9 @@ gfxstream bisa tampil di jendela host, WHPX bisa boot Android, dan kanal `hvc` b
 lima perangkat terpisah di guest.
 
 **Arsitektur:** crosvm menjalankan kernel GKI + image AOSP 15 x86_64. Host mengendalikan VM
-lewat `crosvm_control` (C-ABI), guest dikendalikan lewat `hvc3`, dan `adb` masuk lewat port
-yang diteruskan slirp. Tidak ada vsock ([ADR-0004](../../docs/adr/0004-hvc-control-channel.md)).
+lewat `crosvm_control` (C-ABI), guest dikendalikan lewat `hvc3`. Jalur `adb` ke guest
+(**Tugas 4 terblokir** per 2026-12-01) menunggu ADR mekanisme jaringan karena `--net slirp`
+tidak ada di pin `80376d9`. Tidak ada vsock ([ADR-0004](../../docs/adr/0004-hvc-control-channel.md)).
 
 **Tech stack:** Rust 1.100 (`rust-toolchain.toml`), crosvm (di-pin), AOSP 15 image
 `aosp_cf_x86_64_phone`, `adb` platform-tools, Python 3 untuk probe.
@@ -44,7 +45,7 @@ Linux **harus** dijalankan di mesin terpisah dan itu dicatat di berkas bukti.
 | Windows Hypervisor Platform aktif | `Get-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform` | `Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All` lalu reboot |
 | Virtualisasi di BIOS | Task Manager → Performance → Virtualization: **Enabled** | aktifkan di BIOS |
 | Visual Studio Build Tools 2022 + beban C++ | `cl.exe` di Developer PowerShell | pasang beban "Desktop development with C++" + Windows SDK |
-| LLVM (libclang) untuk `bindgen` | `clang --version` | pasang LLVM; set `LIBCLANG_PATH` |
+| LLVM (libclang) | `clang --version` | opsional untuk binary `crosvm.exe` dasar (`bindgen` hanya ada di fitur seperti `media/ffmpeg` dan `crosvm_control` memakai `cbindgen`); wajib hanya bila fitur yang menarik `bindgen` diaktifkan |
 | Ruang disk ≥ 40 GB | `Get-PSDrive C` | pindahkan `target/` dan `run/` |
 
 ### 0.3 Image
@@ -563,7 +564,7 @@ Tugas paling penting di M0. Semua angkanya menjadi pembanding untuk Windows.
 ```bash
 cd ~/serapis
 cargo run -p serapis-hypervisor --bin serapis-m0 -- \
-  plan --backend kvm --gpu host --adb-port 6520 \
+  plan --backend kvm --gpu host \
   --root ~/serapis/run/m0-gpu --mem 3072 --profile phone
 ```
 
@@ -735,12 +736,12 @@ git commit -m "docs(m0): boot Android on WHPX"
 
 ```powershell
 cargo run -p serapis-hypervisor --bin serapis-m0 -- `
-  plan --backend whpx --gpu host --adb-port 6520 --root $HOME\Dokumen\Projects\Serapis\run\m0-whpx-gpu --mem 3072
+  plan --backend whpx --gpu host --root $HOME\Dokumen\Projects\Serapis\run\m0-whpx-gpu --mem 3072
 ```
 
 Jalankan argumen yang dihasilkan, dan simpan seluruh keluaran ke `crosvm.log`.
 
-- [ ] **Langkah 2: Tentukan nilai bukti, jangan menebak**
+- [ ] **Langkah 2: Tentukan nilai bukti, jangan menebak** (butuh jalur `adb` dari Tugas 4 untuk cek `sys.boot_completed` / `screencap` / `dumpsys`; selama Tugas 4 terblokir, boot & keluaran grafis dilihat dari `hvc0.log`/`serial.log` dan jendela host)
 
 Isi tabel ini di berkas bukti sebelum menilai:
 
@@ -962,6 +963,7 @@ git commit -m "docs(m0): record the feasibility verdict"
 | 2026-12-01 | §0 mendapat berkas bukti sendiri; jalur `run/` di Windows dibetulkan ke dalam repo | §0 tidak punya keluaran sehingga pemeriksaan prasyarat tidak bisa ditinjau; `$HOME\serapis` tidak menunjuk ke repositori |
 | 2026-12-01 | Ditambah pemeriksa host Linux dan panduan bootstrap | §0 menyebut syarat tanpa cara memeriksanya, dan host Linux belum ada |
 | 2026-12-01 | Tugas 1 memakai hasil `run --help` Windows; Tugas 4 ditandai terblokir; ejaan flag di §3 Langkah 2 dibetulkan | `--kernel`, `--disk`, `--virtio-console`, `--net slirp`, dan `--gpu gfxstream` tidak ada/ditolak; slirp bawaan crosvm hanya Windows |
+| 2026-12-01 | `--adb-port` dihapus dari Tugas 8/11; syarat LLVM Windows ditandai opsional untuk binary dasar; catatan ketergantungan Tugas 4 | `--adb-port` tidak diimplementasikan selama Tugas 4 terblokir; `crosvm.exe` sudah terbuild tanpa LLVM |
 
 Rencana ini berubah hanya dengan alasan yang ditulis di tabel di atas. Perubahan gate
 memerlukan ADR, bukan revisi tabel.

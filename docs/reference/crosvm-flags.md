@@ -39,6 +39,7 @@ sebagai proses terpisah.
 | `--serial` | `--serial hardware=virtio-console,num=N,name=TAG,type=file,path=PATH`, boleh berulang | help, parser | ada | ada (`cmdline.rs:1876`) |
 | `--socket` | `--socket PATH`, `-s` | help, parser | ada | ada (`cmdline.rs:2016`) |
 | `--gpu` | `--gpu backend=gfxstream` atau `backend=2d` | help, parser | ada | ada (`cmdline.rs:1284`) |
+| `--virtio-snd` | `--virtio-snd backend=null` / `backend=winaudio` (Windows) / `backend=cras` (Linux) | help, parser, kode | ada (`winaudio` tidak ditulis di help) | ada (`cmdline.rs:2284`, belum diverifikasi) |
 
 Bukti parser: argv lengkap dengan kelima console, serial 8250, `--block`,
 `--mem size=3072`, `--cpus num-cores=4`, dan `--gpu backend=gfxstream` melewati
@@ -56,6 +57,7 @@ bukan argumen.
 | `--gpu gfxstream` | nilai telanjang bukan `key=value`; parser menuntut `backend=` | `run --help` baris 219 |
 | `--net slirp` | `--net` hanya menerima `tap-name`, `tap-fd`, atau triplet `host-ip`/`netmask`/`mac`; dan flag ini `cfg(unix)` | `cmdline.rs:1528`; 0 kemunculan di `run --help` Windows |
 | `--shared-dir` | `cfg(any(target_os = "android", target_os = "linux"))`; binary Windows menolaknya | `cmdline.rs:1883`, `1967`; parser: `Unrecognized argument: --shared-dir` |
+| `--audio null` | tidak ada flag `--audio`; gunakan `--virtio-snd backend=null` | parser: `Unrecognized argument: --audio` |
 | `--version` | tidak ada; versi lewat subperintah `version` | parser, kode keluar 35 |
 
 ## 4. Lima kanal `hvc0`–`hvc4`
@@ -86,7 +88,7 @@ Batas lain: `name=` hanya tag; jangan mengandalkannya sebagai nama device.
 | Asumsi | Kenyataan pada pin ini | Dampak |
 |---|---|---|
 | `--net slirp` memberi NAT | `--net` butuh TAP yang sudah dibuat (root/`CAP_NET_ADMIN`), dan tidak ada di Windows; slirp bawaan hanya Windows dan dijalankan sebagai proses `run-slirp` oleh broker | Kebijakan "slirp NAT" harus diputuskan di lapisan supervisor. `LaunchSpec` sengaja tidak mengirim `--net`. |
-| `--sound` mengaktifkan virtio-snd | `--sound PATH` adalah **soket server VioS**; crosvm tidak membuat backend audio sendiri | Perlu komponen server VioS, atau jalur audio Windows yang berbeda. Belum diverifikasi. |
+| `--sound` mengaktifkan virtio-snd | `--sound PATH` adalah **soket server VioS**; virtio-snd bawaan memakai `--virtio-snd` (`backend=null` dan di Windows `backend=winaudio` diterima parser meski help hanya menyebut `null,file,[cras]`) | Pakai `--virtio-snd` untuk audio bawaan (`win_audio` di Windows, CRAS/file di Linux), bukan `--sound` dan bukan `--audio`. Uji audio nyata di guest belum diverifikasi. |
 | `--shared-dir` ada di semua OS | `cfg(android, linux)` saja | Tanpa virtio-fs di Windows, pembagian folder ke guest harus lewat mekanisme lain atau Windows menunggu backend lain. `validate()` menolak kombinasi ini secara eksplisit. |
 | Windows memakai `run-mp` | `run` tersedia dan dipakai untuk M0 | Jalur Windows satu proses lebih sederhana; `run-mp` disimpan untuk slirp/broker. |
 

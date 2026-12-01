@@ -30,6 +30,10 @@ Aturan:
 - Nilai yang tidak dikenal diabaikan, bukan menyebabkan boot gagal.
 - `serapis_adb` tidak punya nilai `network`. Membuka adb ke jaringan adalah kesalahan
   konfigurasi yang tidak boleh bisa dicapai lewat berkas konfigurasi.
+- `serapis_net_mode=slirp` adalah target kontrak; pada pin crosvm `80376d9`, `slirp`
+  bawaan hanya ada di Windows (`run-slirp`), sedangkan `--net` Linux hanya menerima
+  TAP/host-ip (lihat [referensi flag](crosvm-flags.md) §5). Perubahan kontrak ini jika
+  Linux memilih mekanisme lain memerlukan ADR baru.
 
 ## 2. Pemetaan grafis
 

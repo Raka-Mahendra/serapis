@@ -79,7 +79,7 @@ primernya, dan bagian yang terbukti dipakai ulang. Daftar ambil beserta biayanya
 | 3 | Guest Agent | Kotlin (system app) | RPC via `hvc3`: launch, list, resize, clipboard, file-open | sedang |
 | 4 | Image AOSP | AOSP 15 + GKI kernel 6.1 | guest userspace + virtio driver | sedang |
 | 5 | GPU path | gfxstream (GLES/Vulkan) | render guest ke GPU host | **tertinggi** |
-| 6 | I/O bridge | Rust | virtio-fs, virtio-snd, virtio-input, slirp NAT | sedang |
+| 6 | I/O bridge | Rust | `virtio-fs` (`--shared-dir`, Linux/Android saja), `--virtio-snd`, `virtio-input`, jaringan (`slirp` bawaan hanya Windows via broker; Linux menunggu ADR M0) | sedang |
 
 ### Keputusan kunci
 
@@ -135,8 +135,7 @@ nyata, atau setelah M5.
 Dua asumsi paling rapuh harus dibunuh sebelum kode produksi.
 
 1. Boot GKI kernel + initramfs minimal di crosvm/KVM → validasi toolchain.
-2. Boot image AOSP `aosp_x86_64` userdebug headless, `adb` lewat loopback di dalam NAT
-   slirp (`adb connect 127.0.0.1:<port>`), `am start` → validasi guest.
+2. Boot image AOSP `aosp_x86_64` userdebug headless, `adb` ke guest (**terblokir sejak 2026-12-01** sampai ADR jaringan selesai, karena `--net slirp` tidak ada pada pin crosvm `80376d9`), `am start` → validasi guest.
 3. `screencap` → buktikan SurfaceFlinger hidup.
 4. Ulangi 1–3 di crosvm/WHPX (Windows 11) → **titik paling berbahaya**.
 5. Surface gfxstream → jendela host; ukur fps app GLES.
@@ -150,8 +149,9 @@ Dua asumsi paling rapuh harus dibunuh sebelum kode produksi.
 ### M1 — Single-window MVP
 
 Isi: Shell (daftar + install APK), supervisor lifecycle, satu jendela host, mapping
-mouse/keyboard→touch, audio virtio-snd, clipboard dua arah, file picker via virtio-fs,
-profil perangkat, dan kontrak CLI/API.
+mouse/keyboard→touch, audio `--virtio-snd`, clipboard dua arah, file picker (`virtio-fs`
+di Linux; Windows menunggu mekanisme transfer alternatif karena `--shared-dir` hanya
+Linux/Android), profil perangkat, dan kontrak CLI/API.
 
 Tiga kontrak ditetapkan **sebelum** kode M1 ditulis, karena ketiganya mahal diubah:
 
@@ -469,7 +469,10 @@ state yang diketahui dalam < 30 detik**.
 | Ganti device | cabut headphone saat memutar | tidak crash, ikut pindah |
 | Suspend | resume saat BT headset aktif | tersambung lagi |
 
-Fault wajib: host **tanpa kartu suara** → `--audio null`, tetap boot dengan status terlihat.
+Fault wajib: host **tanpa kartu suara** → `--virtio-snd backend=null` (bukan `--audio null`,
+yang tidak ada di crosvm `80376d9`), tetap boot dengan status terlihat. Di Windows,
+`--virtio-snd backend=winaudio` diterima parser (`device_virtio_snd/src/sys/windows.rs:72`)
+meski teks bantuan hanya mencantumkan `null,file,[cras]`.
 
 Backend per OS sudah tersedia di crosvm dan tidak perlu ditulis: Linux memakai CRAS atau
 ALSA/PulseAudio, Windows memakai crate `win_audio` yang berbicara langsung ke Windows Core
@@ -490,6 +493,13 @@ back) · long-press, double-tap timing, drag keluar jendela.
 Fault: fokus hilang saat drag · DPI berubah saat drag · keyboard dicabut · guest tidak ack.
 
 #### Storage (virtio-fs)
+
+> **Catatan keterbatasan (2026-12-01):** pada pin crosvm `80376d9`, `--shared-dir` hanya
+> tersedia di `cfg(any(target_os = "android", target_os = "linux"))` dan ditolak parser
+> Windows (`Unrecognized argument: --shared-dir`). Target perilaku Windows di bawah
+> tetap menjadi syarat produk, tetapi implementasinya di Windows memerlukan mekanisme
+> berbagi berkas lain (atau backend hypervisor/virtio-fs terpisah) dan tidak otomatis
+> tersedia lewat flag crosvm.
 
 Dua arah · nama Unicode (NFC/NFD, emoji, RTL) · **tabrakan case `A.txt`/`a.txt` di
 Windows** (perilaku harus terdefinisi + dites) · sparse 50 GB (delta disk host < 100 MB) ·

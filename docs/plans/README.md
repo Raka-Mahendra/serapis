@@ -51,8 +51,10 @@ setelah terlihat.
 ## Mulai di sini
 
 Pemeriksaan §0 sudah dijalankan pada 2026-12-01 dan **belum lulus**: mesin yang tersedia
-kurang WHPX aktif, LLVM, dan host Linux ([bukti](../evidence/2026-12-01-m0-prerequisites.md)).
-Perbaiki ketiganya lebih dulu; jangan mulai tugas 1 di atas lingkungan yang belum memenuhi
+kurang WHPX aktif dan host Linux (build dasar `crosvm.exe` sudah terverifikasi tanpa LLVM;
+lihat [bukti prasyarat](../evidence/2026-12-01-m0-prerequisites.md) dan
+[bukti Windows](../evidence/2026-12-01-m0-windows.md)).
+Perbaiki keduanya lebih dulu; jangan mulai Tugas 2–13 di atas lingkungan yang belum memenuhi
 syarat.
 
 Untuk host Linux, [panduan host M0](2026-12-01-m0-linux-host.md) menyebut kriteria mesin,

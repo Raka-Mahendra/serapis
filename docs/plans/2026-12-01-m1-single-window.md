@@ -23,6 +23,8 @@ crosvm hasil M0.
 |---|---|
 | Gate M0 | `docs/evidence/2026-12-01-m0-decision.md` menyatakan Windows v1 lulus |
 | Kanal `hvc` | lima kanal, atau satu kanal dengan id aliran (lihat temuan M0) |
+| Jaringan v1 | ADR mekanisme jaringan dari Tugas 4 M0 sudah ditetapkan (menggantikan asumsi `--net slirp`) |
+| Berbagi berkas Windows | mekanisme alternatif diputuskan atau `--shared-dir` ditangani lintas OS (pada pin `80376d9`, `--shared-dir` hanya `cfg(android, linux)`) |
 | Binary crosvm | terbukti boot di kedua OS, commit tercatat di `docs/reference/crosvm-flags.md` |
 | Image | satu image lokal yang bisa boot, build ID tercatat di berkas bukti M0 |
 
@@ -1505,11 +1507,14 @@ git commit -m "feat(shell): host the guest surface and map input"
 
 - [ ] **Langkah 1: Audio**
 
-Backend audio sudah ada di crosvm di kedua OS (Linux: CRAS/ALSA, Windows: `win_audio`).
-Yang perlu dilakukan hanya meneruskan argumen dan menyediakan sink `null` untuk CI.
+Backend audio sudah ada di crosvm di kedua OS (Linux: CRAS/file, Windows: `win_audio`
+lewat `--virtio-snd backend=winaudio` — bukan `--sound`, yang merupakan soket server VioS,
+dan bukan `--audio`, yang tidak ada). Yang perlu dilakukan hanya meneruskan argumen dan
+menyediakan sink `null` untuk CI.
 
-Tes: `LaunchSpec::audio(AudioMode::Null)` menghasilkan argumen yang menyebut sink null, dan
-`AudioMode::Default` tidak menghasilkan argumen tambahan.
+Tes: `LaunchSpec::audio(AudioMode::Null)` menghasilkan `--virtio-snd backend=null`, dan
+`AudioMode::Default` menghasilkan backend bawaan per OS (`winaudio` di Windows; opsi Linux
+diverifikasi pada Tugas 1–2 M0).
 
 - [ ] **Langkah 2: Sinkronisasi clipboard**
 
@@ -1522,8 +1527,12 @@ Tes: `ClipboardSync::default()` bernilai `false`; `set(true)` mengirim satu RPC
 
 - [ ] **Langkah 3: File picker**
 
-File picker host memakai `rfd`. Berkas yang dipilih dibuka lewat virtio-fs **read-only**
-kecuali pengguna memilih "izinkan tulis". Tes: jalur dengan `..` ditolak sebelum RPC dikirim.
+File picker host memakai `rfd`. Di Linux, berkas yang dipilih dibuka lewat `virtio-fs`
+(`--shared-dir`) **read-only** kecuali pengguna memilih "izinkan tulis". Pada pin crosvm
+`80376d9`, `--shared-dir` tidak ada di Windows (`cfg(android, linux)`), sehingga jalur
+Windows memakai mekanisme alternatif sesuai keputusan prasyarat M1 (mis. transfer lewat
+`hvc`/RPC atau server 9p/MTP) sebelum langkah ini dikerjakan. Tes: jalur dengan `..`
+ditolak sebelum RPC dikirim.
 
 - [ ] **Langkah 4: Uji manual di dua OS**
 
@@ -1550,8 +1559,9 @@ git commit -m "feat: wire audio, clipboard and file sharing"
 - Buat: `crates/serapis-supervisor/tests/devbridge.rs`
 - Ubah: `docs/reference/cli.md` bila ada subperintah baru (seharusnya tidak ada)
 
-ADR-0003 menetapkan jalur ini: `adb` host tersambung ke `adbd` guest lewat loopback slirp,
-tanpa vsock dan tanpa snapshot. Yang dibangun di sini adalah **manajemen koneksi**, bukan
+ADR-0003 menetapkan `adb` memakai loopback jaringan guest (diputuskan di ADR jaringan
+Tugas 4 M0 — bukan `--net slirp` karena flag itu tidak ada di `80376d9`), tanpa vsock
+dan tanpa snapshot. Yang dibangun di sini adalah **manajemen koneksi**, bukan
 protokol baru: supervisor yang membuka, memantau, dan menutup sesi `adb`.
 
 - [ ] **Langkah 1: Tulis tes penjadwalan ulang**
@@ -1840,6 +1850,7 @@ M1 ditutup hanya bila semua baris ini benar. Angka ditulis sebelum diukur.
 | Tanggal | Perubahan | Alasan |
 |---|---|---|
 | 2026-12-01 | Versi awal | ditulis bersama scaffold workspace |
+| 2026-12-01 | Prasyarat + Tugas 11 & 12 diselaraskan dengan temuan pin crosvm `80376d9` (`--virtio-snd`, `--shared-dir` Linux-only, tanpa `--net slirp`) | hasil `run --help` Windows dan uji parser pada binary pin |
 
 Rencana ini direvisi setelah gate M0 diputuskan. Revisi dicatat di tabel ini sebelum
 pekerjaan dimulai, bukan sesudahnya.

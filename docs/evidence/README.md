@@ -21,7 +21,7 @@ perintah yang menghasilkannya — bukan ringkasan yang menyenangkan.
 
 | Berkas | Milestone | Isi |
 |---|---|---|
-| `2026-12-01-m0-linux.md` | M0 | baseline Cuttlefish, replay argv, `adb`/slirp, `hvc`, gfxstream, latensi |
+| `2026-12-01-m0-linux.md` | M0 | baseline Cuttlefish, replay argv, `adb`, `hvc`, gfxstream, latensi |
 | `2026-12-01-m0-windows.md` | M0 | build crosvm, boot WHPX, klasifikasi gfxstream A/B/C/D |
 | `2026-12-01-m0-decision.md` | M0 | putusan gate dan konsekuensinya |
 | `2026-12-01-m1-window-spike.md` | M1 | prototipe kepemilikan jendela (ADR-0007) |

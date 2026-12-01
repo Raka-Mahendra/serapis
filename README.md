@@ -91,7 +91,7 @@ jaringan, dan manajemen siklus hidup.
 | **VM Supervisor** | membungkus crosvm; backend hypervisor bisa ditukar (KVM / WHPX / QEMU) |
 | **Guest Agent** | system app di dalam AOSP; launch, resize, clipboard, intent |
 | **gfxstream** | render guest langsung ke GPU host — tanpa encode video |
-| **virtio-fs / snd / input / slirp** | file, audio, input, jaringan tanpa admin |
+| **virtio-fs / snd / input / NAT** | file (`virtio-fs` Linux saja pada pin crosvm saat ini), audio (`--virtio-snd`), input, jaringan (ADR dari M0) |
 | **hvc0–hvc4** | kanal virtio-console: kernel log, logcat, RPC, event |
 
 Kanal kontrol memakai virtio-console yang dimultipleks, bukan vsock — vsock di crosvm
