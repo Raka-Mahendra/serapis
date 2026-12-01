@@ -1,0 +1,10 @@
+# Normalisasi akhir baris lintas platform
+* text=auto eol=lf
+
+*.svg  text
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.ico  binary
+*.img  binary
+*.qcow2 binary

@@ -1,0 +1,21 @@
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Build output (disiapkan untuk M0+)
+build/
+target/
+dist/
+out/
+
+# Artefak besar — tidak pernah masuk repo
+*.img
+*.qcow2
+*.iso
+*.log
