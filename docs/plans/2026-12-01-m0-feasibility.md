@@ -382,7 +382,7 @@ Berkas yang akan berubah setelah keputusan: `crates/serapis-hypervisor/src/lib.r
 **Berkas:**
 - Ubah: `docs/evidence/2026-12-01-m0-linux.md`
 
-- [ ] **Langkah 1: Ambil tangkapan layar**
+- [x] **Langkah 1: Ambil tangkapan layar** *(diukur pada baseline Cuttlefish `0.0.0.0:6520` karena Tugas 4 terblokir)*
 
 ```bash
 adb -s 127.0.0.1:6520 exec-out screencap -p > ~/serapis/run/m0/shot.png
@@ -396,7 +396,7 @@ PY
 
 Yang diharapkan: PNG valid, ukuran > 100 KB untuk layar 1080×2400.
 
-- [ ] **Langkah 2: Buktikan SurfaceFlinger hidup**
+- [x] **Langkah 2: Buktikan SurfaceFlinger hidup** *(diukur pada baseline Cuttlefish `0.0.0.0:6520`)*
 
 ```bash
 adb -s 127.0.0.1:6520 shell dumpsys SurfaceFlinger --list | head -20
@@ -405,11 +405,11 @@ adb -s 127.0.0.1:6520 shell service check SurfaceFlinger
 
 Yang diharapkan: `found` dan daftar layer yang tidak kosong.
 
-- [ ] **Langkah 3: Catat di berkas bukti**
+- [x] **Langkah 3: Catat di berkas bukti**
 
 Tulis ukuran PNG, jumlah layer, dan hasil `service check` di tabel Tugas 5.
 
-- [ ] **Langkah 4: Commit**
+- [x] **Langkah 4: Commit**
 
 ```bash
 git add docs/evidence/2026-12-01-m0-linux.md
