@@ -3,7 +3,7 @@
 **Android Compatibility Layer for Windows and Linux** — desain teknis
 
 **Tanggal:** 2026-12-01
-**Status:** Draf v0.4 — Seksi 1–4 selesai; seluruh keputusan proyek ditetapkan (§9.9, §9.10)
+**Status:** Draf v0.5 — Seksi 1–4 selesai; keputusan proyek ditetapkan (§9.9, §9.10); kanal kontrol dan snapshot direvisi setelah riset prior art ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md))
 **Pendekatan terpilih:** C — satu VM ringan untuk kedua OS
 **Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (putih + `#3DDC84`, dirancang untuk latar gelap)
 
@@ -29,10 +29,12 @@ AOSP asli harus dijalankan, bukan ditiru.
 | D5 | Networking = user-mode NAT (slirp) | tanpa admin/UAC, tanpa driver TAP |
 | D6 | Play Services di luar v1, sebagai varian image | implikasi legal berbeda dari proyek inti |
 | D7 | v1 x86_64-saja | translator ARM proprietary |
-| D8 | Pakai image AOSP prebuilt sampai M5 | build dari source = 200 GB, 4–8 jam/siklus |
+| D8 | Pakai image AOSP prebuilt sampai M5, **hanya untuk pengembangan lokal** | build dari source = 200 GB, 4–8 jam/siklus; distribusi tetap butuh build sendiri (§9.4) |
 | D9 | Pengguna pertama: **developer**, lalu pengguna biasa | M1 butuh jembatan developer; M2 turun prioritas (ADR-0003) |
 | D10 | **Gratis**, tanpa tier berbayar | tidak ada lisensi komersial; biaya CDN image ditanggung maintainer |
 | D11 | **BYO-Play tidak ada di v1**; dievaluasi setelah M5 | jalur kritis bebas risiko hukum (§9.10) |
+| D12 | Kanal kontrol = virtio-console `hvc` bernomor tetap, bukan vsock | vsock butuh `/dev/vhost-vsock`, tidak ada di Windows ([ADR-0004](../adr/0004-hvc-control-channel.md)) |
+| D13 | Snapshot = mode terpisah (`guest_swiftshader`, tanpa virtio-fs) | Cuttlefish dan crosvm tidak mendukung snapshot dengan grafis akselerasi ([ADR-0005](../adr/0005-snapshot-as-separate-mode.md)) |
 
 ---
 
@@ -42,6 +44,10 @@ Tiga proses terpisah, dihubungkan protokol sempit — bukan FFI berlapis. Ini ya
 memungkinkan Windows dan Linux berbagi mayoritas kode, dan membuat kegagalan di satu
 lapisan tidak meruntuhkan yang lain.
 
+Rancangan ini tidak dimulai dari nol: sembilan proyek Android yang sudah ada dibaca sumber
+primernya, dan bagian yang terbukti dipakai ulang. Daftar ambil beserta biayanya ada di
+[riset prior art](../research/2026-12-01-prior-art.md).
+
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │  HOST (Windows 11 / Linux)                                  │
@@ -50,10 +56,10 @@ lapisan tidak meruntuhkan yang lain.
 │  │  Shell / UI  │──▶│  VM Supervisor (Rust)            │    │
 │  │  launcher,   │   │  · hypervisor backend adapter    │    │
 │  │  settings,   │◀──│  · image provisioning            │    │
-│  │  window mgr  │   │  · snapshot/restore, doze        │    │
+│  │  window mgr  │   │  · siklus hidup, doze            │    │
 │  └──────┬───────┘   └───────┬──────────────────────────┘    │
 │         │                   │                               │
-│         │  gfxstream surface│  vsock RPC                    │
+│         │  gfxstream surface│  hvc RPC                      │
 │         ▼                   ▼                               │
 │  ┌─────────────────────────────────────────────┐            │
 │  │  Guest: AOSP 15 (x86_64) + GKI kernel       │            │
@@ -70,20 +76,26 @@ lapisan tidak meruntuhkan yang lain.
 |---|---|---|---|---|
 | 1 | Shell | Rust + egui/Tauri | daftar app, launcher, settings, manajemen jendela | rendah |
 | 2 | VM Supervisor | Rust | bungkus crosvm; `trait Hypervisor { Kvm, Whpx }` | **tinggi** di Windows |
-| 3 | Guest Agent | Kotlin (system app) | RPC via vsock: launch, list, resize, clipboard, file-open | sedang |
+| 3 | Guest Agent | Kotlin (system app) | RPC via `hvc3`: launch, list, resize, clipboard, file-open | sedang |
 | 4 | Image AOSP | AOSP 15 + GKI kernel 6.1 | guest userspace + virtio driver | sedang |
 | 5 | GPU path | gfxstream (GLES/Vulkan) | render guest ke GPU host | **tertinggi** |
 | 6 | I/O bridge | Rust | virtio-fs, virtio-snd, virtio-input, slirp NAT | sedang |
 
 ### Keputusan kunci
 
-- **Hypervisor di balik trait.** Linux pakai KVM (matang); Windows pakai WHPX, yang
-  merupakan asumsi paling rapuh karena dukungan Windows di crosvm jauh lebih muda.
+- **Hypervisor di balik trait.** Linux pakai KVM (matang, "Tested upstream: yes"). Windows
+  pakai WHPX, yang ditandai "Tested upstream: no" pada dokumentasi crosvm — jadi dianggap
+  **belum terbukti** dan divalidasi di M0, bukan diasumsikan setara KVM.
   Fallback Windows = QEMU embedded, tanpa mengubah lapisan lain.
 - **Windowing dua tahap.** M1 = satu jendela besar berisi desktop Android freeform
   (cara Waydroid). M3 = per-app window via hook `WindowBridge`. Jangan dicampur.
-- **Startup = snapshot/restore** + doze (idle 3 menit → doze, 7 menit → mati).
-  Target resume < 3 detik.
+- **Cold boot adalah jalur default; snapshot adalah mode terpisah.** Snapshot hanya sah pada
+  grafis perangkat lunak dan tanpa berbagi berkas, karena crosvm dan Cuttlefish tidak
+  mendukungnya pada grafis akselerasi ([ADR-0005](../adr/0005-snapshot-as-separate-mode.md)).
+  Doze (idle 3 menit → pause vCPU, 7 menit → mati) tidak terhalang batasan ini.
+- **Dua bidang kendali, dua transport.** Kendali VMM memakai `crosvm_control`; kendali guest
+  memakai `hvc3` yang dimultipleks
+  ([ADR-0004](../adr/0004-hvc-control-channel.md)). Tidak ada vsock di jalur wajib.
 - **Batas memori guest bersifat wajib**, bukan opsional: memcg (Linux) / job object
   (Windows). Tanpa ini guest OOM akan men-swap host sampai mati, dan itu tidak bisa
   diperbaiki di level tes.
@@ -123,11 +135,13 @@ nyata, atau setelah M5.
 Dua asumsi paling rapuh harus dibunuh sebelum kode produksi.
 
 1. Boot GKI kernel + initramfs minimal di crosvm/KVM → validasi toolchain.
-2. Boot image AOSP `aosp_x86_64` userdebug headless, `adb` via vsock, `am start`
-   → validasi guest.
+2. Boot image AOSP `aosp_x86_64` userdebug headless, `adb` lewat loopback di dalam NAT
+   slirp (`adb connect 127.0.0.1:<port>`), `am start` → validasi guest.
 3. `screencap` → buktikan SurfaceFlinger hidup.
 4. Ulangi 1–3 di crosvm/WHPX (Windows 11) → **titik paling berbahaya**.
 5. Surface gfxstream → jendela host; ukur fps app GLES.
+6. Validasi dua bidang kendali: `hvc3` untuk RPC agent dan `crosvm_control` untuk
+   pause/resume. Keduanya harus hidup di KVM dan WHPX, tanpa vsock.
 
 **Kriteria mati:**
 - WHPX gagal boot dalam 5 hari kerja → backend Windows pindah ke QEMU. Tanpa tawar.
@@ -137,19 +151,32 @@ Dua asumsi paling rapuh harus dibunuh sebelum kode produksi.
 
 Isi: Shell (daftar + install APK), supervisor lifecycle, satu jendela host, mapping
 mouse/keyboard→touch, audio virtio-snd, clipboard dua arah, file picker via virtio-fs,
-snapshot/restore.
+profil perangkat, dan kontrak CLI/API.
 
-**Jembatan developer** (konsekuensi D9): `adb connect` ke guest lewat vsock, streaming
+Tiga kontrak ditetapkan **sebelum** kode M1 ditulis, karena ketiganya mahal diubah:
+
+| Kontrak | Berkas | Sumber ide |
+|---|---|---|
+| Properti boot + kanal `hvc` | [boot-properties](../reference/boot-properties.md) | redroid, Cuttlefish |
+| Permukaan CLI | [cli](../reference/cli.md) | Waydroid |
+| Kosakata API kontrol | [control-api](../reference/control-api.md) | Android Emulator, scrcpy |
+
+Snapshot **tidak** termasuk M1. Ia bergantung pada mode grafis perangkat lunak dan
+mematikan virtio-fs, sehingga tidak bisa hidup bersama fitur utama M1
+([ADR-0005](../adr/0005-snapshot-as-separate-mode.md)).
+
+**Jembatan developer** (konsekuensi D9): `adb connect` ke guest lewat loopback, streaming
 `logcat` ke terminal host, reinstall APK cepat tanpa reboot guest, dan satu perintah CLI
 untuk install + launch + ambil screenshot. Tanpa ini, developer tetap harus menutup jendela,
 membuka Android Studio, dan memakai emulator — yang berarti Serapis tidak dipakai.
 
 **Definisi selesai (semua wajib):**
 - Install APK dari file manager host → muncul → klik → jalan, di Windows 11 x64 dan Linux x64.
-- Resume dari snapshot < 3 detik; RAM idle < 3 GB.
+- Cold boot sampai layar pertama < 15 detik; RAM idle < 3 GB.
 - Satu app open-source + satu app komersial non-Play (mis. Telegram APK dari situs resmi)
   tampil benar dan bisa diinteraksi.
-- Tutup jendela → doze, bukan mati; buka lagi instan.
+- Tutup jendela → doze, bukan mati; buka lagi < 1 detik (pause vCPU, bukan restore snapshot).
+- `serapis app install --reinstall` + `serapis app shot` bekerja tanpa membuka UI.
 
 ### M3 — Per-app windows
 
@@ -183,23 +210,30 @@ Sengaja setelah M1 stabil: kalau tidak, bug menumpuk di dua lapisan sekaligus.
 ### 3.1 Cold start / resume
 
 ```
-Shell → Supervisor.start()
-  ├─ snapshot valid? (hash image + kernel + config)
-  │    ├─ ya   → crosvm restore(snapshot) → READY (~1–3 s)
-  │    └─ tdk  → crosvm run(kernel, image, --gfxstream, --vsock, --net=slirp)
-  │               → handshake guest agent via vsock
-  │               → tunggu sys.boot_completed (logcat)
-  │               → READY → ambil snapshot
+Shell → Supervisor.start(profile, mode)
+  ├─ mode = snapshot? (hanya profil gpu_mode=guest, virtio-fs dimatikan)
+  │    ├─ cocok? (skema snapshot + hash image + hash kernel + hash konfigurasi)
+  │    │     ya  → crosvm run(--restore=<dir>) → READY
+  │    │     tdk → snapshot dibuang, jatuh ke cold boot
+  ▼
+  cold boot: crosvm run(kernel, image, --gfxstream, --net=slirp, hvc0..hvc4)
+             → handshake agent di hvc3 (< 2 s, maks 3 percobaan)
+             → tunggu event boot_completed di hvc4
+             → READY
 ```
+
+Snapshot tidak pernah menjadi jalur default; ia hanya dipakai bila profil dan mode
+kompatibel. Angka "resume 3 detik" dihapus karena tidak dapat dijanjikan.
+Bila kelak dipakai, biayanya juga harus diukur: direktori snapshot berisi seluruh RAM guest.
 
 ### 3.2 Launch app
 
 ```
 Shell klik ikon
-  → Supervisor.launch(pkg) → RPC vsock → GuestAgent
+  → Supervisor.launch(pkg) → RPC di hvc3 → GuestAgent
   → am start -n pkg/activity
   → task masuk list, surface dibuat
-  → surface handle dikirim balik via vsock
+  → surface handle dikirim balik via hvc3
   → host embed surface ke jendela (v1: satu jendela besar)
 ```
 
@@ -248,14 +282,15 @@ di proses/thread terpisah; setiap RPC punya timeout; kalau lewat, UI menampilkan
 | Provisioning | download putus, checksum beda, disk penuh | resumable + SHA-256 + retry backoff + cek disk sebelum mulai |
 | Boot gagal | kernel panic, system_server mati | serial console + `dmesg`; auto-retry **sekali**, lalu Failed + bundle |
 | GPU | gfxstream init gagal | rantai fallback gfxstream → virgl → software + banner peringatan |
-| Snapshot basi | image di-update | hash mismatch → snapshot dibuang → cold boot; tidak pernah restore lintas versi |
+| Snapshot basi | image di-update | skema/hash mismatch → snapshot dibuang → cold boot; tidak pernah restore lintas versi |
+| Snapshot diminta pada mode akselerasi | pengguna menyalakan snapshot dengan gfxstream | ditolak sebelum VM jalan, kode keluar 5, pesan menyebut mode yang kompatibel |
 | App crash | app crash di guest | Android yang menangani; supervisor tidak ikut mati |
-| Guest hang | system_server hang | watchdog heartbeat via vsock; 3 miss → restart guest |
+| Guest hang | system_server hang | watchdog heartbeat via hvc4; 3 miss → restart guest |
 
 ### Observability
 
 Satu `trace_id` per peluncuran, menyeberang host dan guest. Log terstruktur (JSON) via
-kanal vsock yang sama dengan RPC.
+kanal `hvc3`, kanal yang sama dengan RPC.
 
 **Bundle diagnostik** = zip berisi log supervisor, `logcat`, `dmesg`, `eglinfo`/`vulkaninfo`
 host, versi image, config hypervisor. Tombol "Salin diagnostik" di layar Failed.
@@ -283,7 +318,7 @@ Tanpa ini, "80 unit test lulus" tidak bermakna.
 | Mapping input | `proptest` | pointer id stabil saat drag; koordinat dalam rentang; scroll tidak NaN/negatif |
 | Watchdog | `tokio::time::pause` | 3 heartbeat hilang → tepat 1 restart |
 | Codec RPC | `cargo-fuzz` | frame rusak tidak panic, alokasi ≤ batas |
-| Validasi snapshot | matriks hash/versi | snapshot dari image lain selalu ditolak |
+| Validasi snapshot | matriks skema/hash/mode | snapshot dari image lain selalu ditolak; snapshot ditolak pada `gpu_mode=host` |
 
 ### L2 — Contract test (RPC, tanpa Android)
 
@@ -296,11 +331,11 @@ Tanpa ini, "80 unit test lulus" tidak bermakna.
 
 | Tes | Ambang |
 |---|---|
-| Boot gate | `sys.boot_completed=1` dalam 90 s, p95 dari 20 boot |
-| Resume gate | doze→ready p95 < 3 s dari 50 siklus |
+| Cold boot gate | `boot_completed` dalam 15 s, p95 dari 20 boot pada mesin target |
+| Doze gate | doze→ready p95 < 1 s dari 50 siklus (pause vCPU, bukan restore) |
 | Leak gate | RSS tumbuh < 10% setelah 100 siklus launch/close |
 | Crash recovery | `kill -9 system_server` → restart tepat sekali; gagal kedua → Failed |
-| Fault injection | snapshot korup → cold boot; image terpotong → checksum gagal → re-provision; crosvm dibunuh → UI Failed, bukan hang |
+| Fault injection | snapshot korup (profil snapshot) → cold boot; image terpotong → checksum gagal → re-provision; crosvm dibunuh → UI Failed, bukan hang |
 | Guest hang | bekukan guest → watchdog restart < 10 s |
 
 ### L4 — Regresi tingkat aplikasi (golden + semantik)
@@ -385,8 +420,8 @@ Mekanisme dibangun ke dalam binary lewat flag `--inject <fault>`. Bukan chaos to
 eksternal — terlalu kasar dan tidak deterministik.
 
 **1. Proses host** — `kill -9` crosvm/supervisor · supervisor dibekukan (UI harus tetap
-responsif) · disk penuh saat tulis snapshot · `/dev/kvm` tak bisa diakses · vsock ditutup
-di tengah RPC.
+responsif) · disk penuh saat tulis snapshot · `/dev/kvm` tak bisa diakses · kanal `hvc3`
+ditutup di tengah RPC.
 
 **2. Guest** — `kill system_server` · `kill zygote` · `kill SurfaceFlinger` · kernel panic
 via sysrq · tekanan memori sampai LMK aktif · lompatan jam setelah suspend ·
@@ -403,7 +438,7 @@ resolusi / ubah DPI saat berjalan · Hyper-V/WSL2 dinyalakan di tengah sesi · a
 memblokir proses VM · VT-x dimatikan di BIOS.
 
 **6. Batas keamanan** — virtio-fs path traversal (`../../..`) · symlink keluar folder ·
-guest membanjiri vsock · APK jahat memanggil jembatan host · **fuzz path resolver dan
+guest membanjiri `hvc3` · APK jahat memanggil jembatan host · **fuzz path resolver dan
 codec RPC**.
 
 #### Matriks pemulihan (setiap baris = satu tes)
@@ -483,7 +518,7 @@ Model ancaman: `APK tak dipercaya → kernel guest → virtio → supervisor hos
 | Fuzz path resolver virtio-fs | path traversal / symlink escape |
 | Fuzz codec RPC + batas ukuran frame | DoS, panic |
 | TOCTOU pada file bersama | race saat validasi path |
-| Guest membanjiri vsock | kelaparan sumber daya host |
+| Guest membanjiri `hvc3` | kelaparan sumber daya host |
 | **APK memicu `ACTION_VIEW` ke host** | vektor paling berbahaya; wajib konfirmasi eksplisit |
 | Integritas update | image & kernel bertanda tangan; tolak unsigned |
 | Supply chain | crosvm/gfxstream di-pin by hash, vendored |
@@ -512,7 +547,11 @@ Muncul sebagai konsekuensi desain dan tes, bukan fitur yang diminta:
 | R3 | Sink audio `null` yang tidak menggagalkan boot | CI tanpa kartu suara |
 | R4 | Flag `--inject <fault>` di binary | fault injection deterministik |
 | R5 | Checksum & tanda tangan image | fault gambar korup |
-| R6 | Snapshot terikat hash image+kernel+config | snapshot basi |
+| R6 | Snapshot hanya pada profil kompatibel, terikat skema + hash image+kernel+config | snapshot basi, snapshot pada mode akselerasi |
+| R14 | Tidak ada vsock di jalur wajib; kontrol lewat `hvc3` dan `crosvm_control` | M0 harus lulus di KVM dan WHPX |
+| R15 | Nomor kanal `hvc` adalah kontrak yang tidak berubah antar rilis | tes kontrak kanal |
+| R16 | Cold boot < 15 s menjadi angka yang diukur, bukan diasumsikan | gerbang L3 |
+| R17 | `serapis app shot` dan `--json` wajib ada di M1 | CI tanpa UI |
 | R7 | Klasifikasi setiap fault ke satu dari 5 hasil pemulihan | matriks pemulihan |
 | R8 | Konfirmasi eksplisit untuk intent guest → host | vektor `ACTION_VIEW` |
 | R9 | `cargo xtask gpu-probe` | diagnosa GPU |
@@ -533,6 +572,19 @@ Belum dirancang — Seksi 4:
 5. **Model bisnis / open source posture** — GPLv3 pada komponen yang mungkin dipakai
    ulang (mis. Waydroid) dan implikasi copyleft.
 6. **Kebijakan update** — kanal image, rollback, kompatibilitas snapshot.
+
+### 7.1 Pertanyaan teknis yang belum terjawab
+
+Diambil dari [riset prior art §6](../research/2026-12-01-prior-art.md). Ini bukan item
+terbuka desain, melainkan fakta yang harus diukur atau dicari sebelum M0 selesai:
+
+| # | Pertanyaan | Menghalangi |
+|---|---|---|
+| 1 | Apakah gfxstream bekerja di crosvm + WHPX? | M0 Windows |
+| 2 | Berapa biaya nyata snapshot (ukuran, waktu) untuk image Android 15? | M4 |
+| 3 | Apakah artefak CI AOSP boleh didistribusikan ulang pihak ketiga? | M5 |
+| 4 | Apakah `--sound=<socket>` crosvm punya server audio di Windows? | M4 |
+| 5 | Berapa latensi input-ke-frame gfxstream di Windows vs Linux? | M1 |
 
 ---
 
@@ -705,3 +757,4 @@ menjadi berkas yang diunduh dari server proyek.
 | 2026-12-01 | Seksi 4: matriks lisensi, zona risiko, L1–L8, distribusi, kebijakan update, privasi, R10–R13 |
 | 2026-12-01 | **v0.3:** §9.9 ditetapkan (Apache-2.0, gratis, developer lebih dulu); §9.10 membuka pertanyaan BYO-Play; urutan eksekusi M0→M1→M3→M4→M5; M1 mendapat jembatan developer |
 | 2026-12-01 | **v0.4:** §9.10 ditetapkan — v1 murni bebas-Google, opsi BYO-Play ditinjau setelah M5. Tidak ada keputusan proyek yang tersisa terbuka |
+| 2026-12-01 | **v0.5:** riset prior art sembilan proyek; kanal kontrol pindah ke `hvc` (ADR-0004); snapshot jadi mode terpisah (ADR-0005); kontrak cli/API/properti boot/profil ditetapkan; R14–R17 |

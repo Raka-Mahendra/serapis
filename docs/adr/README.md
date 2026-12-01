@@ -13,6 +13,8 @@ Dokumen desain menjawab "bagaimana sistem bekerja". ADR menjawab "mengapa bukan 
 | [0001](0001-record-architecture-decisions.md) | Mencatat keputusan arsitektur | Diterima |
 | [0002](0002-license-apache-2.0.md) | Lisensi Apache-2.0 | Diterima |
 | [0003](0003-developer-first.md) | Pengguna pertama: developer | Diterima |
+| [0004](0004-hvc-control-channel.md) | Kanal kontrol memakai virtio-console, bukan vsock | Diterima |
+| [0005](0005-snapshot-as-separate-mode.md) | Snapshot sebagai mode terpisah | Diterima |
 
 ## Membuat ADR baru
 

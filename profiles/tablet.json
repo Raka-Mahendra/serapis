@@ -1,0 +1,16 @@
+{
+  "name": "tablet",
+  "description": "Rasio 16:10 untuk menguji layout dua panel dan multi-window Android.",
+  "display": {
+    "width": 2560,
+    "height": 1600,
+    "dpi": 300,
+    "refresh": 60
+  },
+  "resources": {
+    "vcpus": 6,
+    "memory_mb": 4096
+  },
+  "gpu_mode": "host",
+  "snapshot_ok": false
+}

@@ -41,11 +41,18 @@ kritis** dan dikerjakan hanya bila ada permintaan nyata, atau setelah M5.
 
 **Yang ditambahkan ke M1:**
 
-- `adb connect` ke guest lewat vsock
+- `adb connect` ke guest lewat loopback, bukan jaringan
 - streaming `logcat` ke terminal host
 - reinstall APK cepat tanpa reboot guest
 - satu perintah CLI: install + launch + screenshot
-- snapshot/restore sebagai bagian dari alur iterasi, bukan sekadar startup
+
+> **Revisi 2026-12-01.** Dua butir asli di atas tidak lagi berlaku setelah riset prior
+> art. Transport `adb` bukan vsock melainkan loopback di dalam NAT slirp, karena kanal
+> kontrol pindah ke virtio-console ([ADR-0004](0004-hvc-control-channel.md)). Butir
+> "snapshot/restore sebagai bagian dari alur iterasi" dicabut: snapshot hanya sah pada
+> mode grafis perangkat lunak dan tanpa virtio-fs, sedangkan M1 memakai keduanya
+> ([ADR-0005](0005-snapshot-as-separate-mode.md)). Iterasi cepat dicapai dengan
+> `adb install -r`, bukan restore VM.
 
 **Yang berubah:**
 

@@ -1,0 +1,16 @@
+{
+  "name": "desktop",
+  "description": "Profil untuk aplikasi freeform dan pengujian per-app window di M3.",
+  "display": {
+    "width": 1920,
+    "height": 1200,
+    "dpi": 160,
+    "refresh": 60
+  },
+  "resources": {
+    "vcpus": 6,
+    "memory_mb": 4096
+  },
+  "gpu_mode": "host",
+  "snapshot_ok": false
+}

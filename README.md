@@ -76,7 +76,7 @@ jaringan, dan manajemen siklus hidup.
 ┌──────────────────────────────────┐        ┌──────────────────────────────────┐
 │  Shell / UI                      │        │  Guest Agent      SurfaceFlinger │
 │      │                           │        │      │                   │       │
-│  VM Supervisor ──── vsock RPC ───┼────────┼──────┘                   │       │
+│  VM Supervisor ──── hvc RPC ──────┼────────┼──────┘                   │       │
 │      │                           │        │                          │       │
 │      └──── crosvm (KVM / WHPX) ──┼────────┼── gfxstream ─────────────┘       │
 └──────────────────────────────────┘        └──────────────────────────────────┘
@@ -91,6 +91,11 @@ jaringan, dan manajemen siklus hidup.
 | **Guest Agent** | system app di dalam AOSP; launch, resize, clipboard, intent |
 | **gfxstream** | render guest langsung ke GPU host — tanpa encode video |
 | **virtio-fs / snd / input / slirp** | file, audio, input, jaringan tanpa admin |
+| **hvc0–hvc4** | kanal virtio-console: kernel log, logcat, RPC, event |
+
+Kanal kontrol memakai virtio-console yang dimultipleks, bukan vsock — vsock di crosvm
+mengandaikan `/dev/vhost-vsock` di host, yang tidak ada di Windows
+([ADR-0004](docs/adr/0004-hvc-control-channel.md)).
 
 Detail lengkap, termasuk state machine dan alur data, ada di
 [dokumen desain](docs/design/2026-12-01-serapis-design.md).
@@ -106,6 +111,9 @@ Detail lengkap, termasuk state machine dan alur data, ada di
 4. **Risiko terbesar dikerjakan paling awal.** Grafis di Windows adalah satu-satunya hal
    yang bisa membatalkan proyek — karena itu jadi pekerjaan pertama, bukan terakhir.
 5. **Tidak ada telemetri.**
+6. **Ukur, jangan asumsikan.** Angka seperti "resume 3 detik" hanya boleh muncul setelah
+   diukur. Kalau sumber primer menyatakan sebuah fitur belum didukung, ia tidak masuk
+   rencana sebelum ada bukti sebaliknya.
 
 ## Roadmap
 
@@ -140,6 +148,7 @@ distribusi ulang Play Store/GApps · dukungan ARM64 Windows di v1.
 | Widevine L1 tidak tersedia | lisensi per-device, proprietary |
 | Aplikasi VPN tidak didukung | butuh TUN, bertentangan dengan user-mode NAT |
 | v1 hanya x86_64 | translator ARM proprietary |
+| Snapshot hanya pada mode grafis perangkat lunak | crosvm dan Cuttlefish tidak mendukung snapshot dengan grafis akselerasi ([ADR-0005](docs/adr/0005-snapshot-as-separate-mode.md)) |
 
 Batasan ini dinyatakan di UI dan FAQ, bukan ditemukan sendiri oleh pengguna.
 
@@ -149,6 +158,9 @@ Batasan ini dinyatakan di UI dan FAQ, bukan ditemukan sendiri oleh pengguna.
 assets/brand/     aset identitas (SVG + PNG)
 docs/design/      spesifikasi teknis
 docs/adr/         catatan keputusan arsitektur
+docs/reference/   kontrak: properti boot, CLI, API kontrol, image
+docs/research/    bukti dan prior art yang mengubah keputusan
+profiles/         profil perangkat (phone, tablet, desktop, snapshot)
 tools/            skrip pendukung (pemeriksa dokumentasi)
 ```
 
@@ -160,6 +172,9 @@ Kode sumber menyusul di `crates/` dan `guest/` saat M0 dimulai.
 |---|---|
 | [Desain teknis](docs/design/2026-12-01-serapis-design.md) | arsitektur, roadmap, strategi tes, lisensi & distribusi |
 | [ADR](docs/adr/) | catatan keputusan yang pernah diambil |
+| [Kontrak referensi](docs/reference/) | properti boot, CLI, API kontrol, image & kanal |
+| [Profil perangkat](profiles/) | phone, tablet, desktop, snapshot |
+| [Riset prior art](docs/research/2026-12-01-prior-art.md) | apa yang diambil dari sembilan proyek Android |
 | [Atribusi](ATTRIBUTION.md) | CC BY 3.0 untuk kepala Bugdroid, batasan merek dagang |
 | [Changelog](CHANGELOG.md) | riwayat perubahan |
 

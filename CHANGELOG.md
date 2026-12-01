@@ -10,16 +10,31 @@ versi `0.x` menandai bahwa belum ada API yang stabil.
 
 ### Added
 
-- ADR-0003: pengguna pertama adalah developer.
+- Riset prior art sembilan proyek Android (`docs/research/2026-12-01-prior-art.md`):
+  Cuttlefish, Waydroid, redroid, Anbox, Android Emulator, WSA, Android-x86, scrcpy, dan
+  lisensi image AVD. Berisi daftar ambil 18 item dengan biaya, risiko, dan milestone.
+- Kontrak referensi di `docs/reference/`: properti boot dan kanal `hvc`, permukaan CLI,
+  kosakata API kontrol, serta image dan kanal distribusi.
+- Profil perangkat di `profiles/`: `phone`, `tablet`, `desktop`, `snapshot`.
+- [ADR-0004](docs/adr/0004-hvc-control-channel.md): kanal kontrol memakai virtio-console,
+  bukan vsock.
+- [ADR-0005](docs/adr/0005-snapshot-as-separate-mode.md): snapshot sebagai mode terpisah.
+- Persyaratan turunan R14–R17.
+- [ADR-0003](docs/adr/0003-developer-first.md): pengguna pertama adalah developer.
 - Dokumen desain §9.10: definisi dan tiga opsi jalur BYO-Play.
 - Keputusan: **BYO-Play tidak ada di v1** (murni bebas-Google); opsi skrip BYO-Play
   ditinjau setelah M5.
 
 ### Changed
 
+- Kanal kontrol host–guest pindah dari vsock ke `hvc3`; kendali VMM memakai `crosvm_control`.
+  vsock mengandaikan `/dev/vhost-vsock` di host dan tidak tersedia di Windows.
+- Snapshot keluar dari M1 dan dari jalur startup. Target "resume < 3 detik" diganti
+  "cold boot < 15 detik" yang harus diukur.
+- D8 diperjelas: image AOSP prebuilt hanya untuk pengembangan lokal, bukan distribusi.
 - §9.9 ditetapkan — lisensi Apache-2.0, monetisasi gratis, pengguna pertama developer.
 - M2 (Google layer) keluar dari jalur kritis; urutan eksekusi menjadi M0 → M1 → M3 → M4 → M5.
-- M1 mendapat jembatan developer: `adb` lewat vsock, streaming `logcat`, reinstall cepat,
+- M1 mendapat jembatan developer: `adb` lewat loopback, streaming `logcat`, reinstall cepat,
   dan CLI install/launch/screenshot.
 
 ## [0.1.0] - 2026-12-01

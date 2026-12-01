@@ -72,6 +72,9 @@ Repositori ini masih didominasi dokumen, jadi konvensinya ketat:
   dokumentasi resmi. Tanpa itu, tulis sebagai asumsi eksplisit.
 - **Keputusan baru butuh ADR** di [`docs/adr/`](docs/adr/), bukan suntingan diam-diam pada
   dokumen desain. Formatnya ada di [ADR-0001](docs/adr/0001-record-architecture-decisions.md).
+- **Kontrak di [`docs/reference/`](docs/reference/) dan profil di [`profiles/`](profiles/)
+  adalah antarmuka publik.** Mengubahnya butuh ADR, karena perubahan di sana memaksa
+  perubahan di host dan guest sekaligus.
 - **Tabel lebih baik daripada paragraf** untuk perbandingan, angka, dan kriteria.
 
 ## Yang tidak akan diterima

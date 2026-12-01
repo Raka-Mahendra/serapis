@@ -1,0 +1,16 @@
+{
+  "name": "snapshot",
+  "description": "Satu-satunya profil yang boleh memakai snapshot: grafis perangkat lunak, tanpa berbagi berkas. Lihat ADR-0005.",
+  "display": {
+    "width": 1080,
+    "height": 2400,
+    "dpi": 440,
+    "refresh": 60
+  },
+  "resources": {
+    "vcpus": 4,
+    "memory_mb": 3072
+  },
+  "gpu_mode": "guest",
+  "snapshot_ok": true
+}

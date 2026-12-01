@@ -1,0 +1,16 @@
+{
+  "name": "phone",
+  "description": "Profil default. Rasio 20:9, mendekati perangkat Android kelas menengah 2024.",
+  "display": {
+    "width": 1080,
+    "height": 2400,
+    "dpi": 440,
+    "refresh": 60
+  },
+  "resources": {
+    "vcpus": 4,
+    "memory_mb": 3072
+  },
+  "gpu_mode": "host",
+  "snapshot_ok": false
+}

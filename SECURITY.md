@@ -40,7 +40,7 @@ Area yang paling diperhatikan:
 | Area | Risiko |
 |---|---|
 | **virtio-fs** | path traversal, symlink escape — guest menulis di luar folder bersama |
-| **RPC via vsock** | frame rusak, frame raksasa, kebanjiran permintaan |
+| **RPC via `hvc3`** | frame rusak, frame raksasa, kebanjiran permintaan |
 | **Intent guest → host** | APK memicu `ACTION_VIEW` untuk mengeksekusi sesuatu di host |
 | **Batas memori guest** | guest OOM menekan host sampai tidak responsif |
 | **Integritas update** | image atau kernel tidak bertanda tangan |
