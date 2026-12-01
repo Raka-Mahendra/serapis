@@ -124,12 +124,14 @@ fn run_plan(args: &[String]) -> ExitCode {
 fn run_assess(args: &[String]) -> ExitCode {
     let mut log_path = None;
     let mut evidence = Evidence::default();
+    let mut boot_claimed = false;
+    let mut screencap_claimed = false;
 
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
-            "--booted" => evidence.guest_booted = true,
-            "--screencap" => evidence.screenshot_nonblank = true,
+            "--booted" => boot_claimed = true,
+            "--screencap" => screencap_claimed = true,
             "--frames" | "--fps" | "--log" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("opsi {} butuh nilai", args[index]);
@@ -161,7 +163,36 @@ fn run_assess(args: &[String]) -> ExitCode {
             return ExitCode::from(1);
         }
     };
+
+    // Klaim pemanggil harus bisa dibuktikan berkas yang diberikan. Tanpa gerbang ini,
+    // `--booted --screencap --frames 1` mencetak `lulus` untuk run yang tidak pernah boot.
+    if evidence.window_frames > 0 && !screencap_claimed {
+        eprintln!(
+            "--frames {} tanpa --screencap tidak bermakna",
+            evidence.window_frames
+        );
+        return ExitCode::from(2);
+    }
+    if boot_claimed && !probe::log_shows_boot(&log) {
+        eprintln!(
+            "--booted diberikan, tetapi {} tidak memuat penanda boot \
+             (boot_completed atau SurfaceFlinger yang selesai membaca); \
+             jalankan ulang tanpa --booted atau pakai log guest yang lain",
+            path.display()
+        );
+        return ExitCode::from(2);
+    }
+    if boot_claimed && !log.contains("zygote") {
+        eprintln!(
+            "{} memuat penanda boot tanpa jejak zygote; bukan log guest lengkap",
+            path.display()
+        );
+        return ExitCode::from(2);
+    }
+
     evidence.log = &log;
+    evidence.guest_booted = probe::log_shows_boot(&log);
+    evidence.screenshot_nonblank = screencap_claimed;
 
     let verdict = probe::assess(&evidence);
     println!("hipotesis: {}", verdict.hypothesis);

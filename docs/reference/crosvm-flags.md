@@ -3,7 +3,7 @@
 **crosvm commit:** `80376d9fc557e3d6a43de84f43a93e49e535d5dd` (2026-11-30)
 **Binary yang diukur:**
 - Windows: `target/debug/crosvm.exe`, dibangun dengan `cargo +stable build --features whpx` (Rust 1.100.0).
-- Linux: `~/src/crosvm/target/release/crosvm`, dibangun di Ubuntu 24.04.5 LTS dengan `cargo +stable build -j 2 --release` (Rust 1.100.1). Build `--features gfxstream` gagal pada `rutabaga_gfx v0.1.80` karena `gfxstream_backend.pc` belum tersedia di sistem ([bukti Linux](../evidence/2026-12-01-m0-linux.md)).
+- Linux: `~/src/crosvm/target/release/crosvm`, dibangun di Ubuntu 24.04.5 LTS (Rust 1.100.1) dalam dua tahap: `cargo +stable build -j 2 --release` (tanpa gfxstream, untuk verifikasi flag) dan `cargo +stable build -j 2 --release --features gfxstream,gfxstream_display,x` setelah `minigbm` `18.0.0` + `gfxstream` `0.1.2` dipasang ke `/usr/local/lib/x86_64-linux-gnu/` (2m 41s, [bukti Linux](../evidence/2026-12-01-m0-linux.md)). Build `--features gfxstream` **gagal** sebelum pustaka itu dipasang (`gfxstream_backend.pc` tidak ditemukan).
 **Artefak mentah:** `run/crosvm-run-help.txt` (Windows, 584 baris), `run/crosvm-linux-run-help.txt` (Linux, 820 baris), `run/crosvm-version.txt`, `run/crosvm-linux-version.txt`
 
 Dokumen ini adalah **satu-satunya izin** untuk memakai sebuah flag di
@@ -118,10 +118,21 @@ Uji parser tanpa hypervisor (kegagalan yang diharapkan: `no enabled hypervisor`)
   --socket crosvm.sock kernel
 ```
 
-Pada host Linux (`serapis-m0-linux`), binary hasil build dasar (`cargo +stable build --release`)
-sudah diverifikasi (`820` baris `run --help`, `crosvm version` = `crosvm 0.1.0`). Build
-`--features gfxstream` gagal pada `gfxstream_backend.pc` yang belum tersedia; lihat
-`docs/evidence/2026-12-01-m0-linux.md`.
+Pada host Linux (`serapis-m0-linux`), dua binary sudah diverifikasi: build dasar (`cargo +stable build --release`, `820` baris `run --help`, `crosvm version` = `crosvm 0.1.0`) dan build gfxstream (`--features gfxstream,gfxstream_display,x`). Build gfxstream gagal pada `gfxstream_backend.pc` sampai `gfxstream`/`minigbm` dipasang; lihat `docs/evidence/2026-12-01-m0-linux.md`.
+
+Enam flag berikut **hanya bermakna pada build Linux** dan tidak boleh diasumsikan ada di Windows.
+Yang penting untuk jendela: `--x-display` mengikat backend X11, dan `--gpu-render-server` wajib
+bila GPU dijalankan di dalam sandbox.
+
+| Flag | Bentuk yang diterima | Sumber | Catatan terukur |
+|---|---|---|---|
+| `--x-display` | `--x-display :99` | help | Nama display X11. Tanpa flag, crosvm tetap mencoba `$DISPLAY` lalu jatuh ke `DisplayBackend::Stub` (`src/crosvm/sys/linux/gpu.rs:127-130`) — **tanpa jendela dan tanpa pesan galat** |
+| `--gpu-render-server` | `--gpu-render-server path=PATH` | help, kode | "Implicit launch is not allowed when sandboxed" (`gpu.rs:122-125`); binary render server terpisah **tidak** dihasilkan oleh build ini |
+| `--disable-sandbox` | `--disable-sandbox` | help | Tanpa jail, gfxstream memuat GLES host langsung |
+| `--gpu` `displays=` | `--gpu "displays=[[mode=windowed[720,1280]]],backend=2d"` | help | Ukuran jendela host. Default `GpuDisplayParameters` = `1280x1024` (`vm_control/src/gpu.rs:19-20`) |
+| `--net` `tap-fd` | `--net tap-fd=N` | help, parser | Diuji untuk ADR-0008 (lihat ADR), bukan untuk M0 |
+| `--shared-dir` | lihat tabel §2 | help | Ada di Linux saja |
+
 
 Uji konformitas otomatis (menjalankan binary, bukan menebak):
 
@@ -139,3 +150,5 @@ sehingga tes tidak bisa lulus hanya karena tidak memeriksa apa pun.
 |---|---|
 | 2026-12-01 | Dibuat dari `run --help` Windows, `run --version` (tidak ada), dan uji parser tanpa hypervisor |
 | 2026-12-01 | Kolom Linux diisi dari pengukuran binary `~/src/crosvm/target/release/crosvm` di VM Ubuntu 24.04 (`serapis-m0-linux`) |
+| 2026-12-01 | Build `--features gfxstream,gfxstream_display,x` berhasil setelah `minigbm`+`gfxstream` dipasang; tabel flag khusus Linux (`--x-display`, `--gpu-render-server`, `--disable-sandbox`) ditambahkan |
+

@@ -150,6 +150,16 @@ pub fn assess(evidence: &Evidence<'_>) -> Verdict {
     }
 }
 
+/// Apakah log guest benar-benar menunjukkan Android selesai boot.
+///
+/// Dipakai `serapis-m0 assess` untuk menolak klaim `--booted` yang tidak didukung
+/// berkas yang diberikan. Polos "boot" tidak cukup: log gagal pun menyebut booting.
+pub fn log_shows_boot(log: &str) -> bool {
+    let lower = log.to_ascii_lowercase();
+    const MARKERS: [&str; 3] = ["sys.boot_completed", "boot_completed=1", "surfaceflinger"];
+    MARKERS.iter().any(|marker| lower.contains(marker))
+}
+
 /// Kata yang menandai konteks GPU dibuat atau gagal dibuat.
 const CONTEXT_MARKERS: [&str; 4] = ["rutabaga", "gfxstream", "gpu context", "virglrenderer"];
 /// Kata yang menandai pemetaan memori, bukan pembuatan konteks.
