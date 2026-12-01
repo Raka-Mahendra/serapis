@@ -12,6 +12,7 @@ Dokumen desain menjawab "bagaimana sistem bekerja". ADR menjawab "mengapa bukan 
 |---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Mencatat keputusan arsitektur | Diterima |
 | [0002](0002-license-apache-2.0.md) | Lisensi Apache-2.0 | Diterima |
+| [0003](0003-developer-first.md) | Pengguna pertama: developer | Diterima |
 
 ## Membuat ADR baru
 

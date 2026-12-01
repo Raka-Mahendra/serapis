@@ -8,7 +8,17 @@ versi `0.x` menandai bahwa belum ada API yang stabil.
 
 ## [Unreleased]
 
-Belum ada perubahan sejak 0.1.0.
+### Added
+
+- ADR-0003: pengguna pertama adalah developer.
+- Dokumen desain §9.10: definisi dan tiga opsi jalur BYO-Play.
+
+### Changed
+
+- §9.9 ditetapkan — lisensi Apache-2.0, monetisasi gratis, pengguna pertama developer.
+- M2 (Google layer) keluar dari jalur kritis; urutan eksekusi menjadi M0 → M1 → M3 → M4 → M5.
+- M1 mendapat jembatan developer: `adb` lewat vsock, streaming `logcat`, reinstall cepat,
+  dan CLI install/launch/screenshot.
 
 ## [0.1.0] - 2026-12-01
 

@@ -41,6 +41,9 @@ Serapis menjalankan APK sebagai aplikasi desktop: satu jendela, ikon di taskbar,
 mouse dan keyboard, audio, clipboard, dan akses file — tanpa perlu membuka emulator
 Android penuh.
 
+Audiens pertama adalah **developer** yang ingin menguji APK-nya di luar emulator, lalu
+pengguna biasa setelah v1 stabil ([ADR-0003](docs/adr/0003-developer-first.md)).
+
 Guest-nya adalah **AOSP asli** di dalam VM ringan, bukan tiruan. Alasannya ada di bagian
 berikutnya.
 
@@ -115,6 +118,9 @@ Detail lengkap, termasuk state machine dan alur data, ada di
 | **M4** | Container backend Linux | aplikasi sama, overhead CPU lebih rendah |
 | **M5** | Distribusi | installer jalan di mesin bersih |
 
+**Urutan eksekusi:** M0 → M1 → M3 → M4 → M5. M2 (Google layer) tidak berada di jalur
+kritis — developer menguji APK-nya sendiri dan tidak membutuhkan Play Store.
+
 M0 punya **kriteria mati** yang ditetapkan lebih dulu: kalau crosvm/WHPX tidak bisa boot
 dalam 5 hari kerja, backend Windows pindah ke QEMU; kalau gfxstream tidak bisa di-embed,
 v1 dirilis Linux-only. Keputusan itu diambil sebelum emosi terlibat — rinciannya di
@@ -168,6 +174,15 @@ partisipasi tunduk pada [Code of Conduct](CODE_OF_CONDUCT.md).
 
 Serapis menjalankan kode tak dipercaya dan membagikan filesystem host ke dalamnya.
 Laporkan kerentanan lewat [SECURITY.md](SECURITY.md) — jangan lewat issue publik.
+
+## Keputusan proyek
+
+| Keputusan | Nilai |
+|---|---|
+| Lisensi | **Apache-2.0** — [ADR-0002](docs/adr/0002-license-apache-2.0.md) |
+| Monetisasi | **Gratis**, tanpa tier berbayar |
+| Pengguna pertama | **Developer**, lalu pengguna biasa — [ADR-0003](docs/adr/0003-developer-first.md) |
+| Jalur BYO-Play | **Terbuka** — belum diputuskan, lihat [dokumen desain §9.10](docs/design/2026-12-01-serapis-design.md) |
 
 ## Lisensi
 

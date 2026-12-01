@@ -3,7 +3,7 @@
 **Android Compatibility Layer for Windows and Linux** — desain teknis
 
 **Tanggal:** 2026-12-01
-**Status:** Draf v0.2 — Seksi 1–4 selesai; keputusan terbuka di §9.9
+**Status:** Draf v0.3 — Seksi 1–4 selesai; §9.9 ditetapkan, satu pertanyaan terbuka di §9.10
 **Pendekatan terpilih:** C — satu VM ringan untuk kedua OS
 **Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (putih + `#3DDC84`, dirancang untuk latar gelap)
 
@@ -30,6 +30,8 @@ AOSP asli harus dijalankan, bukan ditiru.
 | D6 | Play Services di luar v1, sebagai varian image | implikasi legal berbeda dari proyek inti |
 | D7 | v1 x86_64-saja | translator ARM proprietary |
 | D8 | Pakai image AOSP prebuilt sampai M5 | build dari source = 200 GB, 4–8 jam/siklus |
+| D9 | Pengguna pertama: **developer**, lalu pengguna biasa | M1 butuh jembatan developer; M2 turun prioritas (ADR-0003) |
+| D10 | **Gratis**, tanpa tier berbayar | tidak ada lisensi komersial; biaya CDN image ditanggung maintainer |
 
 ---
 
@@ -110,6 +112,11 @@ paling berisiko dikerjakan paling awal. Tidak ada milestone "membangun infrastru
 
 Total ≈ 5 bulan (M0–M1–M5) sampai 9 bulan (lengkap), part-time.
 
+**Urutan eksekusi:** M0 → M1 → M3 → M4 → M5. Nomor milestone tidak berubah agar rujukan
+tetap stabil, tetapi **M2 tidak berada di jalur kritis**. Sesuai D9 (developer lebih dulu),
+Play Services tidak dibutuhkan pengguna utama; M2 dikerjakan hanya bila ada permintaan
+nyata, atau setelah M5.
+
 ### M0 — Feasibility spike
 
 Dua asumsi paling rapuh harus dibunuh sebelum kode produksi.
@@ -130,6 +137,11 @@ Dua asumsi paling rapuh harus dibunuh sebelum kode produksi.
 Isi: Shell (daftar + install APK), supervisor lifecycle, satu jendela host, mapping
 mouse/keyboard→touch, audio virtio-snd, clipboard dua arah, file picker via virtio-fs,
 snapshot/restore.
+
+**Jembatan developer** (konsekuensi D9): `adb connect` ke guest lewat vsock, streaming
+`logcat` ke terminal host, reinstall APK cepat tanpa reboot guest, dan satu perintah CLI
+untuk install + launch + ambil screenshot. Tanpa ini, developer tetap harus menutup jendela,
+membuka Android Studio, dan memakai emulator — yang berarti Serapis tidak dipakai.
 
 **Definisi selesai (semua wajib):**
 - Install APK dari file manager host → muncul → klik → jalan, di Windows 11 x64 dan Linux x64.
@@ -645,14 +657,37 @@ Matriks kompatibilitas **supervisor ↔ kernel ↔ image** harus eksplisit dan d
 
 R10 menarik: ia menyelesaikan tiga masalah sekaligus — beban CPU, kualitas video, dan eksposur paten codec software.
 
-### 9.9 Keputusan yang masih harus Anda ambil
+### 9.9 Keputusan proyek (ditetapkan 2026-12-01)
 
-| Pertanyaan | Dampak |
-|---|---|
-| Lisensi proyek sendiri: open source (GPL-3.0/Apache-2.0) atau closed? | menentukan apakah kontribusi luar mungkin |
-| Monetisasi: gratis, donasi, atau berbayar? | memengaruhi distribusi & dukungan |
-| Menyediakan jalur BYO-Play sama sekali, atau murni bebas-Google? | menentukan daya tarik vs risiko |
-| Target pasar pertama: pengguna biasa atau developer? | menentukan prioritas M2 vs M3 |
+| Keputusan | Nilai | Konsekuensi |
+|---|---|---|
+| Lisensi proyek | **Apache-2.0** | lihat [ADR-0002](../adr/0002-license-apache-2.0.md) |
+| Monetisasi | **Gratis** | tidak ada lisensi komersial dan tidak ada tier berbayar; biaya CDN image ditanggung maintainer |
+| Target pengguna pertama | **Developer**, lalu pengguna biasa | lihat [ADR-0003](../adr/0003-developer-first.md); M1 mendapat jembatan developer, M2 turun prioritas |
+| Jalur BYO-Play | **terbuka** | lihat §9.10 |
+
+### 9.10 Terbuka: jalur BYO-Play
+
+**Definisi.** BYO-Play (*Bring Your Own Play*) berarti proyek tidak pernah mendistribusikan
+komponen Google. Image yang diunduh murni AOSP. Pengguna yang menginginkan aplikasi
+komersial menambahkan Play Services sendiri, di mesinnya sendiri, memakai skrip yang
+disediakan proyek.
+
+**Kenapa ini keputusan, bukan detail.** Play Services dan Play Store adalah milik Google
+dan tidak ada lisensi yang memberi hak redistribusi. Menyertakannya di installer adalah
+pelanggaran hak cipta (lihat §9.1). Tetapi tanpa Play Services, aplikasi komersial tidak
+berjalan — jadi pilihan ini menentukan siapa yang bisa memakai Serapis.
+
+| Opsi | Yang diunduh pengguna | App komersial | Risiko hukum |
+|---|---|---|---|
+| **A. Murni bebas-Google** | AOSP bersih | tidak | nol |
+| **B. Skrip BYO-Play** | AOSP bersih + skrip; pengguna menjalankannya sendiri | ya, setelah langkah tambahan | rendah–menengah |
+| **C. GApps di installer** | AOSP + Google | ya | **pelanggaran — ditolak L1** |
+
+**Rekomendasi:** **A untuk v1**, dengan B sebagai keputusan terpisah setelah M5. Alasannya
+mengikuti D9: developer menguji APK-nya sendiri dan tidak membutuhkan Play Store. Menunda
+B menjaga jalur kritis bebas dari risiko hukum selama fase yang paling tidak pasti.
+B dapat ditambahkan belakangan sebagai skrip terpisah tanpa mengubah arsitektur.
 
 ---
 
@@ -661,3 +696,4 @@ R10 menarik: ia menyelesaikan tiga masalah sekaligus — beban CPU, kualitas vid
 | Tanggal | Perubahan |
 |---|---|
 | 2026-12-01 | Seksi 4: matriks lisensi, zona risiko, L1–L8, distribusi, kebijakan update, privasi, R10–R13 |
+| 2026-12-01 | **v0.3:** §9.9 ditetapkan (Apache-2.0, gratis, developer lebih dulu); §9.10 membuka pertanyaan BYO-Play; urutan eksekusi M0→M1→M3→M4→M5; M1 mendapat jembatan developer |
