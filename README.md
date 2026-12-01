@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="assets/brand/serapis-symbol.svg" width="180" alt="Serapis">
+  <img src="assets/brand/serapis-lockup.svg" width="420" alt="Serapis">
 </p>
-
-<h1 align="center">Serapis</h1>
 
 <p align="center"><strong>Android Compatibility Layer for Windows and Linux</strong></p>
 
