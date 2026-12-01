@@ -3,7 +3,7 @@
 **Android Compatibility Layer for Windows and Linux** — desain teknis
 
 **Tanggal:** 2026-12-01
-**Status:** Draf v0.5 — Seksi 1–4 selesai; keputusan proyek ditetapkan (§9.9, §9.10); kanal kontrol dan snapshot direvisi setelah riset prior art ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md))
+**Status:** Draf v0.6 — Seksi 1–4 selesai; keputusan proyek ditetapkan (§9.9, §9.10); kanal kontrol dan snapshot direvisi setelah riset prior art ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); lima pertanyaan teknis ditutup (§7.1)
 **Pendekatan terpilih:** C — satu VM ringan untuk kedua OS
 **Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (putih + `#3DDC84`, dirancang untuk latar gelap)
 
@@ -471,6 +471,12 @@ state yang diketahui dalam < 30 detik**.
 
 Fault wajib: host **tanpa kartu suara** → `--audio null`, tetap boot dengan status terlihat.
 
+Backend per OS sudah tersedia di crosvm dan tidak perlu ditulis: Linux memakai CRAS atau
+ALSA/PulseAudio, Windows memakai crate `win_audio` yang berbicara langsung ke Windows Core
+Audio (`IAudioClient`, `IAudioRenderClient`, `IAudioCaptureClient`) di dalam proses crosvm.
+Tidak ada daemon audio terpisah. Rinciannya di
+[penutupan pertanyaan terbuka §4](../research/2026-12-01-open-questions.md).
+
 #### Input & IME
 
 Bagian tersulit bukan mouse, melainkan **IME**: keyboard Android hidup di guest, keyboard
@@ -573,18 +579,19 @@ Belum dirancang — Seksi 4:
    ulang (mis. Waydroid) dan implikasi copyleft.
 6. **Kebijakan update** — kanal image, rollback, kompatibilitas snapshot.
 
-### 7.1 Pertanyaan teknis yang belum terjawab
+### 7.1 Pertanyaan teknis: status penutupan
 
-Diambil dari [riset prior art §6](../research/2026-12-01-prior-art.md). Ini bukan item
-terbuka desain, melainkan fakta yang harus diukur atau dicari sebelum M0 selesai:
+Lima pertanyaan dari [riset prior art §6](../research/2026-12-01-prior-art.md) sudah ditinjau.
+Jawaban lengkap beserta mutu buktinya ada di
+[penutupan pertanyaan terbuka](../research/2026-12-01-open-questions.md).
 
-| # | Pertanyaan | Menghalangi |
-|---|---|---|
-| 1 | Apakah gfxstream bekerja di crosvm + WHPX? | M0 Windows |
-| 2 | Berapa biaya nyata snapshot (ukuran, waktu) untuk image Android 15? | M4 |
-| 3 | Apakah artefak CI AOSP boleh didistribusikan ulang pihak ketiga? | M5 |
-| 4 | Apakah `--sound=<socket>` crosvm punya server audio di Windows? | M4 |
-| 5 | Berapa latensi input-ke-frame gfxstream di Windows vs Linux? | M1 |
+| # | Pertanyaan | Status | Yang tersisa |
+|---|---|---|---|
+| 1 | Apakah gfxstream bekerja di crosvm + WHPX? | **Belum ada bukti** di satu arah pun | M0 harus melaporkan hipotesis kegagalan mana yang terjadi (A–D), bukan "tidak jalan" |
+| 2 | Berapa biaya snapshot image Android 15? | **Turunan**: dump RAM ≈ ukuran RAM; total 4–10 GB adalah perkiraan | ukur di M4 bila crosvm mendukung grafis akselerasi |
+| 3 | Apakah artefak CI AOSP boleh didistribusikan ulang? | **Selesai**: jangan. Dasar = kewajiban GPL kernel, bukan ToS yang belum terbukti | build sendiri untuk M5 |
+| 4 | Apakah audio crosvm punya backend di Windows? | **Selesai**: ya, `win_audio` + Windows Core Audio, di dalam proses crosvm; capture juga ada | audit lisensi r8brain sebelum M5 |
+| 5 | Berapa latensi input-ke-frame di Windows? | **Belum terukur**: 25–60 ms adalah hipotesis | ukur p50/p95/max di M0 dengan pembanding emulator |
 
 ---
 
@@ -613,6 +620,7 @@ terbuka desain, melainkan fakta yang harus diukur atau dicari sebelum M0 selesai
 | QEMU (fallback Windows) | GPL-2.0 | source + penawaran tertulis; **hindari linkage in-process** | **tinggi** jika salah integrasi |
 | Waydroid (M4) | GPL-3.0 | copyleft penuh atas turunan | **tinggi** jika kode disalin |
 | crate Rust | MIT/Apache-2.0 ganda | atribusi | rendah |
+| r8brain (DLL resampler audio, Windows) | lisensi r8brain — **harus diaudit sebelum M5** | DLL ikut paket rilis; catat di NOTICE | rendah, belum diperiksa |
 | Image AOSP prebuilt | ikut lisensi per file | sama seperti AOSP | rendah |
 | Logo Serapis (kepala Bugdroid) | CC BY 3.0 | atribusi + tautan lisensi + penandaan perubahan (lihat `ATTRIBUTION.md`) | rendah |
 | **GApps (MindTheGapps/OpenGApps)** | **tidak ada lisensi yang memberi hak redistribusi** | tidak ada | **terlarang** |
@@ -758,3 +766,4 @@ menjadi berkas yang diunduh dari server proyek.
 | 2026-12-01 | **v0.3:** §9.9 ditetapkan (Apache-2.0, gratis, developer lebih dulu); §9.10 membuka pertanyaan BYO-Play; urutan eksekusi M0→M1→M3→M4→M5; M1 mendapat jembatan developer |
 | 2026-12-01 | **v0.4:** §9.10 ditetapkan — v1 murni bebas-Google, opsi BYO-Play ditinjau setelah M5. Tidak ada keputusan proyek yang tersisa terbuka |
 | 2026-12-01 | **v0.5:** riset prior art sembilan proyek; kanal kontrol pindah ke `hvc` (ADR-0004); snapshot jadi mode terpisah (ADR-0005); kontrak cli/API/properti boot/profil ditetapkan; R14–R17 |
+| 2026-12-01 | **v0.6:** §7.1 ditutup — audio Windows terverifikasi (`win_audio`, Core Audio, capture ada), redistribusi artefak CI AOSP dinyatakan terlarang atas dasar GPL kernel, ukuran snapshot diturunkan bukan dikutip, latensi tetap hipotesis; r8brain masuk matriks lisensi §9.1 |

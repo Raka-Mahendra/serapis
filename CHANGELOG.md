@@ -10,6 +10,8 @@ versi `0.x` menandai bahwa belum ada API yang stabil.
 
 ### Added
 
+- [Penutupan lima pertanyaan terbuka](docs/research/2026-12-01-open-questions.md): jawaban
+  dengan mutu bukti terpisah untuk terverifikasi, turunan, perkiraan, dan belum ada bukti.
 - Riset prior art sembilan proyek Android (`docs/research/2026-12-01-prior-art.md`):
   Cuttlefish, Waydroid, redroid, Anbox, Android Emulator, WSA, Android-x86, scrcpy, dan
   lisensi image AVD. Berisi daftar ambil 18 item dengan biaya, risiko, dan milestone.
@@ -27,6 +29,12 @@ versi `0.x` menandai bahwa belum ada API yang stabil.
 
 ### Changed
 
+- Audio Windows terverifikasi tersedia di dalam crosvm (`win_audio`, Windows Core Audio,
+  termasuk capture), sehingga tidak ada backend audio yang perlu ditulis dan audio bisa
+  masuk M1 di kedua OS.
+- Dasar larangan redistribusi artefak CI AOSP dinyatakan ulang atas kewajiban GPL kernel,
+  bukan atas ketentuan layanan yang belum terbukti.
+- r8brain (DLL resampler audio) masuk matriks lisensi §9.1 untuk diaudit sebelum M5.
 - Kanal kontrol host–guest pindah dari vsock ke `hvc3`; kendali VMM memakai `crosvm_control`.
   vsock mengandaikan `/dev/vhost-vsock` di host dan tidak tersedia di Windows.
 - Snapshot keluar dari M1 dan dari jalur startup. Target "resume < 3 detik" diganti

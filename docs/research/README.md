@@ -19,12 +19,11 @@ menyimpan **bukti** yang mengubah keputusan, beserta tautan ke sumber primernya.
 | Berkas | Pertanyaan |
 |---|---|
 | [2026-12-01-prior-art.md](2026-12-01-prior-art.md) | Apa yang bisa diambil dari sembilan proyek Android yang sudah ada? |
+| [2026-12-01-open-questions.md](2026-12-01-open-questions.md) | Jawaban atas lima pertanyaan terbuka, beserta mutu buktinya |
 
 ## Riset yang belum dilakukan
 
 | Topik | Kenapa penting |
 |---|---|
-| Kinerja gfxstream di WHPX | penentu apakah Windows bisa jadi target v1 |
-| Biaya snapshot image Android 15 | menentukan apakah snapshot layak sebagai fitur |
-| Ketentuan redistribusi artefak CI AOSP | menentukan jalur distribusi M5 |
-| Audio crosvm di Windows | penentu apakah audio masuk M1 |
+| Kinerja gfxstream di WHPX | penentu apakah Windows bisa jadi target v1; hanya bisa dijawab dengan pengukuran |
+| Latensi input-ke-frame | angka hanya berguna bila diukur dengan pembanding yang sama |
