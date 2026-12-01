@@ -81,8 +81,35 @@ Karena itu, bila M0 Windows dijalankan di mesin ini, hasilnya harus ditandai **"
 Windows 10, build 19045"** dan tidak boleh dipakai sebagai angka gate untuk Windows 11.
 Mesin ini layak dipakai sebagai tempat mencoba lebih dulu, bukan sebagai dasar putusan.
 
-## 6. Riwayat
+## 6. Catatan jaringan: klon crosvm terputus
+
+Klon penuh crosvm di mesin ini **gagal**, bukan karena konfigurasi:
+
+```text
+error: 24048 bytes of body are still expected
+fetch-pack: unexpected disconnect while reading sideband packet
+fatal: early EOF
+fatal: fetch-pack: invalid index-pack output
+```
+
+| Butir | Nilai |
+|---|---|
+| Perintah | `git clone https://chromium.googlesource.com/chromiumos/platform/crosvm C:\Users\rakamhndra\src\crosvm` |
+| Hasil | gagal; git menghapus direktori tujuan setelah gagal |
+| SHA kandidat | `01cfef9141d94c35d2d529386242ab2f5638cccf` dari `git ls-remote ... HEAD` |
+| Status SHA | **kandidat**, bukan pin. Pin sah hanya dari klon yang berhasil lalu dibangun |
+
+Konsekuensi yang perlu diantisipasi sebelum Tugas 2: image AOSP berukuran beberapa gigabyte,
+dan unduhan yang tidak tahan putus akan gagal dengan cara yang sama. Unduh image di host
+Linux dengan alat yang bisa melanjutkan (`curl -C -` atau `wget -c`), dan catat build ID
+hanya setelah unduhan selesai utuh.
+
+Kegagalan ini tidak mengubah rencana: klon penuh tetap dilakukan di host Linux, karena di
+sanalah crosvm dibangun.
+
+## 7. Riwayat
 
 | Tanggal | Perubahan |
 |---|---|
 | 2026-12-01 | Pemeriksaan awal; tiga prasyarat gagal, M0 belum dimulai |
+| 2026-12-01 | Klon crosvm terputus; SHA kandidat dicatat lewat `git ls-remote`, pin menunggu host Linux |
