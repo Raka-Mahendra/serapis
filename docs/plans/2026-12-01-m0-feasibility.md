@@ -124,12 +124,19 @@ di QEMU. Bila tugas 11 gagal dalam 5 hari kerja, v1 menjadi Linux-only.
 - [ ] **Langkah 1: Klon crosvm dan catat commit**
 
 ```bash
-git clone https://chromium.googlesource.com/chromiumos/platform/crosvm ~/src/crosvm
+git clone https://chromium.googlesource.com/crosvm/crosvm ~/src/crosvm
 cd ~/src/crosvm
 git rev-parse HEAD | tee ~/serapis/run/crosvm-sha.txt
 ```
 
 Catat SHA yang keluar. SHA itu masuk ke `docs/reference/crosvm-flags.md` dan ke berkas bukti.
+
+> **Jangan memakai `chromium.googlesource.com/chromiumos/platform/crosvm`.** Repositori itu
+> masih ada, tetapi `refs/heads/main`-nya membeku pada 2022-07-14 (commit `ed7d455`, "Switch
+> main crosvm repo") dan `HEAD` menunjuk `refs/heads/chromeos`. Klon dari URL lama menghasilkan
+> pohon 2022 tanpa `gfxstream` maupun `whpx`. URL yang benar adalah
+> `https://chromium.googlesource.com/crosvm/crosvm` (cermin dari `github.com/google/crosvm`).
+> Bukti: [§6 berkas prasyarat](../evidence/2026-12-01-m0-prerequisites.md).
 
 - [ ] **Langkah 2: Bangun crosvm Linux**
 
@@ -675,11 +682,16 @@ git commit -m "docs(m0): measure gfxstream on KVM"
 - [ ] **Langkah 1: Bangun di Developer PowerShell**
 
 ```powershell
-git clone https://chromium.googlesource.com/chromiumos/platform/crosvm $HOME\src\crosvm
+git clone https://chromium.googlesource.com/crosvm/crosvm $HOME\src\crosvm
 cd $HOME\src\crosvm
 git rev-parse HEAD
 cargo build --release --features whpx,gfxstream
 ```
+
+> **Bangun dasar lebih dulu.** `gfxstream` menarik `rutabaga_gfx/gfxstream`, yang butuh pustaka
+> gfxstream hasil build terpisah; `cargo build --release --features whpx` membuktikan toolchain
+> Windows dan menghasilkan binary untuk merekam `run --help`. Tambahkan `gfxstream` hanya setelah
+> pustakanya ada ([Tugas 11](2026-12-01-m0-feasibility.md)).
 
 Yang diharapkan: `target\release\crosvm.exe` ada.
 
