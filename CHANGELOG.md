@@ -12,6 +12,8 @@ versi `0.x` menandai bahwa belum ada API yang stabil.
 
 - ADR-0003: pengguna pertama adalah developer.
 - Dokumen desain §9.10: definisi dan tiga opsi jalur BYO-Play.
+- Keputusan: **BYO-Play tidak ada di v1** (murni bebas-Google); opsi skrip BYO-Play
+  ditinjau setelah M5.
 
 ### Changed
 

@@ -3,7 +3,7 @@
 **Android Compatibility Layer for Windows and Linux** — desain teknis
 
 **Tanggal:** 2026-12-01
-**Status:** Draf v0.3 — Seksi 1–4 selesai; §9.9 ditetapkan, satu pertanyaan terbuka di §9.10
+**Status:** Draf v0.4 — Seksi 1–4 selesai; seluruh keputusan proyek ditetapkan (§9.9, §9.10)
 **Pendekatan terpilih:** C — satu VM ringan untuk kedua OS
 **Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (putih + `#3DDC84`, dirancang untuk latar gelap)
 
@@ -32,6 +32,7 @@ AOSP asli harus dijalankan, bukan ditiru.
 | D8 | Pakai image AOSP prebuilt sampai M5 | build dari source = 200 GB, 4–8 jam/siklus |
 | D9 | Pengguna pertama: **developer**, lalu pengguna biasa | M1 butuh jembatan developer; M2 turun prioritas (ADR-0003) |
 | D10 | **Gratis**, tanpa tier berbayar | tidak ada lisensi komersial; biaya CDN image ditanggung maintainer |
+| D11 | **BYO-Play tidak ada di v1**; dievaluasi setelah M5 | jalur kritis bebas risiko hukum (§9.10) |
 
 ---
 
@@ -664,9 +665,9 @@ R10 menarik: ia menyelesaikan tiga masalah sekaligus — beban CPU, kualitas vid
 | Lisensi proyek | **Apache-2.0** | lihat [ADR-0002](../adr/0002-license-apache-2.0.md) |
 | Monetisasi | **Gratis** | tidak ada lisensi komersial dan tidak ada tier berbayar; biaya CDN image ditanggung maintainer |
 | Target pengguna pertama | **Developer**, lalu pengguna biasa | lihat [ADR-0003](../adr/0003-developer-first.md); M1 mendapat jembatan developer, M2 turun prioritas |
-| Jalur BYO-Play | **terbuka** | lihat §9.10 |
+| Jalur BYO-Play | **A untuk v1** — murni bebas-Google; opsi B dievaluasi setelah M5 | lihat §9.10 |
 
-### 9.10 Terbuka: jalur BYO-Play
+### 9.10 Keputusan: jalur BYO-Play
 
 **Definisi.** BYO-Play (*Bring Your Own Play*) berarti proyek tidak pernah mendistribusikan
 komponen Google. Image yang diunduh murni AOSP. Pengguna yang menginginkan aplikasi
@@ -684,10 +685,16 @@ berjalan — jadi pilihan ini menentukan siapa yang bisa memakai Serapis.
 | **B. Skrip BYO-Play** | AOSP bersih + skrip; pengguna menjalankannya sendiri | ya, setelah langkah tambahan | rendah–menengah |
 | **C. GApps di installer** | AOSP + Google | ya | **pelanggaran — ditolak L1** |
 
-**Rekomendasi:** **A untuk v1**, dengan B sebagai keputusan terpisah setelah M5. Alasannya
-mengikuti D9: developer menguji APK-nya sendiri dan tidak membutuhkan Play Store. Menunda
-B menjaga jalur kritis bebas dari risiko hukum selama fase yang paling tidak pasti.
-B dapat ditambahkan belakangan sebagai skrip terpisah tanpa mengubah arsitektur.
+**Keputusan (2026-12-01): A untuk v1**, dengan B ditinjau setelah M5. Alasannya mengikuti
+D9: developer menguji APK-nya sendiri dan tidak membutuhkan Play Store. Menunda B menjaga
+jalur kritis bebas dari risiko hukum selama fase yang paling tidak pasti. B dapat
+ditambahkan belakangan sebagai skrip terpisah tanpa mengubah arsitektur.
+
+Konsekuensi yang diterima: selama v1, aplikasi yang bergantung pada Play Services
+(WhatsApp, Instagram, aplikasi marketplace) **tidak akan berjalan**. Ini dinyatakan di UI
+dan FAQ, sesuai L6 — bukan ditemukan pengguna sendiri. Bila B diadopsi kemudian, ia masuk
+sebagai varian image terpisah, bukan sebagai bagian dari image inti, dan tidak pernah
+menjadi berkas yang diunduh dari server proyek.
 
 ---
 
@@ -697,3 +704,4 @@ B dapat ditambahkan belakangan sebagai skrip terpisah tanpa mengubah arsitektur.
 |---|---|
 | 2026-12-01 | Seksi 4: matriks lisensi, zona risiko, L1–L8, distribusi, kebijakan update, privasi, R10–R13 |
 | 2026-12-01 | **v0.3:** §9.9 ditetapkan (Apache-2.0, gratis, developer lebih dulu); §9.10 membuka pertanyaan BYO-Play; urutan eksekusi M0→M1→M3→M4→M5; M1 mendapat jembatan developer |
+| 2026-12-01 | **v0.4:** §9.10 ditetapkan — v1 murni bebas-Google, opsi BYO-Play ditinjau setelah M5. Tidak ada keputusan proyek yang tersisa terbuka |

@@ -135,6 +135,7 @@ distribusi ulang Play Store/GApps · dukungan ARM64 Windows di v1.
 
 | Batasan | Sebab |
 |---|---|
+| v1 tidak menyertakan Play Services | GApps tidak boleh didistribusikan ulang; image v1 murni AOSP (§9.10) |
 | Aplikasi banking tidak jalan | Play Integrity butuh attestation hardware — tidak tersedia di VM mana pun, termasuk WSA resmi Microsoft |
 | Widevine L1 tidak tersedia | lisensi per-device, proprietary |
 | Aplikasi VPN tidak didukung | butuh TUN, bertentangan dengan user-mode NAT |
@@ -182,7 +183,7 @@ Laporkan kerentanan lewat [SECURITY.md](SECURITY.md) — jangan lewat issue publ
 | Lisensi | **Apache-2.0** — [ADR-0002](docs/adr/0002-license-apache-2.0.md) |
 | Monetisasi | **Gratis**, tanpa tier berbayar |
 | Pengguna pertama | **Developer**, lalu pengguna biasa — [ADR-0003](docs/adr/0003-developer-first.md) |
-| Jalur BYO-Play | **Terbuka** — belum diputuskan, lihat [dokumen desain §9.10](docs/design/2026-12-01-serapis-design.md) |
+| Jalur BYO-Play | **A untuk v1** — murni bebas-Google; opsi B ditinjau setelah M5 |
 
 ## Lisensi
 
