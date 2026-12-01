@@ -17,6 +17,7 @@ Dokumen desain menjawab "bagaimana sistem bekerja". ADR menjawab "mengapa bukan 
 | [0005](0005-snapshot-as-separate-mode.md) | Snapshot sebagai mode terpisah | Diterima |
 | [0006](0006-shell-egui.md) | Shell memakai egui, bukan Tauri | Diterima |
 | [0007](0007-window-ownership.md) | Kepemilikan jendela guest | Diusulkan — diputuskan di M1 |
+| [0008](0008-network-mechanism.md) | Mekanisme jaringan user-mode v1 | Diusulkan — ditinjau sebelum ubah `LaunchSpec` |
 
 ## Membuat ADR baru
 
