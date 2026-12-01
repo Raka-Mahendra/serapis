@@ -477,7 +477,7 @@ git commit -m "docs(m0): verify the hvc channel map in the guest"
 - Buat: `tools/m0/crosvm_control_probe.py`
 - Ubah: `docs/reference/control-api.md` (transport VMM)
 
-- [ ] **Langkah 1: Catat simbol yang benar dari sumber**
+- [x] **Langkah 1: Catat simbol yang benar dari sumber**
 
 ```bash
 grep -n 'pub extern "C" fn' ~/src/crosvm/crosvm_control/src/lib.rs
@@ -485,7 +485,7 @@ grep -n 'pub extern "C" fn' ~/src/crosvm/crosvm_control/src/lib.rs
 
 Salin nama dan tanda tangan fungsi ke `docs/reference/control-api.md`. Jangan menebak nama.
 
-- [ ] **Langkah 2: Tulis probe**
+- [x] **Langkah 2: Tulis probe**
 
 Buat `tools/m0/crosvm_control_probe.py`:
 
@@ -530,7 +530,7 @@ if __name__ == "__main__":
     raise SystemExit(main())
 ```
 
-- [ ] **Langkah 3: Uji pause dan resume**
+- [x] **Langkah 3: Uji pause dan resume**
 
 ```bash
 cd ~/src/crosvm && cargo build --release -p crosvm_control
@@ -545,7 +545,7 @@ python3 ~/serapis/tools/m0/crosvm_control_probe.py \
 Yang diharapkan: `-> True` dua kali, dan `adb shell` menggantung selama pause lalu pulih.
 Perilaku menggantung itu **bukti**, bukan bug: vCPU benar-benar berhenti.
 
-- [ ] **Langkah 4: Commit**
+- [x] **Langkah 4: Commit**
 
 ```bash
 git add tools/m0/crosvm_control_probe.py docs/reference/control-api.md

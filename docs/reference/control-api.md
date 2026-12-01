@@ -21,6 +21,27 @@ mempelajari ulang.
 Aturan yang tidak bisa dinegosiasikan: **tidak ada panggilan tanpa tenggat**. VM yang hang
 tidak boleh membuat UI host ikut menggantung.
 
+### Transport VMM (`crosvm_control`)
+
+Simbol C-ABI yang diverifikasi pada `crosvm_control/src/lib.rs` (commit
+`80376d9fc557e3d6a43de84f43a93e49e535d5dd`; simbol seperti `crosvm_pause_vm` tidak ada):
+
+| Simbol C-ABI | Tanda tangan | Permintaan VMM | Catatan |
+|---|---|---|---|
+| `crosvm_client_stop_vm` | `pub unsafe extern "C" fn crosvm_client_stop_vm(socket_path: *const c_char) -> bool` | `VmRequest::Exit` | menghentikan VM |
+| `crosvm_client_suspend_vm` | `pub unsafe extern "C" fn crosvm_client_suspend_vm(socket_path: *const c_char) -> bool` | `VmRequest::SuspendVcpus` | menangguhkan vCPU |
+| `crosvm_client_resume_vm` | `pub unsafe extern "C" fn crosvm_client_resume_vm(socket_path: *const c_char) -> bool` | `VmRequest::ResumeVcpus` | melanjutkan vCPU saja |
+| `crosvm_client_resume_vm_full` | `pub unsafe extern "C" fn crosvm_client_resume_vm_full(socket_path: *const c_char) -> bool` | `VmRequest::ResumeVm` | melanjutkan vCPU dan perangkat |
+| `crosvm_client_make_rt_vm` | `pub unsafe extern "C" fn crosvm_client_make_rt_vm(socket_path: *const c_char) -> bool` | `VmRequest::MakeRT` | membuat vCPU real-time |
+| `crosvm_client_balloon_vms` | `pub unsafe extern "C" fn crosvm_client_balloon_vms(socket_path: *const c_char, num_bytes: u64) -> bool` | `VmRequest::BalloonCommand` | menyesuaikan ukuran balloon |
+
+Status pengujian langsung pada soket `--socket` VM aktif (`~/serapis/run/m0/crosvm.sock` pada Linux KVM,
+`libcrosvm_control.so` commit `80376d9`): **terverifikasi** — `crosvm_client_suspend_vm`,
+`crosvm_client_resume_vm`, `crosvm_client_resume_vm_full`, dan `crosvm_client_stop_vm` semuanya
+mengembalikan `True`, pertumbuhan log guest `hvc0.log` berhenti total (`delta=0` byte selama
+6–8 detik) saat ditangguhkan, dan kembali bertambah (`+3536` byte dalam 8 detik) setelah
+dilanjutkan (lihat [bukti M0 Linux](../evidence/2026-12-01-m0-linux.md)).
+
 ## 2. Metode
 
 ### Status dan siklus hidup
