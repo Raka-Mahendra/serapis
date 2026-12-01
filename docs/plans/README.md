@@ -21,7 +21,7 @@ Satu berkas per milestone. Rencana di sini bukan ringkasan desain — desain men
 
 | Milestone | Berkas | Status | Boleh dimulai |
 |---|---|---|---|
-| M0 | [2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md) | **Rinci** | sekarang |
+| M0 | [2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md) | **Rinci — tertahan prasyarat** | setelah §0 lulus (lihat [bukti prasyarat](../evidence/2026-12-01-m0-prerequisites.md)) |
 | M1 | [2026-12-01-m1-single-window.md](2026-12-01-m1-single-window.md) | **Rinci** | setelah gate M0 |
 | M2 | [2026-12-01-m2-google-layer.md](2026-12-01-m2-google-layer.md) | Garis besar | setelah M5 atau permintaan nyata |
 | M3 | [2026-12-01-m3-per-app-windows.md](2026-12-01-m3-per-app-windows.md) | Garis besar + prototipe | setelah M1 stabil |
@@ -50,9 +50,14 @@ setelah terlihat.
 
 ## Mulai di sini
 
-Urutan pertama, sebelum menyentuh repositori:
+Pemeriksaan §0 sudah dijalankan pada 2026-12-01 dan **belum lulus**: mesin yang tersedia
+kurang WHPX aktif, LLVM, dan host Linux ([bukti](../evidence/2026-12-01-m0-prerequisites.md)).
+Perbaiki ketiganya lebih dulu; jangan mulai tugas 1 di atas lingkungan yang belum memenuhi
+syarat.
 
-1. Periksa tabel prasyarat §0 rencana M0 di mesin Linux dan Windows. Jangan lanjut bila
+Setelah itu, urutan pertama:
+
+1. Periksa ulang tabel prasyarat §0 rencana M0 di mesin Linux dan Windows. Jangan lanjut bila
    `/dev/kvm` atau Windows Hypervisor Platform belum aktif.
 2. Unduh `cvd-host_package.tar.gz` dan image `aosp_cf_x86_64_phone-userdebug` dari
    <https://ci.android.com>, lalu catat build ID-nya. Image ini hanya untuk pengembangan

@@ -67,6 +67,7 @@ distribusi (keputusan D8; alasan GPL ada di
 
 | Berkas | Tugas | Isi |
 |---|---|---|
+| `docs/evidence/2026-12-01-m0-prerequisites.md` | 0 | hasil pemeriksaan §0 dan putusan boleh/tidak mulai |
 | `docs/reference/crosvm-flags.md` | 1 | flag crosvm yang benar-benar dipakai, disalin dari `--help` binary yang di-pin |
 | `docs/evidence/2026-12-01-m0-linux.md` | 2–8, 12 | hasil mentah Linux |
 | `docs/evidence/2026-12-01-m0-windows.md` | 9–12 | hasil mentah Windows |
@@ -714,15 +715,15 @@ git commit -m "docs(m0): record the Windows crosvm build"
 ```powershell
 cd $HOME\Dokumen\Projects\Serapis
 cargo run -p serapis-hypervisor --bin serapis-m0 -- `
-  plan --backend whpx --adb-port 6520 --root $HOME\serapis\run\m0-whpx --mem 3072 --profile phone
+  plan --backend whpx --adb-port 6520 --root $HOME\Dokumen\Projects\Serapis\run\m0-whpx --mem 3072 --profile phone
 ```
 
 - [ ] **Langkah 2: Jalankan crosvm**
 
 ```powershell
-$argv = Get-Content $HOME\serapis\run\m0-whpx\argv.txt
+$argv = Get-Content $HOME\Dokumen\Projects\Serapis\run\m0-whpx\argv.txt
 & $HOME\src\crosvm\target\release\crosvm.exe @argv 2>&1 |
-  Tee-Object -FilePath $HOME\serapis\run\m0-whpx\crosvm.log
+  Tee-Object -FilePath $HOME\Dokumen\Projects\Serapis\run\m0-whpx\crosvm.log
 ```
 
 - [ ] **Langkah 3: Cek boot**
@@ -759,7 +760,7 @@ git commit -m "docs(m0): boot Android on WHPX"
 
 ```powershell
 cargo run -p serapis-hypervisor --bin serapis-m0 -- `
-  plan --backend whpx --gpu host --adb-port 6520 --root $HOME\serapis\run\m0-whpx-gpu --mem 3072
+  plan --backend whpx --gpu host --adb-port 6520 --root $HOME\Dokumen\Projects\Serapis\run\m0-whpx-gpu --mem 3072
 ```
 
 Jalankan argumen yang dihasilkan, dan simpan seluruh keluaran ke `crosvm.log`.
@@ -779,7 +780,7 @@ Isi tabel ini di berkas bukti sebelum menilai:
 
 ```powershell
 cargo run -p serapis-hypervisor --bin serapis-m0 -- assess `
-  --log $HOME\serapis\run\m0-whpx-gpu\crosvm.log `
+  --log $HOME\Dokumen\Projects\Serapis\run\m0-whpx-gpu\crosvm.log `
   --booted --screencap --frames <0 atau 1> --fps <angka>
 ```
 
@@ -983,6 +984,7 @@ git commit -m "docs(m0): record the feasibility verdict"
 | Tanggal | Perubahan | Alasan |
 |---|---|---|
 | 2026-12-01 | Versi awal | ditulis bersama scaffold workspace |
+| 2026-12-01 | §0 mendapat berkas bukti sendiri; jalur `run/` di Windows dibetulkan ke dalam repo | §0 tidak punya keluaran sehingga pemeriksaan prasyarat tidak bisa ditinjau; `$HOME\serapis` tidak menunjuk ke repositori |
 
 Rencana ini berubah hanya dengan alasan yang ditulis di tabel di atas. Perubahan gate
 memerlukan ADR, bukan revisi tabel.
