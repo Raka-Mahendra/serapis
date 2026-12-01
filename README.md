@@ -8,16 +8,17 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-  <img alt="Status: design" src="https://img.shields.io/badge/status-design-blueviolet">
+  <img alt="Status: M0 siap" src="https://img.shields.io/badge/status-M0%20siap-blueviolet">
   <img alt="Platforms: Windows, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey">
 </p>
 
 <p align="center">Menjalankan aplikasi Android sebagai jendela native di Windows 11 dan Linux x64, dengan satu basis kode.</p>
 
 > [!IMPORTANT]
-> **Tahap proyek: desain.** Belum ada kode yang bisa dijalankan. Repositori ini berisi
-> spesifikasi teknis yang sudah selesai sampai tingkat keputusan. Implementasi dimulai
-> lewat M0 (feasibility spike) — lihat [Roadmap](#roadmap).
+> **Tahap proyek: siap masuk M0.** Spesifikasi selesai, kontrak referensi ditulis, dan
+> kerangka workspace sudah ada — belum ada aplikasi yang bisa dijalankan. Langkah berikutnya
+> adalah feasibility spike M0, yang bisa membatalkan asumsi grafis di Windows. Rencana per
+> milestone ada di [docs/plans/](docs/plans/).
 
 ## Daftar isi
 
@@ -134,6 +135,9 @@ dalam 5 hari kerja, backend Windows pindah ke QEMU; kalau gfxstream tidak bisa d
 v1 dirilis Linux-only. Keputusan itu diambil sebelum emosi terlibat — rinciannya di
 [dokumen desain §2](docs/design/2026-12-01-serapis-design.md).
 
+Rencana yang bisa dijalankan ada di [docs/plans/](docs/plans/): M0 dan M1 ditulis sampai
+tingkat perintah, M2–M5 sebagai garis besar dengan gate yang sudah ditetapkan lebih dulu.
+
 ## Yang tidak dibangun
 
 Hypervisor sendiri · driver GPU sendiri · translator ARM→x86 · reimplementasi framework ·
@@ -156,23 +160,32 @@ Batasan ini dinyatakan di UI dan FAQ, bukan ditemukan sendiri oleh pengguna.
 
 ```
 assets/brand/     aset identitas (SVG + PNG)
+crates/           workspace Rust: hypervisor, protokol agent, dan crate M1
+guest/            Guest Agent (Kotlin) — dibuat saat M1
+xtask/            perintah pengembangan (docs, fmt, ci, vm-test)
 docs/design/      spesifikasi teknis
+docs/plans/       rencana per milestone, M0 dan M1 sampai tingkat perintah
+docs/evidence/    angka mentah dan putusan gate
 docs/adr/         catatan keputusan arsitektur
 docs/reference/   kontrak: properti boot, CLI, API kontrol, image
 docs/research/    bukti dan prior art yang mengubah keputusan
 profiles/         profil perangkat (phone, tablet, desktop, snapshot)
-tools/            skrip pendukung (pemeriksa dokumentasi)
+tools/            pemeriksa dokumentasi dan probe M0
 ```
 
-Kode sumber menyusul di `crates/` dan `guest/` saat M0 dimulai.
+Crate yang ada hari ini: `serapis-hypervisor` (model `LaunchSpec` + klasifikasi hipotesis
+M0), `serapis-agent-protocol` (codec bingkai `hvc`), dan `xtask`. Crate lain ditambahkan di
+M1 sesuai [rencana M1](docs/plans/2026-12-01-m1-single-window.md).
 
 ## Dokumentasi
 
 | Dokumen | Isi |
 |---|---|
 | [Desain teknis](docs/design/2026-12-01-serapis-design.md) | arsitektur, roadmap, strategi tes, lisensi & distribusi |
+| [Rencana per milestone](docs/plans/) | langkah M0–M5, gate, dan aturan penutupan |
 | [ADR](docs/adr/) | catatan keputusan yang pernah diambil |
 | [Kontrak referensi](docs/reference/) | properti boot, CLI, API kontrol, image & kanal |
+| [Bukti](docs/evidence/) | angka mentah dan putusan gate |
 | [Profil perangkat](profiles/) | phone, tablet, desktop, snapshot |
 | [Riset prior art](docs/research/2026-12-01-prior-art.md) | apa yang diambil dari sembilan proyek Android |
 | [Atribusi](ATTRIBUTION.md) | CC BY 3.0 untuk kepala Bugdroid, batasan merek dagang |

@@ -10,6 +10,18 @@ versi `0.x` menandai bahwa belum ada API yang stabil.
 
 ### Added
 
+- Rencana eksekusi di `docs/plans/`: indeks, aturan penutupan milestone, dan gate M0 yang
+  ditulis sebelum pengukuran. M0 dan M1 lengkap sampai tingkat perintah; M2–M5 sebagai garis
+  besar dengan gate.
+- Kerangka workspace Rust: `crates/serapis-hypervisor` (`LaunchSpec`, invarian argv,
+  klasifikasi hipotesis A/B/C/D, binary `serapis-m0`), `crates/serapis-agent-protocol`
+  (codec bingkai `hvc`), dan `xtask` (`docs`, `fmt`, `ci`).
+- [ADR-0006](docs/adr/0006-shell-egui.md): Shell memakai egui/`eframe`, bukan Tauri.
+- [ADR-0007](docs/adr/0007-window-ownership.md): kepemilikan jendela guest, diputuskan lewat
+  spike di M1 (status Diusulkan).
+- `docs/evidence/README.md`: aturan bukti dan format berkas bukti.
+- `.github/workflows/ci.yml`: `fmt`, `clippy -D warnings`, dan tes di Ubuntu dan Windows.
+- `rust-toolchain.toml` (Rust 1.100.0) sebagai satu-satunya sumber versi toolchain.
 - [Penutupan lima pertanyaan terbuka](docs/research/2026-12-01-open-questions.md): jawaban
   dengan mutu bukti terpisah untuk terverifikasi, turunan, perkiraan, dan belum ada bukti.
 - Riset prior art sembilan proyek Android (`docs/research/2026-12-01-prior-art.md`):

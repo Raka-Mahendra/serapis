@@ -3,7 +3,7 @@
 **Android Compatibility Layer for Windows and Linux** — desain teknis
 
 **Tanggal:** 2026-12-01
-**Status:** Draf v0.6 — Seksi 1–4 selesai; keputusan proyek ditetapkan (§9.9, §9.10); kanal kontrol dan snapshot direvisi setelah riset prior art ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); lima pertanyaan teknis ditutup (§7.1)
+**Status:** Draf v0.7 — Seksi 1–4 selesai; keputusan proyek ditetapkan (§9.9, §9.10); kanal kontrol dan snapshot direvisi setelah riset prior art ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); lima pertanyaan teknis ditutup (§7.1); rencana eksekusi M0–M5 tersedia di [docs/plans/](../plans/) dengan gate yang ditulis sebelum pengukuran
 **Pendekatan terpilih:** C — satu VM ringan untuk kedua OS
 **Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (putih + `#3DDC84`, dirancang untuk latar gelap)
 
@@ -767,3 +767,4 @@ menjadi berkas yang diunduh dari server proyek.
 | 2026-12-01 | **v0.4:** §9.10 ditetapkan — v1 murni bebas-Google, opsi BYO-Play ditinjau setelah M5. Tidak ada keputusan proyek yang tersisa terbuka |
 | 2026-12-01 | **v0.5:** riset prior art sembilan proyek; kanal kontrol pindah ke `hvc` (ADR-0004); snapshot jadi mode terpisah (ADR-0005); kontrak cli/API/properti boot/profil ditetapkan; R14–R17 |
 | 2026-12-01 | **v0.6:** §7.1 ditutup — audio Windows terverifikasi (`win_audio`, Core Audio, capture ada), redistribusi artefak CI AOSP dinyatakan terlarang atas dasar GPL kernel, ukuran snapshot diturunkan bukan dikutip, latensi tetap hipotesis; r8brain masuk matriks lisensi §9.1 |
+| 2026-12-01 | **v0.7:** rencana eksekusi M0–M5 ditulis di `docs/plans/` (M0/M1 rinci, M2–M5 garis besar); shell memakai egui ([ADR-0006](../adr/0006-shell-egui.md)); kepemilikan jendela guest diputuskan di M1 ([ADR-0007](../adr/0007-window-ownership.md)); kerangka workspace dan CI dasar ditambahkan |

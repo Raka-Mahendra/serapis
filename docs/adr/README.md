@@ -15,6 +15,8 @@ Dokumen desain menjawab "bagaimana sistem bekerja". ADR menjawab "mengapa bukan 
 | [0003](0003-developer-first.md) | Pengguna pertama: developer | Diterima |
 | [0004](0004-hvc-control-channel.md) | Kanal kontrol memakai virtio-console, bukan vsock | Diterima |
 | [0005](0005-snapshot-as-separate-mode.md) | Snapshot sebagai mode terpisah | Diterima |
+| [0006](0006-shell-egui.md) | Shell memakai egui, bukan Tauri | Diterima |
+| [0007](0007-window-ownership.md) | Kepemilikan jendela guest | Diusulkan — diputuskan di M1 |
 
 ## Membuat ADR baru
 
