@@ -40,31 +40,38 @@ Tambahan yang diukur karena dibutuhkan tugas berikutnya:
 
 ## 3. Tabel §0.1 — mesin Linux
 
+Pada pemeriksaan awal, tidak ada host Linux maupun WSL yang terpasang. Setelah itu,
+disiapkan VM Linux lokal `serapis-m0-linux` di VirtualBox 7.2.22r175245 dengan nested
+virtualization (`--nested-hw-virt on`, `--paravirtprovider kvm`, NAT SSH `127.0.0.1:2222`).
+
 | Syarat | Yang diukur | Status |
 |---|---|---|
-| Host Linux tersedia | Tidak ada. `wsl -l -v` mencetak bantuan, artinya tidak ada distro terpasang; `wsl --status` kosong | **GAGAL** |
-| `/dev/kvm` | Tidak dapat diperiksa — tidak ada host Linux untuk memeriksanya | **TIDAK DIKETAHUI** |
+| OS & kernel | Ubuntu 24.04.5 LTS (`6.8.0-147-generic` `x86_64`) | Lulus |
+| CPU | Intel Core i5-8350U, 4 vCPU, `vmx` aktif di dalam VM | Lulus |
+| `/dev/kvm` | `crw-rw---- root kvm`; `test -r /dev/kvm && test -w /dev/kvm` -> `ok` | Lulus |
+| RAM | 3,8 GiB terlihat (`4096 MB` dialokasikan) + 4,0 GiB `/swapfile` | **Catatan** — < 16 GB; `--mem` guest diturunkan ke `2048` |
+| Ruang disk | 65 GB bebas di `/home/serapis/serapis` (VDI 80 GB) | Lulus |
+| Perkakas | `git 2.43.0`, `curl 8.5.0`, `python3 3.12.3`, `cargo 1.100.0`, `adb 1.0.41`, `socat`, `xdotool`, `import`, `clang 18` | Lulus |
+| GPU / Display di VM | `InnoTek Systemberatung GmbH VirtualBox Graphics Adapter`; `/dev/dri/card0` saja (tanpa `renderD128`) | **Terbatas** — tidak ada passthrough Vulkan Intel UHD 620 untuk Tugas 8 |
 
-Konsekuensi langsung: **delapan tugas pertama M0 (tugas 1–8) tidak bisa dijalankan di mesin
-ini.** Tugas 1 membangun crosvm untuk Linux; tugas 2–8 menjalankan Cuttlefish, KVM, dan
-gfxstream di Linux.
+Bukti: `bash ./tools/m0/preflight-linux.sh` keluar `0` ("Host siap untuk M0 Tugas 1") dan
+`cargo xtask ci` keluar `0` di dalam VM `serapis-m0-linux`.
 
 ## 4. Putusan prasyarat
 
 | Kolom | Putusan | Dasar |
 |---|---|---|
-| Linux | **Tidak bisa dimulai** | tidak ada host Linux, tidak ada WSL |
-| Windows | **Tidak bisa dimulai** | WHPX belum aktif, LLVM belum ada, dan shell tidak berhak mengaktifkannya |
+| Linux | **Lulus bersyarat (Tugas 1–7 siap; Tugas 8 terbatas)** | VM `serapis-m0-linux` memenuhi `/dev/kvm`, disk, dan perkakas; RAM dibatasi `--mem 2048` dan tidak ada passthrough GPU untuk Vulkan `gfxstream` |
+| Windows | **Tidak bisa dimulai (eksekusi WHPX)** | build dasar `crosvm.exe` sudah ada, tetapi WHPX belum aktif dan shell tidak berhak mengaktifkannya |
 
-M0 **tidak dimulai** pada mesin ini sampai tiga hal berikut selesai. Ketiganya butuh
-tindakan yang tidak boleh dilakukan agen tanpa persetujuan, karena mengubah sistem:
+M0 Linux sudah dimulai melalui VM `serapis-m0-linux`. Untuk eksekusi Windows WHPX (Tugas 10–11)
+dan pengukuran GPU host Linux penuh (Tugas 8), dua syarat berikut tetap terbuka:
 
 1. **Aktifkan Windows Hypervisor Platform.** Butuh shell Administrator dan satu kali reboot.
    Perintahnya `Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All`.
-2. **Pasang LLVM** dan setel `LIBCLANG_PATH` ke folder `bin`-nya. Tanpa itu `bindgen` gagal
-   saat crosvm dibangun.
-3. **Sediakan host Linux** dengan `/dev/kvm` yang bisa dibaca-tulis. Mesin fisik, VM dengan
-   nested virtualization, atau WSL2 dengan `nestedVirtualization=true`.
+2. **Pasang LLVM** bila kelak membangun crate ber-`bindgen` di Windows (`LIBCLANG_PATH` ke folder `bin`-nya).
+3. **Host Linux dengan GPU Vulkan (untuk Tugas 8 penuh)** apabila VM VirtualBox tidak meneruskan
+   akselerasi GPU host ke `/dev/dri/renderD128`.
 
 ## 5. Catatan tentang Windows 10
 

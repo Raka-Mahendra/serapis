@@ -50,13 +50,15 @@ Linux **harus** dijalankan di mesin terpisah dan itu dicatat di berkas bukti.
 
 ### 0.3 Image
 
-Unduh dari <https://ci.android.com>, branch `aosp-main`, target
-`aosp_cf_x86_64_phone-userdebug`:
+Unduh dari <https://ci.android.com>, branch aktif `aosp-android-latest-release`, target
+`aosp_cf_x86_64_only_phone-userdebug` (catatan: per 2026-12-01 branch `aosp-main` pada
+`ci.android.com` mengembalikan `targets: null`, sehingga artefak diambil dari build
+`16968706` pada `aosp-android-latest-release`):
 
 | Berkas | Isi |
 |---|---|
 | `cvd-host_package.tar.gz` | binary host Cuttlefish, termasuk crosvm dan `launch_cvd` |
-| `aosp_cf_x86_64_phone-img-*.zip` | kernel, `super.img`, `userdata.img`, `vendor_boot.img` |
+| `aosp_cf_x86_64_only_phone-img-*.zip` | kernel, `super.img`, `userdata.img`, `vendor_boot.img` |
 
 **Catat build ID-nya.** Image ini hanya untuk pengembangan lokal, tidak boleh masuk kanal
 distribusi (keputusan D8; alasan GPL ada di
@@ -122,7 +124,7 @@ di QEMU. Bila tugas 11 gagal dalam 5 hari kerja, v1 menjadi Linux-only.
 - Buat: `docs/reference/crosvm-flags.md`
 - Buat: `run/crosvm-sha.txt` (tidak masuk git)
 
-- [ ] **Langkah 1: Klon crosvm dan catat commit**
+- [x] **Langkah 1: Klon crosvm dan catat commit**
 
 ```bash
 git clone https://chromium.googlesource.com/crosvm/crosvm ~/src/crosvm
@@ -139,7 +141,7 @@ Catat SHA yang keluar. SHA itu masuk ke `docs/reference/crosvm-flags.md` dan ke 
 > `https://chromium.googlesource.com/crosvm/crosvm` (cermin dari `github.com/google/crosvm`).
 > Bukti: [§6 berkas prasyarat](../evidence/2026-12-01-m0-prerequisites.md).
 
-- [ ] **Langkah 2: Bangun crosvm Linux**
+- [x] **Langkah 2: Bangun crosvm Linux**
 
 ```bash
 cd ~/src/crosvm
@@ -153,14 +155,14 @@ Yang diharapkan: `crosvm 0.1.0`. **Tidak ada `--version`**; flag itu ditolak par
 persis, lalu ulangi dengan `cargo build --release` dan tulis di berkas bukti bahwa gfxstream
 belum bisa dibangun — itu temuan, bukan kegagalan administratif.
 
-- [ ] **Langkah 3: Rekam bantuan lengkap**
+- [x] **Langkah 3: Rekam bantuan lengkap**
 
 ```bash
 ./target/release/crosvm run --help > ~/serapis/run/crosvm-run-help.txt
 wc -l ~/serapis/run/crosvm-run-help.txt
 ```
 
-- [ ] **Langkah 4: Tulis `docs/reference/crosvm-flags.md`**
+- [x] **Langkah 4: Tulis `docs/reference/crosvm-flags.md`**
 
 Berkas itu hanya memuat flag yang dipakai kode, bukan seluruh bantuan. Format:
 
@@ -190,7 +192,7 @@ Bentuk di atas sudah diukur pada binary Windows dari commit pin; lihat
 `docs/reference/crosvm-flags.md`.
 ```
 
-- [ ] **Langkah 5: Cocokkan kode dengan bantuan**
+- [x] **Langkah 5: Cocokkan kode dengan bantuan**
 
 ```bash
 cd ~/serapis
@@ -203,7 +205,7 @@ Tes kedua menjalankan binary dan memastikan argv diterima parser. Bila ada flag 
 `crates/serapis-hypervisor/src/lib.rs` yang tidak ada di bantuan, perbaiki `argv()` **dan**
 tesnya. Jangan menambahkan flag yang tidak ada di bantuan.
 
-- [ ] **Langkah 6: Commit**
+- [x] **Langkah 6: Commit**
 
 ```bash
 git add docs/reference/crosvm-flags.md
@@ -964,6 +966,7 @@ git commit -m "docs(m0): record the feasibility verdict"
 | 2026-12-01 | Ditambah pemeriksa host Linux dan panduan bootstrap | §0 menyebut syarat tanpa cara memeriksanya, dan host Linux belum ada |
 | 2026-12-01 | Tugas 1 memakai hasil `run --help` Windows; Tugas 4 ditandai terblokir; ejaan flag di §3 Langkah 2 dibetulkan | `--kernel`, `--disk`, `--virtio-console`, `--net slirp`, dan `--gpu gfxstream` tidak ada/ditolak; slirp bawaan crosvm hanya Windows |
 | 2026-12-01 | `--adb-port` dihapus dari Tugas 8/11; syarat LLVM Windows ditandai opsional untuk binary dasar; catatan ketergantungan Tugas 4 | `--adb-port` tidak diimplementasikan selama Tugas 4 terblokir; `crosvm.exe` sudah terbuild tanpa LLVM |
+| 2026-12-01 | Sumber artefak §0.3 diperbarui ke branch `aosp-android-latest-release` (`aosp_cf_x86_64_only_phone-userdebug`); catatan `--memory_mb=2048` / `--mem 2048` untuk VM 4 GB | `ci.android.com` mengembalikan `targets: null` pada `aosp-main` per 2026-12-01; VM `serapis-m0-linux` memiliki 3,8 GiB RAM |
 
 Rencana ini berubah hanya dengan alasan yang ditulis di tabel di atas. Perubahan gate
 memerlukan ADR, bukan revisi tabel.

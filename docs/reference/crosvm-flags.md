@@ -1,9 +1,10 @@
 # Referensi flag `crosvm` pada pin Serapis
 
 **crosvm commit:** `80376d9fc557e3d6a43de84f43a93e49e535d5dd` (2026-11-30)
-**Binary yang diukur:** `target/debug/crosvm.exe`, dibangun dari pohon itu dengan
-`cargo +stable build --features whpx` (Rust 1.100.0). Bukan rilis resmi.
-**Artefak mentah:** `run/crosvm-run-help.txt` (584 baris), `run/crosvm-version.txt`
+**Binary yang diukur:**
+- Windows: `target/debug/crosvm.exe`, dibangun dengan `cargo +stable build --features whpx` (Rust 1.100.0).
+- Linux: `~/src/crosvm/target/release/crosvm`, dibangun di Ubuntu 24.04.5 LTS dengan `cargo +stable build -j 2 --release` (Rust 1.100.1). Build `--features gfxstream` gagal pada `rutabaga_gfx v0.1.80` karena `gfxstream_backend.pc` belum tersedia di sistem ([bukti Linux](../evidence/2026-12-01-m0-linux.md)).
+**Artefak mentah:** `run/crosvm-run-help.txt` (Windows, 584 baris), `run/crosvm-linux-run-help.txt` (Linux, 820 baris), `run/crosvm-version.txt`, `run/crosvm-linux-version.txt`
 
 Dokumen ini adalah **satu-satunya izin** untuk memakai sebuah flag di
 `LaunchSpec::argv()`. Flag yang tidak tercantum di sini, atau tercantum sebagai
@@ -16,36 +17,42 @@ tidak ada, tidak boleh ditambahkan berdasarkan ingatan atau contoh lama.
 | **Bentuk** | Argumen seperti yang diterima binary, diverifikasi dengan menjalankannya |
 | **Sumber** | `help` = teks `crosvm run --help`; `parser` = dijalankan dan lolos parsing; `kode` = berkas sumber |
 | **Windows** | Hasil pada build Windows di atas |
-| **Linux** | Status pada host Linux; `belum diverifikasi` berarti belum ada host |
+| **Linux** | Hasil pada build Linux di VM `serapis-m0-linux` |
 
-`crosvm version` mengembalikan `crosvm 0.1.0`. **Tidak ada `--version`**; memakainya
-menghasilkan `arg parsing failed: Unrecognized argument: --version` (kode keluar 35).
+`crosvm version` mengembalikan `crosvm 0.1.0` di kedua OS. **Tidak ada `--version`**;
+memakainya menghasilkan `arg parsing failed: Unrecognized argument: --version` (kode keluar 35)
+di Windows maupun Linux.
 
 Koreksi penting: binary Windows **mempunyai subperintah `run`**. Subperintah
-`run-mp`, `run-main`, dan `run-slirp` juga ada, tetapi `run` bukan eksklusif Linux.
-`run-mp` adalah jalur broker multi-proses yang dipakai untuk menjalankan slirp
-sebagai proses terpisah.
+`run-mp`, `run-main`, dan `run-slirp` juga ada di Windows, tetapi tidak muncul pada
+daftar subperintah Linux (`balloon`, `balloon_stats`, `balloon_ws`, `battery`,
+`create_qcow2`, `device`, `disk`, `gpu`, `snd`, `make_rt`, `resume`, `run`, `stop`,
+`suspend`, `swap`).
 
 ## 2. Flag yang dipakai Serapis
 
 | Flag | Bentuk yang diterima | Sumber | Windows | Linux |
 |---|---|---|---|---|
-| kernel | **posisional**, argumen terakhir: `run <opsi> KERNEL` | help, parser | ada | ada (`cmdline.rs:1378`) |
-| `--initrd` | `--initrd PATH`, `-i` | help, parser | ada | ada (`cmdline.rs:1348`) |
-| `--block` | `--block path=PATH`, `-b` | help, parser | ada | ada (`cmdline.rs:913`) |
-| `--params` | `--params "a b c"`, `-p`, boleh berulang | help, parser | ada | ada (`cmdline.rs:1582`) |
-| `--mem` | `--mem size=N` (MiB) | help, parser | ada | ada (`cmdline.rs:1427`) |
-| `--cpus` | `--cpus num-cores=N` | help, parser | ada | ada (`cmdline.rs:1061`) |
-| `--serial` | `--serial hardware=virtio-console,num=N,name=TAG,type=file,path=PATH`, boleh berulang | help, parser | ada | ada (`cmdline.rs:1876`) |
-| `--socket` | `--socket PATH`, `-s` | help, parser | ada | ada (`cmdline.rs:2016`) |
-| `--gpu` | `--gpu backend=gfxstream` atau `backend=2d` | help, parser | ada | ada (`cmdline.rs:1284`) |
-| `--virtio-snd` | `--virtio-snd backend=null` / `backend=winaudio` (Windows) / `backend=cras` (Linux) | help, parser, kode | ada (`winaudio` tidak ditulis di help) | ada (`cmdline.rs:2284`, belum diverifikasi) |
+| kernel | **posisional**, argumen terakhir: `run <opsi> KERNEL` | help, parser | ada | ada |
+| `--initrd` | `--initrd PATH`, `-i` | help, parser | ada | ada |
+| `--block` | `--block path=PATH`, `-b` | help, parser | ada | ada |
+| `--params` | `--params "a b c"`, `-p`, boleh berulang | help, parser | ada | ada |
+| `--mem` | `--mem size=N` (MiB) | help, parser | ada | ada |
+| `--cpus` | `--cpus num-cores=N` | help, parser | ada | ada |
+| `--serial` | `--serial hardware=virtio-console,num=N,name=TAG,type=file,path=PATH`, boleh berulang | help, parser | ada | ada |
+| `--socket` | `--socket PATH`, `-s` | help, parser | ada | ada |
+| `--gpu` | `--gpu backend=gfxstream` atau `backend=2d` | help, parser | ada | ada (`backend=2d` dan `backend=gfxstream` lolos parsing) |
+| `--shared-dir` | `--shared-dir DIR:TAG:type=fs` (kolon-terpisah) | help, parser | **tidak ada** (`Unrecognized argument`) | ada (lolos parsing) |
+| `--virtio-snd` | `--virtio-snd backend=null` / `backend=winaudio` (Windows) / `backend=file` (Linux) | help, parser, kode | ada (`winaudio` tidak ditulis di help) | ada (`backend=null` lolos; `backend=cras` ditolak `Backend is not implemented` pada build default) |
 
-Bukti parser: argv lengkap dengan kelima console, serial 8250, `--block`,
-`--mem size=3072`, `--cpus num-cores=4`, dan `--gpu backend=gfxstream` melewati
-parsing dan berhenti di `exiting with error ...: no enabled hypervisor`
-(WHPX belum aktif di mesin uji). Yang gagal sesudah parsing adalah hypervisor,
-bukan argumen.
+Bukti parser:
+- Windows: argv lengkap dengan kelima console, serial 8250, `--block`, `--mem size=3072`,
+  `--cpus num-cores=4`, dan `--gpu backend=gfxstream` melewati parsing dan berhenti di
+  `exiting with error ...: no enabled hypervisor`.
+- Linux: argv lengkap dari `LaunchSpec::argv()` lulus `cli_conformance` (`1 passed`), dan
+  uji manual dengan `--gpu backend=2d`, `--gpu backend=gfxstream`, `--virtio-snd backend=null`,
+  dan `--shared-dir /tmp:/mnt:type=fs` melewati parsing hingga gagal membuka `/nonexistent-initrd`
+  (kode keluar 1). `--audio null` ditolak (kode keluar 35).
 
 ## 3. Flag yang **tidak** boleh dipakai
 
@@ -111,9 +118,10 @@ Uji parser tanpa hypervisor (kegagalan yang diharapkan: `no enabled hypervisor`)
   --socket crosvm.sock kernel
 ```
 
-Pada host Linux, langkah yang sama harus diulang dengan binary hasil build Linux.
-Selama itu belum ada, kolom Linux di §2 hanya bersandar pada sumber dan wajib
-ditandai **belum diverifikasi** dalam laporan M0.
+Pada host Linux (`serapis-m0-linux`), binary hasil build dasar (`cargo +stable build --release`)
+sudah diverifikasi (`820` baris `run --help`, `crosvm version` = `crosvm 0.1.0`). Build
+`--features gfxstream` gagal pada `gfxstream_backend.pc` yang belum tersedia; lihat
+`docs/evidence/2026-12-01-m0-linux.md`.
 
 Uji konformitas otomatis (menjalankan binary, bukan menebak):
 
@@ -130,3 +138,4 @@ sehingga tes tidak bisa lulus hanya karena tidak memeriksa apa pun.
 | Tanggal | Perubahan |
 |---|---|
 | 2026-12-01 | Dibuat dari `run --help` Windows, `run --version` (tidak ada), dan uji parser tanpa hypervisor |
+| 2026-12-01 | Kolom Linux diisi dari pengukuran binary `~/src/crosvm/target/release/crosvm` di VM Ubuntu 24.04 (`serapis-m0-linux`) |

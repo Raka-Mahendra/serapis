@@ -21,7 +21,7 @@ Satu berkas per milestone. Rencana di sini bukan ringkasan desain — desain men
 
 | Milestone | Berkas | Status | Boleh dimulai |
 |---|---|---|---|
-| M0 | [2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md) | **Rinci — tertahan prasyarat** | setelah §0 lulus (lihat [bukti prasyarat](../evidence/2026-12-01-m0-prerequisites.md)) |
+| M0 | [2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md) | **Sedang berjalan (Linux VM aktif; Windows menunggu WHPX)** | host Linux (`serapis-m0-linux`) lulus prasyarat bersyarat; Tugas 1 selesai (lihat [bukti prasyarat](../evidence/2026-12-01-m0-prerequisites.md) dan [bukti Linux](../evidence/2026-12-01-m0-linux.md)) |
 | M1 | [2026-12-01-m1-single-window.md](2026-12-01-m1-single-window.md) | **Rinci** | setelah gate M0 |
 | M2 | [2026-12-01-m2-google-layer.md](2026-12-01-m2-google-layer.md) | Garis besar | setelah M5 atau permintaan nyata |
 | M3 | [2026-12-01-m3-per-app-windows.md](2026-12-01-m3-per-app-windows.md) | Garis besar + prototipe | setelah M1 stabil |
@@ -50,12 +50,14 @@ setelah terlihat.
 
 ## Mulai di sini
 
-Pemeriksaan §0 sudah dijalankan pada 2026-12-01 dan **belum lulus**: mesin yang tersedia
-kurang WHPX aktif dan host Linux (build dasar `crosvm.exe` sudah terverifikasi tanpa LLVM;
-lihat [bukti prasyarat](../evidence/2026-12-01-m0-prerequisites.md) dan
-[bukti Windows](../evidence/2026-12-01-m0-windows.md)).
-Perbaiki keduanya lebih dulu; jangan mulai Tugas 2–13 di atas lingkungan yang belum memenuhi
-syarat.
+Pemeriksaan §0 untuk Linux sudah lulus bersyarat melalui VM VirtualBox lokal `serapis-m0-linux`
+(`/dev/kvm` aktif, `preflight-linux.sh` dan `cargo xtask ci` keluar `0`, keterbatasan `--mem 2048`
+dan tanpa passthrough Vulkan untuk Tugas 8). Tugas 1 (build crosvm Linux + verifikasi CLI) sudah
+selesai ([bukti Linux](../evidence/2026-12-01-m0-linux.md)).
+
+Untuk sisi Windows, WHPX masih belum aktif dan menunggu elevasi Administrator
+([bukti prasyarat](../evidence/2026-12-01-m0-prerequisites.md) dan
+[bukti Windows](../evidence/2026-12-01-m0-windows.md)), sehingga Tugas 10–11 belum dimulai.
 
 Untuk host Linux, [panduan host M0](2026-12-01-m0-linux-host.md) menyebut kriteria mesin,
 pilihan host, dan cara bootstrap; `tools/m0/preflight-linux.sh` memeriksa semua syaratnya
