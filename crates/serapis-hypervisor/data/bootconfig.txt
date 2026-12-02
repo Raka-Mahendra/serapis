@@ -14,6 +14,7 @@
 # out already.
 androidboot.hardware=cutf_cvm
 androidboot.force_normal_boot=1
+androidboot.slot_suffix=_a
 androidboot.fstab_suffix=cf.f2fs.hctr2
 androidboot.serialno=CUTTLEFISHCVD01
 androidboot.lcd_density=320
