@@ -6,12 +6,11 @@
 # androidboot.hardware=cutf_cvm and the virtio-vsock buffer size, and which wins
 # on any key both sources name.
 #
-# Provenance: the set is the one the working Cuttlefish run used to bring this
-# same AOSP 15 x86_64 guest to boot_completed under crosvm (see
-# docs/evidence/2026-12-01-m0-linux.md). Serapis owns the file; nothing is read
-# from a cuttlefish_runtime tree at build or boot time. M1 curates the list for
-# the Serapis device; keys that only name a Google emulated-camera APEX are left
-# out already.
+# Provenance: the set starts from the one the working Cuttlefish run used for
+# this same AOSP 15 x86_64 guest, and the entries marked below were added from
+# the direct boot measurements in docs/evidence/2026-12-01-m0-linux.md. Serapis
+# owns the file; nothing is read from a cuttlefish_runtime tree at build or boot
+# time. M1 curates the list for the Serapis device.
 androidboot.hardware=cutf_cvm
 androidboot.force_normal_boot=1
 androidboot.slot_suffix=_a
@@ -28,12 +27,20 @@ androidboot.hypervisor.vm.supported=1
 androidboot.hypervisor.protected_vm.supported=0
 androidboot.opengles.version=196609
 androidboot.cpuvulkan.version=4206592
-# boot_part_uuid is the unique GPT GUID of boot_a in this image set. ueventd
-# uses it to decide which disk is the boot device, so that it creates the
-# /dev/block/by-name/* links the first stage fstab needs. Cuttlefish passed
-# androidboot.boot_devices with its own PCI slots instead; a partition UUID does
-# not depend on the hypervisor's PCI layout. M1 derives it from the image.
-androidboot.boot_part_uuid=217ffa6a-637d-420d-5085-16cdedbcf357
+# ueventd creates the global /dev/block/by-name/* links only for disks it counts
+# as boot devices, and those names come from androidboot.boot_devices. The value
+# is a set of PCI prefixes, not device names, so it has to list the slots crosvm
+# actually assigned. The M0 crosvm put its virtio devices on 00:01.0 through
+# 00:09.0; the prefix of the disk backing the OS composite is the one that
+# matters, and listing the bus is what the first stage needs to see it. M1 pins
+# the block device address instead of listing the bus.
+androidboot.boot_devices=pci0000:00/0000:00:01.0,pci0000:00/0000:00:02.0,pci0000:00/0000:00:03.0,pci0000:00/0000:00:04.0,pci0000:00/0000:00:05.0,pci0000:00/0000:00:06.0,pci0000:00/0000:00:07.0,pci0000:00/0000:00:08.0,pci0000:00/0000:00:09.0
+# The Cuttlefish bootloader verified the vbmeta chain and told fs_mgr so. This
+# direct boot has no such service, and the chain here reports OK_NOT_SIGNED, so
+# the device is marked unlocked: libfs_avb then tolerates the verification error
+# and still builds the dm-verity tables from the hashtree descriptors.
+androidboot.vbmeta.device_state=unlocked
+androidboot.verifiedbootstate=orange
 androidboot.hardware.gralloc=minigbm
 androidboot.hardware.egl=angle
 androidboot.hardware.vulkan=pastel
@@ -59,3 +66,6 @@ androidboot.vendor.apex.com.android.hardware.gatekeeper=com.android.hardware.gat
 androidboot.vendor.apex.com.android.hardware.keymint=com.android.hardware.keymint.rust_nonsecure
 androidboot.vendor.apex.com.android.hardware.secure_element=com.android.hardware.secure_element
 androidboot.vendor.apex.com.android.hardware.strongbox=none
+# This image ships two emulated camera APEXes (plain and v4l2). apexd refuses to
+# choose between them and aborts the bootstrap, so the selection has to be named.
+androidboot.vendor.apex.com.google.emulated.camera.provider.hal=com.google.emulated.camera.provider.hal
