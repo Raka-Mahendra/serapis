@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use serapis_hypervisor::probe::{self, Evidence};
-use serapis_hypervisor::{Backend, GpuMode, LaunchSpec};
+use serapis_hypervisor::{Backend, GpuMode, LaunchSpec, image};
 
 const USAGE: &str = "\
 serapis-m0 — pengemudi feasibility spike
@@ -18,9 +18,11 @@ serapis-m0 — pengemudi feasibility spike
   serapis-m0 plan --backend <kvm|whpx> --root <dir> [--mem <mb>] [--profile <nama>]
                   [--gpu host|guest|none]
   serapis-m0 assess --log <berkas> [--booted] [--screencap] [--frames <n>] [--fps <n>]
+  serapis-m0 image build --vendor <dir> --out <dir>
 
 plan    mencetak argumen crosvm dan menulis plan.json di --root
 assess  mengklasifikasikan satu percobaan ke hipotesis A/B/C/D
+image   menyusun kernel, ramdisk, dan disk mentah untuk boot kernel langsung
 
 Kode keluar: 0 lulus, 1 gagal, 2 pemakaian salah, 3 prasyarat tidak terpenuhi.";
 
@@ -29,12 +31,13 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         Some("plan") => run_plan(&args[1..]),
         Some("assess") => run_assess(&args[1..]),
+        Some("image") => run_image(&args[1..]),
         Some("--help" | "-h") | None => {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
         Some(other) => {
-            eprintln!("perintah tidak dikenal: {other}\n\n{USAGE}");
+            eprintln!("unknown command: {other}\n\n{USAGE}");
             ExitCode::from(2)
         }
     }
@@ -119,6 +122,56 @@ fn run_plan(args: &[String]) -> ExitCode {
         return ExitCode::from(1);
     }
     ExitCode::SUCCESS
+}
+
+fn run_image(args: &[String]) -> ExitCode {
+    let mut vendor: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
+
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "build" => {}
+            "--vendor" | "--out" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("opsi {} butuh nilai", args[index]);
+                    return ExitCode::from(2);
+                };
+                if args[index] == "--vendor" {
+                    vendor = Some(PathBuf::from(value));
+                } else {
+                    out = Some(PathBuf::from(value));
+                }
+                index += 1;
+            }
+            other => {
+                eprintln!("opsi tidak dikenal: {other}\n\n{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+        index += 1;
+    }
+
+    let (Some(vendor), Some(out)) = (vendor, out) else {
+        eprintln!("--vendor dan --out wajib diisi\n\n{USAGE}");
+        return ExitCode::from(2);
+    };
+
+    match image::build(&vendor, &out) {
+        Ok(artifacts) => {
+            for artifact in artifacts {
+                println!(
+                    "{:<24} {:>12}  {}",
+                    artifact.name, artifact.bytes, artifact.note
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("image build failed: {error}");
+            ExitCode::from(1)
+        }
+    }
 }
 
 fn run_assess(args: &[String]) -> ExitCode {

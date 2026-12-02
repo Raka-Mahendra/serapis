@@ -1,0 +1,1066 @@
+//! Building the guest image set for a direct kernel boot.
+//!
+//! The Cuttlefish x86_64 images cannot be booted by handing crosvm
+//! `super.img` and `vendor_boot.img`. The guest is assembled from several
+//! pieces, each with its own container format:
+//!
+//! - `boot.img` holds the kernel as a bzImage at a 4 KiB offset.
+//! - `vendor_boot.img` holds the vendor ramdisk as an LZ4 legacy stream, and a
+//!   bootconfig section after it. Both are decoded here and re-emitted in the
+//!   forms the kernel loader accepts: a gzip initramfs and a bootconfig with the
+//!   kernel trailer.
+//! - `super.img` is an Android sparse image. crosvm reads block devices by size,
+//!   so it is expanded to a raw image first.
+//!
+//! Everything is a pure function of its input bytes except [`build`], so the
+//! conversions are tested without a VM.
+
+use std::fmt;
+use std::fs;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::path::Path;
+
+/// Size of the Android boot image header page used by these images.
+pub const BOOT_PAGE: usize = 4096;
+
+/// Where the kernel starts inside `boot.img`.
+///
+/// The header at offset 0 says `ANDROID!` but its version fields are zero; the
+/// data begins at the first page, and `kernel_size` is the only field with a
+/// value. The bzImage inside starts with `HdrS` at offset 0x202 of the 512 byte
+/// setup block.
+pub const BOOT_DATA_OFFSET: usize = BOOT_PAGE;
+
+/// Signature of the x86 bzImage setup header.
+const HDRS: &[u8] = b"HdrS";
+
+/// First bytes of an LZ4 legacy stream.
+const LZ4_LEGACY: &[u8] = b"\x02\x21\x4c\x18";
+
+/// Largest block an LZ4 legacy stream can carry: `LZ4_compressBound(4 MiB)`.
+const LZ4_MAX_BLOCK: usize = 4_198_399;
+
+/// First bytes of a sparse (Android ext4) image.
+const SPARSE_MAGIC: u32 = 0xED26_FF3C;
+
+/// Trailer the kernel bootconfig parser requires.
+const BOOTCONFIG_TRAILER: &[u8] = b"#BOOTCONFIG\n";
+
+/// Output of a build, one entry per artifact, for the log and for tests.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Artifact {
+    pub name: String,
+    pub bytes: u64,
+    pub note: String,
+}
+
+#[derive(Debug)]
+pub enum BuildError {
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
+    Format {
+        path: String,
+        detail: String,
+    },
+    Sparse {
+        path: String,
+        detail: String,
+    },
+}
+
+impl fmt::Display for BuildError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            BuildError::Io { path, source } => write!(f, "{path}: {source}"),
+            BuildError::Format { path, detail } => write!(f, "{path}: {detail}"),
+            BuildError::Sparse { path, detail } => write!(f, "{path}: {detail}"),
+        }
+    }
+}
+
+impl std::error::Error for BuildError {}
+
+fn io(path: &Path, source: std::io::Error) -> BuildError {
+    BuildError::Io {
+        path: path.display().to_string(),
+        source,
+    }
+}
+
+fn format(path: &Path, detail: impl Into<String>) -> BuildError {
+    BuildError::Format {
+        path: path.display().to_string(),
+        detail: detail.into(),
+    }
+}
+
+fn word(data: &[u8], offset: usize) -> u32 {
+    let mut bytes = [0u8; 4];
+    if let Some(slice) = data.get(offset..offset + 4) {
+        bytes.copy_from_slice(slice);
+    }
+    u32::from_le_bytes(bytes)
+}
+
+fn align_to(value: usize, page: usize) -> usize {
+    if page == 0 {
+        value
+    } else {
+        value.div_ceil(page) * page
+    }
+}
+
+/// Extract the bzImage from an Android `boot.img`.
+///
+/// The kernel is copied as is. The setup stub inside it decompresses the
+/// payload, so nothing in the compressed stream needs to be understood here.
+pub fn extract_kernel(boot_img: &[u8]) -> Result<Vec<u8>, BuildError> {
+    let path = Path::new("boot.img");
+    if boot_img.len() < BOOT_DATA_OFFSET + 64 {
+        return Err(format(path, "shorter than one boot page"));
+    }
+    if &boot_img[0..8] != b"ANDROID!" {
+        return Err(format(
+            path,
+            std::format!("magic is {:02x?}, expected ANDROID!", &boot_img[0..8]),
+        ));
+    }
+    let kernel_size = word(boot_img, 8) as usize;
+    if kernel_size == 0 {
+        return Err(format(path, "kernel_size is 0 in the header"));
+    }
+    let end = BOOT_DATA_OFFSET + kernel_size;
+    if end > boot_img.len() {
+        return Err(format(
+            path,
+            std::format!(
+                "header says {kernel_size} bytes of kernel, image only has {}",
+                boot_img.len() - BOOT_DATA_OFFSET
+            ),
+        ));
+    }
+    let kernel = &boot_img[BOOT_DATA_OFFSET..end];
+    // Cuttlefish images zero the 0xAA55 signature, so the HdrS header is what
+    // identifies a bzImage here, not the two bytes before it.
+    let setup = kernel
+        .windows(HDRS.len())
+        .position(|window| window == HDRS)
+        .ok_or_else(|| format(path, "kernel has no HdrS setup header"))?;
+    if setup < 0x202 {
+        return Err(format(
+            path,
+            "HdrS is too close to the start to be a setup header",
+        ));
+    }
+    Ok(kernel.to_vec())
+}
+
+/// Decode an LZ4 legacy stream.
+///
+/// The stream in `vendor_boot.img` starts with `0x184C2102` and a 4 byte field
+/// that reads 3,009,577, which is neither the stream size nor the block size, so
+/// that field is skipped and the real framing follows: each block is
+/// `[u32 size][LZ4 block]`. A zero size, a size past the input or the block size
+/// limit, or a block that does not decode, ends the stream: the rest is padding.
+/// Decoding also stops once `stop_at` bytes have been produced.
+///
+/// An error means the input is not an LZ4 legacy stream at all, not that the
+/// stream ended early.
+pub fn lz4_legacy_decode(src: &[u8], stop_at: Option<usize>) -> Result<Vec<u8>, String> {
+    if src.len() < 8 || &src[0..4] != LZ4_LEGACY {
+        return Err(std::format!(
+            "not an LZ4 legacy stream: {:02x?}",
+            &src[..src.len().min(4)]
+        ));
+    }
+    let mut out = Vec::new();
+    let mut pos = 4usize;
+    loop {
+        if stop_at.is_some_and(|limit| out.len() >= limit) || pos + 4 > src.len() {
+            break;
+        }
+        let size = word(src, pos) as usize;
+        let start = pos + 4;
+        let end = start.saturating_add(size);
+        if size == 0 || size > LZ4_MAX_BLOCK || end > src.len() {
+            break;
+        }
+        let Ok(bytes) = lz4_block_decode(&src[start..end], stop_at, &out) else {
+            break;
+        };
+        let reached = stop_at.is_some_and(|limit| bytes.len() >= limit);
+        out = bytes;
+        pos = end;
+        if reached {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+/// Decode one LZ4 block, continuing the output buffer `prefix`.
+///
+/// `stop_at` counts total output bytes. A block always contributes at least one
+/// token, so a limit at or below the prefix length only applies after the token
+/// has been read; testing it first would turn a one-block stream into nothing.
+fn lz4_block_decode(src: &[u8], stop_at: Option<usize>, prefix: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = prefix.to_vec();
+    let mut pos = 0usize;
+    while pos + 1 < src.len() {
+        if out.len() > prefix.len() && stop_at.is_some_and(|limit| out.len() >= limit) {
+            break;
+        }
+        let token = src[pos];
+        pos += 1;
+        let mut literal = usize::from(token >> 4);
+        if literal == 15 {
+            loop {
+                let byte = *src.get(pos).ok_or("literal length runs past input")?;
+                pos += 1;
+                literal += usize::from(byte);
+                if byte != 255 {
+                    break;
+                }
+            }
+        }
+        let end = pos.checked_add(literal).ok_or("literal length overflow")?;
+        if end > src.len() {
+            return Err(std::format!("literal run at {pos} runs past input"));
+        }
+        out.extend_from_slice(&src[pos..end]);
+        pos = end;
+        if stop_at.is_some_and(|limit| out.len() >= limit) {
+            break;
+        }
+        if pos + 2 > src.len() {
+            break;
+        }
+        let offset = usize::from(src[pos]) | (usize::from(src[pos + 1]) << 8);
+        pos += 2;
+        if offset == 0 {
+            break;
+        }
+        if offset > out.len() {
+            return Err(std::format!(
+                "match offset {offset} at input {pos}, output {}",
+                out.len()
+            ));
+        }
+        let mut len = usize::from(token & 0x0F);
+        if len == 15 {
+            loop {
+                let byte = *src.get(pos).ok_or("match length runs past input")?;
+                pos += 1;
+                len += usize::from(byte);
+                if byte != 255 {
+                    break;
+                }
+            }
+        }
+        len += 4;
+        let start = out.len() - offset;
+        for index in 0..len {
+            let byte = out[start + index];
+            out.push(byte);
+        }
+    }
+    Ok(out)
+}
+
+/// Walk a newc cpio archive and return its length up to and including the trailer.
+///
+/// The decoded ramdisk has bytes after the trailer that no member claims, so the
+/// archive length comes from the trailer, not from the buffer end.
+pub fn cpio_length(data: &[u8]) -> Result<usize, String> {
+    let mut pos = 0usize;
+    loop {
+        if pos + 110 > data.len() {
+            return Err(std::format!("archive ends at {pos} without a trailer"));
+        }
+        if &data[pos..pos + 6] != b"070701" {
+            return Err(std::format!(
+                "no newc magic at {pos}, found {:02x?}",
+                &data[pos..(pos + 6).min(data.len())]
+            ));
+        }
+        let namesize = hex8(&data[pos + 94..pos + 102])?;
+        let filesize = hex8(&data[pos + 54..pos + 62])?;
+        let name_start = pos + 110;
+        let name_end = name_start
+            .checked_add(namesize)
+            .filter(|end| *end <= data.len())
+            .ok_or_else(|| std::format!("member name at {pos} runs past input"))?;
+        let name = if namesize > 0 {
+            &data[name_start..name_end - 1]
+        } else {
+            &data[0..0]
+        };
+        pos = align4(name_end);
+        if name == b"TRAILER!!!" {
+            return Ok(align4(pos.saturating_add(filesize)));
+        }
+        pos = align4(pos.saturating_add(filesize));
+    }
+}
+
+fn align4(value: usize) -> usize {
+    (value + 3) & !3
+}
+
+fn hex8(field: &[u8]) -> Result<usize, String> {
+    let text = std::str::from_utf8(field).map_err(|_| "cpio field is not ASCII")?;
+    usize::from_str_radix(text, 16).map_err(|_| std::format!("bad cpio hex {text:?}"))
+}
+
+/// The parsed `vendor_boot_img_hdr` from `system/tools/mkbootimg`.
+///
+/// Fields are read by offset, not by casting a struct: the C struct has padding
+/// after `cmdline`, and getting that wrong shifts every later field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VendorBootHeader {
+    pub version: u32,
+    pub page_size: u32,
+    pub kernel_addr: u32,
+    pub ramdisk_addr: u32,
+    pub vendor_ramdisk_size: u32,
+    pub cmdline: [u8; 2048],
+    pub tags_addr: u32,
+    pub name: [u8; 16],
+    pub header_size: u32,
+    pub dtb_size: u32,
+    pub dtb_addr: u64,
+    pub table_entry_size: u32,
+    pub table_entry_num: u32,
+    pub table_size: u32,
+    pub bootconfig_size: u32,
+}
+
+impl VendorBootHeader {
+    /// Offset of the v4-specific fields, starting with `header_size`.
+    const V4_FIELDS: usize = 2096;
+    /// Offset of the vendor module name table.
+    const NAME_TABLE_FIELD: usize = 2112;
+
+    pub fn parse(image: &[u8]) -> Result<Self, BuildError> {
+        let path = Path::new("vendor_boot.img");
+        if image.len() < 2132 || &image[0..8] != b"VNDRBOOT" {
+            return Err(format(path, "not a VNDRBOOT image"));
+        }
+        let version = word(image, 8);
+        if version != 4 {
+            return Err(format(
+                path,
+                std::format!("vendor boot header v{version}, only v4 is supported"),
+            ));
+        }
+        let mut header = Self {
+            version,
+            page_size: word(image, 12),
+            kernel_addr: word(image, 16),
+            ramdisk_addr: word(image, 20),
+            vendor_ramdisk_size: word(image, 24),
+            cmdline: [0; 2048],
+            tags_addr: word(image, 2044),
+            name: [0; 16],
+            header_size: word(image, Self::V4_FIELDS),
+            dtb_size: word(image, 2104),
+            dtb_addr: 0,
+            table_entry_size: word(image, 2116),
+            table_entry_num: word(image, 2120),
+            table_size: word(image, 2124),
+            bootconfig_size: word(image, 2128),
+        };
+        header.cmdline.copy_from_slice(&image[28..28 + 2048]);
+        header.name.copy_from_slice(&image[48..64]);
+        let mut dtb_addr = [0u8; 8];
+        dtb_addr.copy_from_slice(&image[2108..2116]);
+        header.dtb_addr = u64::from_le_bytes(dtb_addr);
+        if header.page_size == 0 || !header.page_size.is_power_of_two() {
+            return Err(format(
+                path,
+                std::format!("page size {} is not a power of two", header.page_size),
+            ));
+        }
+        Ok(header)
+    }
+
+    /// The kernel command line the header records, without trailing zeros.
+    pub fn cmdline_text(&self) -> String {
+        let end = self
+            .cmdline
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(2048);
+        String::from_utf8_lossy(&self.cmdline[..end])
+            .trim()
+            .to_owned()
+    }
+
+    /// Offset of the bootconfig text.
+    ///
+    /// The v4 layout is: the 2128 byte header, the vendor ramdisk, the vendor
+    /// module name table (`4 + 64 * table_entry_num` bytes), the ramdisk table,
+    /// then the bootconfig. Each section after the header starts on a page
+    /// boundary measured from the start of the image. The name table is sized by
+    /// the table entry count, which is why that field is read even when no
+    /// ramdisk table is present.
+    pub fn bootconfig_offset(&self) -> Result<usize, BuildError> {
+        let path = Path::new("vendor_boot.img");
+        if self.bootconfig_size == 0 {
+            return Err(format(path, "the header records no bootconfig"));
+        }
+        let page = self.page_size as usize;
+        let name_table = align_to(
+            Self::NAME_TABLE_FIELD + self.vendor_ramdisk_size as usize,
+            page,
+        );
+        let name_table_size = 4 + 64 * self.table_entry_num as usize;
+        let table = name_table + align_to(name_table_size, page);
+        let bootconfig =
+            table + align_to(self.header_size as usize + self.table_size as usize, page);
+        Ok(bootconfig)
+    }
+}
+
+/// The vendor ramdisk as the gzip initramfs crosvm passes on `--initrd`.
+///
+/// The decoded stream carries the cpio archive followed by padding, so only the
+/// bytes up to the trailer are kept.
+pub fn vendor_ramdisk(vendor_boot: &[u8]) -> Result<Vec<u8>, BuildError> {
+    let path = Path::new("vendor_boot.img");
+    if vendor_boot.len() < 4096 + 8 || &vendor_boot[0..8] != b"VNDRBOOT" {
+        return Err(format(path, "not a VNDRBOOT image"));
+    }
+    let decoded =
+        lz4_legacy_decode(&vendor_boot[4096..], None).map_err(|detail| format(path, detail))?;
+    let length = cpio_length(&decoded).map_err(|detail| format(path, detail))?;
+    Ok(gzip_stored(&decoded[..length]))
+}
+
+/// The bootconfig as a `bootconfig` section the kernel accepts.
+///
+/// The text alone is not enough: the kernel expects the trailer
+/// `#BOOTCONFIG\n`, the text size, and the sum of the text's little endian
+/// words. Cuttlefish's U-Boot adds that trailer, so booting the image without it
+/// silently drops every Android key.
+pub fn bootconfig_section(vendor_boot: &[u8]) -> Result<Vec<u8>, BuildError> {
+    let header = VendorBootHeader::parse(vendor_boot)?;
+    if header.bootconfig_size == 0 {
+        return Ok(Vec::new());
+    }
+    let start = header.bootconfig_offset()?;
+    let end = start
+        .checked_add(header.bootconfig_size as usize)
+        .filter(|end| *end <= vendor_boot.len())
+        .ok_or_else(|| {
+            format(
+                Path::new("vendor_boot.img"),
+                "bootconfig runs past the image",
+            )
+        })?;
+    let text = &vendor_boot[start..end];
+    let checksum = text.chunks(4).fold(0u32, |sum, chunk| {
+        let mut padded = [0u8; 4];
+        padded[..chunk.len()].copy_from_slice(chunk);
+        sum.wrapping_add(u32::from_le_bytes(padded))
+    });
+    let mut section = Vec::with_capacity(text.len() + 16);
+    section.extend_from_slice(text);
+    section.extend_from_slice(BOOTCONFIG_TRAILER);
+    section.extend_from_slice(&(text.len() as u32).to_le_bytes());
+    section.extend_from_slice(&checksum.to_le_bytes());
+    Ok(section)
+}
+
+const CRC_TABLE: [u32; 256] = crc_table();
+
+const fn crc_table() -> [u32; 256] {
+    let mut table = [0u32; 256];
+    let mut index = 0;
+    while index < 256 {
+        let mut value = index as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            value = if value & 1 == 1 {
+                0xEDB8_8320 ^ (value >> 1)
+            } else {
+                value >> 1
+            };
+            bit += 1;
+        }
+        table[index] = value;
+        index += 1;
+    }
+    table
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for byte in data {
+        crc = CRC_TABLE[((crc ^ u32::from(*byte)) & 0xFF) as usize] ^ (crc >> 8);
+    }
+    crc ^ 0xFFFF_FFFF
+}
+
+/// Pack `data` as a gzip member of stored (uncompressed) deflate blocks.
+///
+/// The build has no third-party dependency and the payload is read into memory
+/// anyway, so a stored stream keeps this small and honest. The CRC and size
+/// trailer are real: gzip readers verify both.
+pub fn gzip_stored(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len() + data.len() / 65_535 * 5 + 32);
+    out.extend_from_slice(&[0x1F, 0x8B, 0x08, 0x00, 0, 0, 0, 0, 0x00, 0xFF]);
+    let mut remaining = data;
+    loop {
+        let chunk = remaining.len().min(65_535);
+        let last = chunk == remaining.len();
+        out.push(u8::from(last));
+        out.extend_from_slice(&(chunk as u16).to_le_bytes());
+        out.extend_from_slice(&(!(chunk as u16)).to_le_bytes());
+        out.extend_from_slice(&remaining[..chunk]);
+        remaining = &remaining[chunk..];
+        if last {
+            break;
+        }
+    }
+    out.extend_from_slice(&crc32(data).to_le_bytes());
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out
+}
+
+/// Expand an Android sparse image into a raw image stream.
+///
+/// The header is `sparse_header` from `system/core/libsparse/sparse_format.h`:
+/// magic, major, minor, file header size, chunk header size, block size, block
+/// count, chunk count, checksum. Each `chunk_header` is: type, reserved, chunk
+/// block count, total size.
+///
+/// | type | meaning | payload |
+/// |---|---|---|
+/// | 0xCAC1 | raw | `total_size - 12` bytes copied as is |
+/// | 0xCAC2 | fill | one 4 byte pattern repeated for the whole chunk |
+/// | 0xCAC3 | don't care | zeros |
+pub fn expand_sparse(src: &mut impl Read, dst: &mut impl Write) -> Result<u64, String> {
+    let mut header = [0u8; 28];
+    src.read_exact(&mut header)
+        .map_err(|error| std::format!("cannot read sparse header: {error}"))?;
+    let magic = word(&header, 0);
+    if magic != SPARSE_MAGIC {
+        return Err(std::format!("not a sparse image: magic {magic:#010x}"));
+    }
+    let major = u16::from_le_bytes([header[4], header[5]]);
+    let file_header_size = usize::from(u16::from_le_bytes([header[8], header[9]]));
+    let chunk_header_size = usize::from(u16::from_le_bytes([header[10], header[11]]));
+    let block_size = word(&header, 12) as usize;
+    let block_count = u64::from(word(&header, 16));
+    let chunks = word(&header, 20);
+    if major != 1 {
+        return Err(std::format!(
+            "sparse major version {major} is not supported"
+        ));
+    }
+    if !(file_header_size >= 28 && chunk_header_size >= 12 && block_size.is_power_of_two()) {
+        return Err(std::format!(
+            "sparse header sizes are wrong: file {file_header_size}, chunk {chunk_header_size}, block {block_size}"
+        ));
+    }
+    let mut skip = vec![0u8; file_header_size - 28];
+    src.read_exact(&mut skip)
+        .map_err(|error| std::format!("cannot read the rest of the file header: {error}"))?;
+
+    let mut written = 0u64;
+    let mut block = vec![0u8; block_size];
+    for _ in 0..chunks {
+        let mut chunk = vec![0u8; chunk_header_size];
+        src.read_exact(&mut chunk)
+            .map_err(|error| std::format!("cannot read a chunk header: {error}"))?;
+        let kind = u16::from_le_bytes([chunk[0], chunk[1]]);
+        let chunk_blocks = u64::from(word(&chunk, 4));
+        let total_size = word(&chunk, 8) as usize;
+        let payload = total_size
+            .checked_sub(chunk_header_size)
+            .ok_or("chunk is smaller than its header")?;
+        let bytes = chunk_blocks * block_size as u64;
+        match kind {
+            0xCAC1 => {
+                if payload as u64 != bytes {
+                    return Err(std::format!("raw chunk holds {payload}, declares {bytes}"));
+                }
+                let mut left = payload;
+                let mut piece = vec![0u8; (1 << 20).min(payload.max(1))];
+                while left > 0 {
+                    let take = left.min(piece.len());
+                    src.read_exact(&mut piece[..take])
+                        .map_err(|error| std::format!("raw chunk body: {error}"))?;
+                    dst.write_all(&piece[..take])
+                        .map_err(|error| std::format!("write: {error}"))?;
+                    left -= take;
+                }
+            }
+            0xCAC2 => {
+                if payload != 4 {
+                    return Err(std::format!("fill chunk payload is {payload}, expected 4"));
+                }
+                let mut pattern = [0u8; 4];
+                src.read_exact(&mut pattern)
+                    .map_err(|error| std::format!("fill pattern: {error}"))?;
+                for (index, byte) in block.iter_mut().enumerate() {
+                    *byte = pattern[index % 4];
+                }
+                write_blocks(dst, &block, bytes)?;
+            }
+            0xCAC3 => {
+                block.fill(0);
+                write_blocks(dst, &block, bytes)?;
+            }
+            0xCAC4 => return Err("CRC32 chunk: unsupported".to_owned()),
+            other => return Err(std::format!("unknown chunk type {other:#06x}")),
+        }
+        written += bytes;
+    }
+    let expected = block_count * block_size as u64;
+    if written != expected {
+        return Err(std::format!(
+            "wrote {written} bytes, header says {expected}"
+        ));
+    }
+    Ok(written)
+}
+
+fn write_blocks(dst: &mut impl Write, block: &[u8], bytes: u64) -> Result<(), String> {
+    let mut left = bytes;
+    while left > 0 {
+        let take = (left as usize).min(block.len());
+        dst.write_all(&block[..take])
+            .map_err(|error| std::format!("write: {error}"))?;
+        left -= take as u64;
+    }
+    Ok(())
+}
+
+/// Build the artifacts a direct kernel boot needs.
+pub fn build(vendor: &Path, out: &Path) -> Result<Vec<Artifact>, BuildError> {
+    fs::create_dir_all(out).map_err(|error| io(out, error))?;
+    let mut artifacts = Vec::new();
+
+    let boot = fs::read(vendor.join("boot.img")).map_err(|error| io(vendor, error))?;
+    let kernel = extract_kernel(&boot)?;
+    let kernel_path = out.join("kernel.bin");
+    fs::write(&kernel_path, &kernel).map_err(|error| io(&kernel_path, error))?;
+    artifacts.push(Artifact {
+        name: "kernel.bin".to_owned(),
+        bytes: kernel.len() as u64,
+        note: "bzImage from boot.img, at its 4 KiB offset".to_owned(),
+    });
+
+    let vendor_boot =
+        fs::read(vendor.join("vendor_boot.img")).map_err(|error| io(vendor, error))?;
+    let ramdisk = vendor_ramdisk(&vendor_boot)?;
+    let ramdisk_path = out.join("vendor_ramdisk.cpio.gz");
+    fs::write(&ramdisk_path, &ramdisk).map_err(|error| io(&ramdisk_path, error))?;
+    artifacts.push(Artifact {
+        name: "vendor_ramdisk.cpio.gz".to_owned(),
+        bytes: ramdisk.len() as u64,
+        note: "LZ4 legacy ramdisk decoded and re-wrapped as gzip".to_owned(),
+    });
+
+    let bootconfig = bootconfig_section(&vendor_boot)?;
+    let bootconfig_path = out.join("bootconfig.bin");
+    fs::write(&bootconfig_path, &bootconfig).map_err(|error| io(&bootconfig_path, error))?;
+    let text = bootconfig
+        .len()
+        .saturating_sub(BOOTCONFIG_TRAILER.len() + 8);
+    artifacts.push(Artifact {
+        name: "bootconfig.bin".to_owned(),
+        bytes: bootconfig.len() as u64,
+        note: std::format!("{text} bytes of vendor bootconfig with the kernel trailer"),
+    });
+
+    let super_path = vendor.join("super.img");
+    if super_path.exists() {
+        let raw_path = out.join("super.raw");
+        let mut file = fs::File::open(&super_path).map_err(|error| io(&super_path, error))?;
+        let mut head = [0u8; 4];
+        file.read_exact(&mut head)
+            .map_err(|error| io(&super_path, error))?;
+        file.seek(SeekFrom::Start(0))
+            .map_err(|error| io(&super_path, error))?;
+        let mut raw = fs::File::create(&raw_path).map_err(|error| io(&raw_path, error))?;
+        let bytes = if word(&head, 0) == SPARSE_MAGIC {
+            expand_sparse(&mut file, &mut raw).map_err(|detail| BuildError::Sparse {
+                path: super_path.display().to_string(),
+                detail,
+            })?
+        } else {
+            drop(raw);
+            fs::copy(&super_path, &raw_path).map_err(|error| io(&raw_path, error))?
+        };
+        artifacts.push(Artifact {
+            name: "super.raw".to_owned(),
+            bytes,
+            note: "super.img expanded to a raw block device image".to_owned(),
+        });
+    }
+    Ok(artifacts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fake_kernel() -> Vec<u8> {
+        let mut kernel = vec![0u8; 0x400];
+        kernel[0x1FE] = 0x55;
+        kernel[0x1FF] = 0xAA;
+        kernel[0x202..0x206].copy_from_slice(b"HdrS");
+        kernel
+    }
+
+    fn boot_image(kernel: &[u8]) -> Vec<u8> {
+        let mut image = vec![0u8; BOOT_DATA_OFFSET + kernel.len()];
+        image[0..8].copy_from_slice(b"ANDROID!");
+        image[8..12].copy_from_slice(&(kernel.len() as u32).to_le_bytes());
+        image[BOOT_DATA_OFFSET..].copy_from_slice(kernel);
+        image
+    }
+
+    fn newc_header(name: &str, size: usize) -> String {
+        std::format!(
+            "070701{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}{:08x}",
+            0,
+            0o100644,
+            0,
+            0,
+            1,
+            0,
+            size,
+            0,
+            0,
+            0,
+            0,
+            name.len() + 1,
+            0
+        )
+    }
+
+    fn cpio(members: &[(&str, &[u8])], pad_to_record: bool) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (name, body) in members {
+            out.extend_from_slice(newc_header(name, body.len()).as_bytes());
+            out.extend_from_slice(name.as_bytes());
+            out.push(0);
+            while out.len() % 4 != 0 {
+                out.push(0);
+            }
+            out.extend_from_slice(body);
+            while out.len() % 4 != 0 {
+                out.push(0);
+            }
+        }
+        out.extend_from_slice(newc_header("TRAILER!!!", 0).as_bytes());
+        out.extend_from_slice(b"TRAILER!!!\0");
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+        if pad_to_record {
+            while out.len() % 512 != 0 {
+                out.push(0);
+            }
+        }
+        out
+    }
+
+    /// Wrap `payload` in LZ4 legacy blocks: `[u32 size][block]` after the magic.
+    ///
+    /// Each block holds up to 0xFF00 bytes of literals, which is enough to
+    /// exercise multi-block decoding without a compressor.
+    fn lz4_literals(payload: &[u8]) -> Vec<u8> {
+        let mut stream = vec![0x02, 0x21, 0x4C, 0x18];
+        let mut rest = payload;
+        loop {
+            let take = rest.len().min(0xFF00);
+            if take == 0 {
+                stream.extend_from_slice(&[0, 0, 0, 0]);
+                return stream;
+            }
+            let mut block = Vec::new();
+            if take < 15 {
+                block.push(u8::try_from(take << 4).unwrap());
+            } else {
+                block.push(0xF0);
+                let mut extra = take - 15;
+                loop {
+                    let byte = u8::try_from(extra.min(255)).unwrap();
+                    block.push(byte);
+                    extra -= usize::from(byte);
+                    if byte != 255 {
+                        break;
+                    }
+                }
+            }
+            block.extend_from_slice(&rest[..take]);
+            stream.extend_from_slice(&(block.len() as u32).to_le_bytes());
+            stream.extend_from_slice(&block);
+            rest = &rest[take..];
+            if rest.is_empty() {
+                // A zero size ends the stream, as the vendor image's padding does.
+                stream.extend_from_slice(&[0, 0, 0, 0]);
+                return stream;
+            }
+        }
+    }
+
+    /// A legacy stream with one block, for tests that build a block by hand.
+    fn lz4_stream(block: &[u8]) -> Vec<u8> {
+        let mut stream = vec![0x02, 0x21, 0x4C, 0x18];
+        stream.extend_from_slice(&(block.len() as u32).to_le_bytes());
+        stream.extend_from_slice(block);
+        stream.extend_from_slice(&[0, 0, 0, 0]);
+        stream
+    }
+
+    const VENDOR_PAGE: usize = 2048;
+    const VENDOR_RAMDISK: usize = 0x1000;
+
+    fn vendor_image(bootconfig: &[u8]) -> Vec<u8> {
+        let name_table = align_to(2112 + VENDOR_RAMDISK, VENDOR_PAGE);
+        let table = name_table + align_to(4, VENDOR_PAGE);
+        let text_at = table + align_to(2128, VENDOR_PAGE);
+        let mut image = vec![0u8; text_at + bootconfig.len()];
+        image[0..8].copy_from_slice(b"VNDRBOOT");
+        image[8..12].copy_from_slice(&4u32.to_le_bytes());
+        image[12..16].copy_from_slice(&(VENDOR_PAGE as u32).to_le_bytes());
+        image[24..28].copy_from_slice(&(VENDOR_RAMDISK as u32).to_le_bytes());
+        image[28..28 + 18].copy_from_slice(b"console=ttyS0 init");
+        image[2096..2100].copy_from_slice(&2128u32.to_le_bytes());
+        image[2128..2132].copy_from_slice(&(bootconfig.len() as u32).to_le_bytes());
+        image[text_at..].copy_from_slice(bootconfig);
+        image
+    }
+
+    #[test]
+    fn kernel_is_the_bzimage_after_the_boot_page() {
+        let kernel = fake_kernel();
+        assert_eq!(extract_kernel(&boot_image(&kernel)).unwrap(), kernel);
+    }
+
+    #[test]
+    fn a_boot_image_without_hdrs_is_rejected() {
+        let error = extract_kernel(&boot_image(&[0u8; 0x400])).unwrap_err();
+        assert!(error.to_string().contains("HdrS"), "{error}");
+    }
+
+    #[test]
+    fn a_truncated_kernel_is_rejected() {
+        let kernel = fake_kernel();
+        let mut image = boot_image(&kernel);
+        image.truncate(BOOT_DATA_OFFSET + 0x100);
+        let error = extract_kernel(&image).unwrap_err();
+        assert!(error.to_string().contains("only has"), "{error}");
+    }
+
+    #[test]
+    fn cpio_length_stops_at_the_trailer_not_the_buffer_end() {
+        let archive = cpio(&[("init", b"x")], false);
+        let mut padded = archive.clone();
+        padded.extend_from_slice(&[0xFF; 64]);
+        assert_eq!(cpio_length(&padded).unwrap(), archive.len());
+    }
+
+    #[test]
+    fn cpio_without_trailer_is_an_error() {
+        let archive = cpio(&[("init", b"x")], false);
+        let error = cpio_length(&archive[..120]).unwrap_err();
+        assert!(error.contains("trailer"), "{error}");
+    }
+
+    #[test]
+    fn lz4_literal_only_block_roundtrips() {
+        let payload = b"070701hello";
+        let mut block = vec![u8::try_from(payload.len() << 4).unwrap()];
+        block.extend_from_slice(payload);
+        assert_eq!(
+            lz4_legacy_decode(&lz4_stream(&block), None).unwrap(),
+            payload
+        );
+    }
+
+    #[test]
+    fn lz4_overlapping_match_repeats() {
+        // literal "ab", then a match of length 6 at offset 2: "abababab".
+        let mut block = vec![0x22];
+        block.extend_from_slice(b"ab");
+        block.extend_from_slice(&2u16.to_le_bytes());
+        assert_eq!(
+            lz4_legacy_decode(&lz4_stream(&block), None).unwrap(),
+            b"abababab"
+        );
+    }
+
+    #[test]
+    fn lz4_bad_offset_ends_the_stream() {
+        // A corrupt block looks like padding to the vendor image: the decoder
+        // keeps what it produced and stops rather than failing the build.
+        let mut block = vec![0x20];
+        block.extend_from_slice(b"hi");
+        block.extend_from_slice(&9u16.to_le_bytes());
+        assert_eq!(
+            lz4_legacy_decode(&lz4_stream(&block), None).unwrap(),
+            Vec::<u8>::new()
+        );
+    }
+
+    #[test]
+    fn lz4_zero_size_ends_the_stream() {
+        let stream = lz4_literals(b"abcd");
+        assert_eq!(lz4_legacy_decode(&stream, None).unwrap(), b"abcd");
+    }
+
+    #[test]
+    fn lz4_size_past_the_input_ends_the_stream() {
+        let mut stream = lz4_literals(b"abcd");
+        let tail = stream.len();
+        stream[tail - 4..].copy_from_slice(&0x1000u32.to_le_bytes());
+        assert_eq!(lz4_legacy_decode(&stream, None).unwrap(), b"abcd");
+    }
+
+    #[test]
+    fn lz4_rejects_a_foreign_magic() {
+        let error = lz4_legacy_decode(b"LZ4block", None).unwrap_err();
+        assert!(error.contains("not an LZ4 legacy stream"), "{error}");
+    }
+
+    #[test]
+    fn lz4_stop_at_keeps_only_the_archive() {
+        let archive = cpio(&[("init", b"x")], false);
+        let decoded = lz4_legacy_decode(&lz4_literals(&archive), Some(archive.len())).unwrap();
+        assert_eq!(decoded, archive);
+    }
+
+    #[test]
+    fn lz4_second_block_continues_the_first() {
+        let payload: Vec<u8> = (0u32..0xC000)
+            .map(|value| u8::try_from(value % 251).unwrap())
+            .collect();
+        let decoded = lz4_legacy_decode(&lz4_literals(&payload), None).unwrap();
+        assert_eq!(decoded, payload);
+    }
+
+    #[test]
+    fn vendor_header_reads_cmdline_and_config_size() {
+        let header = VendorBootHeader::parse(&vendor_image(b"androidboot.a=1\n")).unwrap();
+        assert_eq!(header.version, 4);
+        assert_eq!(header.page_size, 2048);
+        assert_eq!(header.header_size, 2128);
+        assert_eq!(header.cmdline_text(), "console=ttyS0 init");
+        assert_eq!(header.bootconfig_size, 16);
+        assert_eq!(header.bootconfig_offset().unwrap(), 14336);
+    }
+
+    #[test]
+    fn vendor_ramdisk_is_a_gzip_cpio() {
+        let ramdisk = cpio(&[("init", b"x")], true);
+        let stream = lz4_literals(&ramdisk);
+        let mut image = vec![0u8; 4096 + stream.len()];
+        image[0..8].copy_from_slice(b"VNDRBOOT");
+        image[8..12].copy_from_slice(&4u32.to_le_bytes());
+        image[12..16].copy_from_slice(&(VENDOR_PAGE as u32).to_le_bytes());
+        image[4096..].copy_from_slice(&stream);
+        let gz = vendor_ramdisk(&image).unwrap();
+        assert_eq!(&gz[0..3], &[0x1F, 0x8B, 0x08]);
+        // The ramdisk is trimmed to the cpio trailer, so the padding after it
+        // is not part of the gzip member.
+        let archived = &ramdisk[..cpio_length(&ramdisk).unwrap()];
+        let crc = u32::from_le_bytes(gz[gz.len() - 8..gz.len() - 4].try_into().unwrap());
+        assert_eq!(crc, crc32(archived));
+        let size = u32::from_le_bytes(gz[gz.len() - 4..].try_into().unwrap());
+        assert_eq!(size as usize, archived.len());
+    }
+
+    #[test]
+    fn bootconfig_gets_the_kernel_trailer_and_checksum() {
+        let text = b"androidboot.hardware=test\nkey=value\n";
+        let section = bootconfig_section(&vendor_image(text)).unwrap();
+        let split = section.len() - BOOTCONFIG_TRAILER.len() - 8;
+        assert_eq!(&section[..split], text);
+        assert_eq!(&section[split..split + 12], BOOTCONFIG_TRAILER);
+        let size = u32::from_le_bytes(section[split + 12..split + 16].try_into().unwrap());
+        assert_eq!(size as usize, text.len());
+        let checksum = u32::from_le_bytes(section[split + 16..].try_into().unwrap());
+        let expected = text.chunks(4).fold(0u32, |sum, chunk| {
+            let mut padded = [0u8; 4];
+            padded[..chunk.len()].copy_from_slice(chunk);
+            sum.wrapping_add(u32::from_le_bytes(padded))
+        });
+        assert_eq!(checksum, expected);
+    }
+
+    #[test]
+    fn gzip_stored_carries_a_real_crc_and_size() {
+        let blob = gzip_stored(b"hello ramdisk");
+        assert_eq!(&blob[0..3], &[0x1F, 0x8B, 0x08]);
+        let crc = u32::from_le_bytes(blob[blob.len() - 8..blob.len() - 4].try_into().unwrap());
+        assert_eq!(crc, crc32(b"hello ramdisk"));
+        let size = u32::from_le_bytes(blob[blob.len() - 4..].try_into().unwrap());
+        assert_eq!(size, 13);
+    }
+
+    fn sparse(chunks: &[(u16, u32, &[u8])], blocks: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&SPARSE_MAGIC.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&28u16.to_le_bytes());
+        out.extend_from_slice(&12u16.to_le_bytes());
+        out.extend_from_slice(&4u32.to_le_bytes());
+        out.extend_from_slice(&blocks.to_le_bytes());
+        out.extend_from_slice(&(chunks.len() as u32).to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        for (kind, chunk_blocks, body) in chunks {
+            out.extend_from_slice(&kind.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&chunk_blocks.to_le_bytes());
+            out.extend_from_slice(&((12 + body.len()) as u32).to_le_bytes());
+            out.extend_from_slice(body);
+        }
+        out
+    }
+
+    #[test]
+    fn sparse_raw_fill_and_dont_care_expand() {
+        let image = sparse(
+            &[
+                (0xCAC1, 1, b"ABCD"),
+                (0xCAC2, 2, &[0x11, 0x22, 0x33, 0x44]),
+                (0xCAC3, 1, b""),
+            ],
+            4,
+        );
+        let mut out = Vec::new();
+        let bytes = expand_sparse(&mut std::io::Cursor::new(image), &mut out).unwrap();
+        assert_eq!(bytes, 16);
+        assert_eq!(&out[0..4], b"ABCD");
+        assert_eq!(
+            &out[4..12],
+            &[0x11, 0x22, 0x33, 0x44, 0x11, 0x22, 0x33, 0x44]
+        );
+        assert_eq!(&out[12..16], &[0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn sparse_total_size_must_match_the_header() {
+        let image = sparse(&[(0xCAC1, 1, b"ABCD")], 9);
+        let mut out = Vec::new();
+        let error = expand_sparse(&mut std::io::Cursor::new(image), &mut out).unwrap_err();
+        assert!(error.contains("header says 36"), "{error}");
+    }
+
+    #[test]
+    fn sparse_rejects_foreign_magic() {
+        let mut out = Vec::new();
+        let error = expand_sparse(&mut std::io::Cursor::new(vec![0u8; 32]), &mut out).unwrap_err();
+        assert!(error.contains("not a sparse image"), "{error}");
+    }
+}

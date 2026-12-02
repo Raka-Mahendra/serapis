@@ -9,6 +9,7 @@
 //! `crosvm run --help` dari binary yang benar-benar dipakai. Yang tidak boleh
 //! berubah adalah invariannya, bukan ejaan flag-nya: lihat [`LaunchSpec::validate`].
 
+pub mod image;
 pub mod probe;
 
 use std::ffi::OsString;
@@ -199,9 +200,9 @@ impl LaunchSpec {
     pub fn headless_m0(backend: Backend, root: &Path, memory_mb: u32, profile: &str) -> Self {
         Self {
             backend,
-            kernel: root.join("kernel"),
-            initrd: root.join("initramfs.img"),
-            disk: root.join("super.img"),
+            kernel: root.join("kernel.bin"),
+            initrd: root.join("vendor_ramdisk.cpio.gz"),
+            disk: root.join("super.raw"),
             control_socket: root.join("crosvm.sock"),
             serial: root.join("serial.log"),
             consoles: REQUIRED_CHANNELS
