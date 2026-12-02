@@ -40,10 +40,14 @@ def log(message: str) -> None:
     print(message, file=sys.stderr, flush=True)
 
 
-def open_fifo(path: str) -> int:
-    # O_RDWR on a FIFO never blocks, so the responder can start before crosvm
-    # opens its end. It also keeps the writer side alive, so crosvm's open of
-    # the same FIFO does not wait for a peer either.
+def open_channel(path: str) -> int:
+    # Every FIFO end has to be open before crosvm starts. A blocking O_RDONLY
+    # open would deadlock against crosvm's blocking write open, and an
+    # O_RDONLY|O_NONBLOCK read end sees EOF immediately while no writer exists,
+    # which would make the responder exit before crosvm arrives. O_RDWR returns
+    # at once and keeps both ends alive. The responder is a supervised child of
+    # the boot script, which kills it when crosvm exits, so EOF is not the stop
+    # signal; an interrupted script is covered by its EXIT trap.
     return os.open(path, os.O_RDWR)
 
 
@@ -84,24 +88,31 @@ def write_frame(fd: int, command: int, is_response: bool, payload: bytes) -> Non
 
 def serve_control(source: int, sink: int) -> None:
     log("control loop: guest frames from path, replies to input")
-    while True:
-        frame = read_frame(source)
-        if frame is None:
-            log("control channel closed")
-            return
-        command, is_response, payload = frame
-        log(f"control frame command={command} response={is_response} payload={payload!r}")
-        if payload.rstrip(b"\0\n") == b"list-sensors":
-            # A zero mask is a valid reply: the service registers with no
-            # sensors. The trailing newline matches the Cuttlefish host.
-            write_frame(sink, REPLY_COMMAND, True, b"0\n")
-            log("answered list-sensors with mask 0")
+    try:
+        while True:
+            frame = read_frame(source)
+            if frame is None:
+                log("control channel closed")
+                return
+            command, is_response, payload = frame
+            log(f"control frame command={command} response={is_response} payload={payload!r}")
+            if payload.rstrip(b"\0\n") == b"list-sensors":
+                # A zero mask is a valid reply: the service registers with no
+                # sensors. The trailing newline matches the Cuttlefish host.
+                write_frame(sink, REPLY_COMMAND, True, b"0\n")
+                log("answered list-sensors with mask 0")
+    finally:
+        os.close(source)
+        os.close(sink)
 
 
 def drain_data(source: int) -> None:
     log("data loop: draining guest frames")
-    while read_frame(source) is not None:
-        pass
+    try:
+        while read_frame(source) is not None:
+            pass
+    finally:
+        os.close(source)
     log("data channel closed")
 
 
@@ -112,12 +123,11 @@ def main() -> int:
     control_out, control_in, data_out, data_in = sys.argv[1:5]
     # crosvm opens path= for writing and input= for reading, and a FIFO open
     # blocks until the other end exists. Every end has to be open before the VM
-    # starts, so all four are opened here; O_RDWR is what keeps the opens from
-    # blocking and the peer ends alive.
-    control_source = open_fifo(control_out)
-    control_sink = open_fifo(control_in)
-    data_source = open_fifo(data_out)
-    _data_sink = open_fifo(data_in)
+    # starts, so all four are opened here; open_channel explains why O_RDWR.
+    control_source = open_channel(control_out)
+    control_sink = open_channel(control_in)
+    data_source = open_channel(data_out)
+    _data_sink = open_channel(data_in)
     log("all four sensors FIFO ends are open")
     threading.Thread(target=drain_data, args=(data_source,), daemon=True).start()
     serve_control(control_source, control_sink)

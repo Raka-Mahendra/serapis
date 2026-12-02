@@ -34,7 +34,7 @@ PARAMS=${PARAMS:-"printk.devkmsg=on audit=1 panic=-1 8250.nr_uarts=1 binder.impl
 cma=0 firmware_class.path=/vendor/etc/ loop.max_part=7 init=/init bootconfig \
 console=hvc0 earlycon=uart8250,io,0x3f8"}
 
-for f in "$SERDIR/kernel.bin" "$SERDIR/initramfs.img"; do
+for f in "$SERDIR/kernel.bin" "$SERDIR/initramfs.img" "$SERDIR/super.raw"; do
   if [ ! -f "$f" ]; then
     echo "missing $f: run 'serapis-m0 image build --vendor $IMGS --out $SERDIR'" >&2
     exit 1
@@ -43,14 +43,13 @@ done
 
 rm -rf "$T8"
 mkdir -p "$T8"
-truncate -s 512M "$T8/sdcard.img"
 
 echo "=== 1. copy the GPT headers, footers and small partition images ==="
 cp "$CF/os_composite_gpt_header.img" "$CF/os_composite_gpt_footer.img" \
    "$CF/persistent_composite_gpt_header.img" "$CF/persistent_composite_gpt_footer.img" \
    "$CF/misc.img" "$CF/metadata.img" "$CF/uboot_env.img" \
    "$CF/persistent_vbmeta.img" "$CF/internal/factory_reset_protected.img" \
-   "$CF/internal/bootconfig" "$T8/"
+   "$CF/internal/bootconfig" "$T8/" || exit 1
 
 echo "=== 2. build the OS composite disk ==="
 python3 "$TOOL" build \
@@ -90,7 +89,6 @@ echo "=== 4. writable qcow2 overlay over the OS composite disk ==="
 "$CROSVM" create_qcow2 "$T8/overlay.img" --backing-file "$T8/os_composite.img" || exit 1
 
 echo
-echo "=== 5. launching: mem=${MEM}M cpus=$CPUS mode=$MODE (direct kernel boot) ==="
 START=$(date +%s)
 GPU_ARGS=()
 case "$MODE" in
@@ -105,6 +103,12 @@ case "$MODE" in
     GPU_ARGS=(--gpu "displays=[[mode=windowed[720,1280]]],backend=2d" \
               --x-display ":99" --disable-sandbox)
     ;;
+  nogpu)
+    ;;
+  *)
+    echo "unknown MODE: $MODE (use nogpu, 2d or gpu)" >&2
+    exit 1
+    ;;
 esac
 
 echo "=== 4b. sensors host responder on console 19 (control) and 20 (data) ==="
@@ -118,6 +122,7 @@ python3 "$(dirname "$0")/sensors_host.py" \
   "$T8/sensors_data.out" "$T8/sensors_data.in" \
   > "$T8/sensors_host.log" 2>&1 &
 SENSORS_PID=$!
+trap 'kill "$SENSORS_PID" 2>/dev/null' EXIT INT TERM
 sleep 1
 if ! kill -0 "$SENSORS_PID" 2>/dev/null; then
   echo "sensors responder exited; see $T8/sensors_host.log" >&2
@@ -126,8 +131,9 @@ fi
 
 # The guest sees /dev/hvcN in virtio-console port order, not by the num= value:
 # the kernel numbers the ports as crosvm advertises them. The guest sub-HAL
-# opens /dev/hvc13, so every index up to 13 has to exist. Cuttlefish creates all
-# twenty ports for this reason. Unused ports are sinks.
+# opens /dev/hvc18 for control and /dev/hvc19 for data, so every index up to 19
+# has to exist. Cuttlefish creates all twenty ports for this reason. Unused ports
+# are sinks.
 SERIAL_ARGS=()
 for n in $(seq 1 20); do
   case "$n" in
@@ -149,6 +155,7 @@ for n in $(seq 1 20); do
   esac
 done
 
+echo "=== 5. launching: mem=${MEM}M cpus=$CPUS mode=$MODE (direct kernel boot) ==="
 timeout "$WAIT" "$CROSVM" run \
   --block "path=$T8/overlay.img" \
   --block "path=$T8/persistent_composite.img" \
