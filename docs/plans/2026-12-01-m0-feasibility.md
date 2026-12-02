@@ -573,8 +573,11 @@ The most important task in M0. All its numbers become the reference for Windows.
 > U-Boot dependency, mounts `system`, `vendor` and the dlkm partitions with dm-verity, and reaches
 > `sys.boot_completed=1` at 292.98 s. The Cuttlefish sensors HAL needed a host responder, now
 > `tools/m0/sensors_host.py` on virtio-console 19 and 20
-> ([ADR-0009](../adr/0009-host-sensors-service.md)). Steps 2 to 4 are unblocked; the window, fps
-> and latency numbers are still to be taken.
+> ([ADR-0009](../adr/0009-host-sensors-service.md)). Steps 2 to 4 are unblocked. Section 8.10
+> records the gfxstream attempt: with Xvfb GLX and `LIBGL_ALWAYS_SOFTWARE=1` the renderer
+> initialises and the window shows the boot animation, but the frame never changes, so Step 3 (two
+> different hashes) fails and Step 4 (fps) is not taken. A host with a real GPU is needed for that
+> number.
 
 **Files:**
 - Modify: `docs/evidence/2026-12-01-m0-linux.md`
