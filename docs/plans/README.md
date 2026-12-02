@@ -19,7 +19,7 @@ gives the steps, the files they touch, and how each step is tested.
 
 | Milestone | File | Status | Can start |
 |---|---|---|---|
-| M0 | [2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md) | **Running (Linux VM up; Windows waiting on WHPX)** | the Linux host (`serapis-m0-linux`) meets the prerequisites with conditions; Task 1 is done (see [prerequisite evidence](../evidence/2026-12-01-m0-prerequisites.md) and [Linux evidence](../evidence/2026-12-01-m0-linux.md)) |
+| M0 | [2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md) | **Failed: boot 293 s, gfxstream presents no updates, Windows unbuilt; the direct boot, dm-verity and the sensors host service work** | see the [M0 verdict](../evidence/2026-12-01-m0-decision.md) |
 | M1 | [2026-12-01-m1-single-window.md](2026-12-01-m1-single-window.md) | **Detailed** | after the M0 gate |
 | M2 | [2026-12-01-m2-google-layer.md](2026-12-01-m2-google-layer.md) | Outline | after M5 or a real request |
 | M3 | [2026-12-01-m3-per-app-windows.md](2026-12-01-m3-per-app-windows.md) | Outline plus prototype | after M1 stabilises |

@@ -938,7 +938,7 @@ git commit -m "feat(m0): measure guest-side input latency"
 - Modify: `docs/design/2026-12-01-serapis-design.md` (status and §2)
 - Modify: `docs/plans/README.md` (M0 status)
 
-- [ ] **Step 1: Fill in the verdict table**
+- [x] **Step 1: Fill in the verdict table**
 
 ```markdown
 # M0 verdict
@@ -953,24 +953,24 @@ git commit -m "feat(m0): measure guest-side input latency"
 | Windows v1 | boot + gfxstream within 5 working days | - | | |
 ```
 
-- [ ] **Step 2: Write the consequences in sentences**
+- [x] **Step 2: Write the consequences in sentences**
 
 Every "fails" row must have one sentence that states what changes in the design document.
 Example shape: "Windows does not pass gfxstream, so v1 is Linux-only; §1 and §2 change; a new ADR
 is written."
 
-- [ ] **Step 3: Update the design document**
+- [x] **Step 3: Update the design document**
 
 Change the **Status** line to v0.7 with a sentence that states the M0 result. Do not change the
 gate numbers in §2 after the measurements; if a number changes, write the reason in the verdict
 file.
 
-- [ ] **Step 4: Update the plan index**
+- [x] **Step 4: Update the plan index**
 
 Change the M0 status in `docs/plans/README.md` to **Done** or **Failed: <summary>**, and change
 the M1 status to **Detailed, may start** if the gate passes.
 
-- [ ] **Step 5: Run the checks and commit**
+- [x] **Step 5: Run the checks and commit**
 
 ```bash
 cargo xtask ci

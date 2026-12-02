@@ -3,7 +3,7 @@
 **Android Compatibility Layer for Windows and Linux**. Technical design
 
 **Date:** 2026-12-01
-**Status:** Draft v0.7. Sections 1-4 complete; project decisions settled (§9.9, §9.10); control channel and snapshot revised after the prior art research ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); five technical questions closed (§7.1); M0-M5 execution plans available in [docs/plans/](../plans/) with gates written before the measurements
+**Status:** Draft v0.7. Sections 1-4 complete; project decisions settled (§9.9, §9.10); control channel and snapshot revised after the prior art research ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); five technical questions closed (§7.1); M0-M5 execution plans available in [docs/plans/](../plans/) with gates written before the measurements. M0 returned **fail** on boot time, gfxstream fps and Windows, while the Linux direct kernel boot, `boot_completed` and the sensors host service are proven ([M0 verdict](../evidence/2026-12-01-m0-decision.md)); v1 stays Linux first
 **Chosen approach:** C, one lightweight VM for both operating systems
 **Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (white + `#3DDC84`, designed for a dark background)
 
