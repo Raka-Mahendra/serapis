@@ -30,6 +30,10 @@ import threading
 
 HEADER = 8
 REPLY_COMMAND = 2  # kUpdateHal, ignored by the guest
+# The guest only sends short ASCII commands (list-sensors, time:, set-delay:,
+# set:). A payload size above this is a malformed or hostile frame, and trusting
+# it would make the responder allocate and read up to 4 GiB.
+MAX_PAYLOAD = 64 * 1024
 
 
 def log(message: str) -> None:
@@ -58,6 +62,9 @@ def read_frame(fd: int) -> tuple[int, bool, bytes] | None:
     if header is None:
         return None
     word0, size = struct.unpack("<II", header)
+    if size > MAX_PAYLOAD:
+        log(f"frame payload {size} exceeds {MAX_PAYLOAD}; closing the channel")
+        return None
     payload = b"" if size == 0 else read_exact(fd, size)
     if payload is None:
         return None
@@ -66,7 +73,13 @@ def read_frame(fd: int) -> tuple[int, bool, bytes] | None:
 
 def write_frame(fd: int, command: int, is_response: bool, payload: bytes) -> None:
     word0 = (command & 0x7FFFFFFF) | ((1 if is_response else 0) << 31)
-    os.write(fd, struct.pack("<II", word0, len(payload)) + payload)
+    frame = struct.pack("<II", word0, len(payload)) + payload
+    # A FIFO write can be short when the pipe buffer is nearly full, so keep
+    # writing until the whole frame is out.
+    view = memoryview(frame)
+    while view:
+        written = os.write(fd, view)
+        view = view[written:]
 
 
 def serve_control(source: int, sink: int) -> None:

@@ -109,13 +109,20 @@ esac
 
 echo "=== 4b. sensors host responder on console 19 (control) and 20 (data) ==="
 mkfifo -m 660 "$T8/sensors_control.out" "$T8/sensors_control.in" \
-            "$T8/sensors_data.out" "$T8/sensors_data.in"
+            "$T8/sensors_data.out" "$T8/sensors_data.in" || {
+  echo "could not create the sensors FIFOs under $T8" >&2
+  exit 1
+}
 python3 "$(dirname "$0")/sensors_host.py" \
   "$T8/sensors_control.out" "$T8/sensors_control.in" \
   "$T8/sensors_data.out" "$T8/sensors_data.in" \
   > "$T8/sensors_host.log" 2>&1 &
 SENSORS_PID=$!
 sleep 1
+if ! kill -0 "$SENSORS_PID" 2>/dev/null; then
+  echo "sensors responder exited; see $T8/sensors_host.log" >&2
+  exit 1
+fi
 
 # The guest sees /dev/hvcN in virtio-console port order, not by the num= value:
 # the kernel numbers the ports as crosvm advertises them. The guest sub-HAL
