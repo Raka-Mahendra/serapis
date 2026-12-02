@@ -43,7 +43,7 @@ const LZ4_MAX_BLOCK: usize = 4_198_399;
 /// First bytes of a sparse (Android ext4) image.
 const SPARSE_MAGIC: u32 = 0xED26_FF3C;
 
-/// Trailer the kernel bootconfig parser requires.
+/// Trailer the kernel bootconfig parser requires at the end of an initrd.
 const BOOTCONFIG_TRAILER: &[u8] = b"#BOOTCONFIG\n";
 
 /// Output of a build, one entry per artifact, for the log and for tests.
@@ -338,14 +338,26 @@ pub struct VendorBootHeader {
 }
 
 impl VendorBootHeader {
-    /// Offset of the v4-specific fields, starting with `header_size`.
+    // Field offsets, in the order `unpack_vendor_boot_image` reads them in
+    // `system/tools/mkbootimg/unpack_bootimg.py`, not by casting the C struct.
+    /// Offset of the v4 fields, starting with `header_size`.
     const V4_FIELDS: usize = 2096;
-    /// Offset of the vendor module name table.
-    const NAME_TABLE_FIELD: usize = 2112;
+    /// Offset of `dtb_size`.
+    const DTB_SIZE: usize = 2104;
+    const DTB_ADDR: usize = 2108;
+    /// Offset of `vendor_ramdisk_table_entry_size`: 4 bytes, the size of one
+    /// entry, not the table size.
+    const TABLE_ENTRY_SIZE: usize = 2116;
+    const TABLE_ENTRY_NUM: usize = 2120;
+    /// Offset of `vendor_ramdisk_table_size`.
+    const TABLE_SIZE: usize = 2124;
+    /// Offset of `vendor_bootconfig_size`. It follows the 8 byte aligned
+    /// `dtb_addr`, so it is 2132, not 2128.
+    const BOOTCONFIG_SIZE: usize = 2132;
 
     pub fn parse(image: &[u8]) -> Result<Self, BuildError> {
         let path = Path::new("vendor_boot.img");
-        if image.len() < 2132 || &image[0..8] != b"VNDRBOOT" {
+        if image.len() < Self::BOOTCONFIG_SIZE + 4 || &image[0..8] != b"VNDRBOOT" {
             return Err(format(path, "not a VNDRBOOT image"));
         }
         let version = word(image, 8);
@@ -355,6 +367,8 @@ impl VendorBootHeader {
                 std::format!("vendor boot header v{version}, only v4 is supported"),
             ));
         }
+        let mut dtb_addr = [0u8; 8];
+        dtb_addr.copy_from_slice(&image[Self::DTB_ADDR..Self::DTB_ADDR + 8]);
         let mut header = Self {
             version,
             page_size: word(image, 12),
@@ -365,18 +379,15 @@ impl VendorBootHeader {
             tags_addr: word(image, 2044),
             name: [0; 16],
             header_size: word(image, Self::V4_FIELDS),
-            dtb_size: word(image, 2104),
-            dtb_addr: 0,
-            table_entry_size: word(image, 2116),
-            table_entry_num: word(image, 2120),
-            table_size: word(image, 2124),
-            bootconfig_size: word(image, 2128),
+            dtb_size: word(image, Self::DTB_SIZE),
+            dtb_addr: u64::from_le_bytes(dtb_addr),
+            table_entry_size: word(image, Self::TABLE_ENTRY_SIZE),
+            table_entry_num: word(image, Self::TABLE_ENTRY_NUM),
+            table_size: word(image, Self::TABLE_SIZE),
+            bootconfig_size: word(image, Self::BOOTCONFIG_SIZE),
         };
         header.cmdline.copy_from_slice(&image[28..28 + 2048]);
         header.name.copy_from_slice(&image[48..64]);
-        let mut dtb_addr = [0u8; 8];
-        dtb_addr.copy_from_slice(&image[2108..2116]);
-        header.dtb_addr = u64::from_le_bytes(dtb_addr);
         if header.page_size == 0 || !header.page_size.is_power_of_two() {
             return Err(format(
                 path,
@@ -398,29 +409,45 @@ impl VendorBootHeader {
             .to_owned()
     }
 
-    /// Offset of the bootconfig text.
+    /// Offset of the vendor ramdisk, the first section after the header.
+    pub fn data_offset(&self) -> usize {
+        align_to(self.header_size as usize, self.page_size as usize)
+    }
+
+    /// Offset of the vendor ramdisk table.
     ///
-    /// The v4 layout is: the 2128 byte header, the vendor ramdisk, the vendor
-    /// module name table (`4 + 64 * table_entry_num` bytes), the ramdisk table,
-    /// then the bootconfig. Each section after the header starts on a page
-    /// boundary measured from the start of the image. The name table is sized by
-    /// the table entry count, which is why that field is read even when no
-    /// ramdisk table is present.
-    pub fn bootconfig_offset(&self) -> Result<usize, BuildError> {
-        let path = Path::new("vendor_boot.img");
-        if self.bootconfig_size == 0 {
-            return Err(format(path, "the header records no bootconfig"));
-        }
+    /// The v4 layout, per `unpack_vendor_boot_image`, is: the header, then the
+    /// vendor ramdisk fragments placed back to back, then the dtb, then the
+    /// ramdisk table, then the bootconfig. Each section starts on a page
+    /// boundary measured from the start of the image, and the table is sized by
+    /// its own field, not by entry count times entry size.
+    pub fn table_offset(&self) -> usize {
         let page = self.page_size as usize;
-        let name_table = align_to(
-            Self::NAME_TABLE_FIELD + self.vendor_ramdisk_size as usize,
-            page,
-        );
-        let name_table_size = 4 + 64 * self.table_entry_num as usize;
-        let table = name_table + align_to(name_table_size, page);
-        let bootconfig =
-            table + align_to(self.header_size as usize + self.table_size as usize, page);
-        Ok(bootconfig)
+        let ramdisk = self.data_offset() + align_to(self.vendor_ramdisk_size as usize, page);
+        ramdisk + align_to(self.dtb_size as usize, page)
+    }
+
+    /// Offset of the bootconfig text.
+    pub fn bootconfig_offset(&self) -> usize {
+        self.table_offset() + align_to(self.table_size as usize, self.page_size as usize)
+    }
+}
+
+/// Decode one vendor ramdisk fragment.
+///
+/// A v4 image keeps the ramdisk as one or more compressed fragments, placed
+/// back to back in the data region; each one is an LZ4 legacy stream (magic
+/// `02 21 4c 18`) or a gzip member.
+pub fn decode_fragment(data: &[u8]) -> Result<Vec<u8>, String> {
+    if data.starts_with(LZ4_LEGACY) {
+        lz4_legacy_decode(data, None)
+    } else if data.starts_with(&[0x1F, 0x8B]) {
+        gunzip(data)
+    } else {
+        Err(std::format!(
+            "unknown ramdisk compression, first bytes {:02x?}",
+            &data[..data.len().min(4)]
+        ))
     }
 }
 
@@ -430,48 +457,66 @@ impl VendorBootHeader {
 /// bytes up to the trailer are kept.
 pub fn vendor_ramdisk(vendor_boot: &[u8]) -> Result<Vec<u8>, BuildError> {
     let path = Path::new("vendor_boot.img");
-    if vendor_boot.len() < 4096 + 8 || &vendor_boot[0..8] != b"VNDRBOOT" {
-        return Err(format(path, "not a VNDRBOOT image"));
-    }
+    let header = VendorBootHeader::parse(vendor_boot)?;
+    let start = header.data_offset();
+    let end = start
+        .checked_add(header.vendor_ramdisk_size as usize)
+        .filter(|end| *end <= vendor_boot.len())
+        .ok_or_else(|| format(path, "vendor ramdisk runs past the image"))?;
     let decoded =
-        lz4_legacy_decode(&vendor_boot[4096..], None).map_err(|detail| format(path, detail))?;
+        decode_fragment(&vendor_boot[start..end]).map_err(|detail| format(path, detail))?;
     let length = cpio_length(&decoded).map_err(|detail| format(path, detail))?;
     Ok(gzip_stored(&decoded[..length]))
 }
 
-/// The bootconfig as a `bootconfig` section the kernel accepts.
+/// The bootconfig text recorded in `vendor_boot.img`.
 ///
-/// The text alone is not enough: the kernel expects the trailer
-/// `#BOOTCONFIG\n`, the text size, and the sum of the text's little endian
-/// words. Cuttlefish's U-Boot adds that trailer, so booting the image without it
-/// silently drops every Android key.
-pub fn bootconfig_section(vendor_boot: &[u8]) -> Result<Vec<u8>, BuildError> {
+/// A build with no bootconfig records a size of zero, which means an empty
+/// text, not an error.
+pub fn vendor_bootconfig_text(vendor_boot: &[u8]) -> Result<Vec<u8>, BuildError> {
+    let path = Path::new("vendor_boot.img");
     let header = VendorBootHeader::parse(vendor_boot)?;
-    if header.bootconfig_size == 0 {
+    let size = header.bootconfig_size as usize;
+    if size == 0 {
         return Ok(Vec::new());
     }
-    let start = header.bootconfig_offset()?;
+    let start = header.bootconfig_offset();
     let end = start
-        .checked_add(header.bootconfig_size as usize)
+        .checked_add(size)
         .filter(|end| *end <= vendor_boot.len())
-        .ok_or_else(|| {
-            format(
-                Path::new("vendor_boot.img"),
-                "bootconfig runs past the image",
-            )
-        })?;
-    let text = &vendor_boot[start..end];
-    let checksum = text.chunks(4).fold(0u32, |sum, chunk| {
-        let mut padded = [0u8; 4];
-        padded[..chunk.len()].copy_from_slice(chunk);
-        sum.wrapping_add(u32::from_le_bytes(padded))
+        .ok_or_else(|| format(path, "bootconfig runs past the image"))?;
+    Ok(vendor_boot[start..end].to_vec())
+}
+
+/// Append a `bootconfig` section to an initramfs.
+///
+/// The kernel reads the bootconfig from the tail of the initrd, not from a
+/// separate file:
+///
+/// ```text
+/// [initrd][bootconfig][padding][size(le32)][checksum(le32)][#BOOTCONFIG\n]
+/// ```
+///
+/// The size counts the text plus its null padding, the text is padded so the
+/// total is a multiple of four, and the checksum is the sum of the little
+/// endian words of the text and its padding. Without this section every
+/// `androidboot.*` key is silently dropped.
+pub fn bootconfig_append(initrd: &[u8], text: &[u8]) -> Vec<u8> {
+    let mut section = text.to_vec();
+    section.push(0);
+    while section.len() % 4 != 0 {
+        section.push(0);
+    }
+    let checksum = section.chunks(4).fold(0u32, |sum, chunk| {
+        sum.wrapping_add(u32::from_le_bytes(chunk.try_into().unwrap_or([0; 4])))
     });
-    let mut section = Vec::with_capacity(text.len() + 16);
-    section.extend_from_slice(text);
-    section.extend_from_slice(BOOTCONFIG_TRAILER);
-    section.extend_from_slice(&(text.len() as u32).to_le_bytes());
-    section.extend_from_slice(&checksum.to_le_bytes());
-    Ok(section)
+    let mut out = Vec::with_capacity(initrd.len() + section.len() + 12);
+    out.extend_from_slice(initrd);
+    out.extend_from_slice(&section);
+    out.extend_from_slice(&(section.len() as u32).to_le_bytes());
+    out.extend_from_slice(&checksum.to_le_bytes());
+    out.extend_from_slice(BOOTCONFIG_TRAILER);
+    out
 }
 
 const CRC_TABLE: [u32; 256] = crc_table();
@@ -528,6 +573,300 @@ pub fn gzip_stored(data: &[u8]) -> Vec<u8> {
     out.extend_from_slice(&crc32(data).to_le_bytes());
     out.extend_from_slice(&(data.len() as u32).to_le_bytes());
     out
+}
+
+/// Read the first member of a gzip file (RFC 1952, deflate per RFC 1951).
+///
+/// A vendor ramdisk fragment may be gzip instead of LZ4. Only the first member
+/// is decoded and the CRC and size trailer is checked, so a corrupt fragment
+/// fails here rather than in the guest.
+pub fn gunzip(data: &[u8]) -> Result<Vec<u8>, String> {
+    if data.len() < 18 || !data.starts_with(&[0x1F, 0x8B]) {
+        return Err("not a gzip file".to_owned());
+    }
+    let method = data[2];
+    if method != 8 {
+        return Err(std::format!("compression method {method} is not deflate"));
+    }
+    let flags = data[3];
+    let mut pos = 10usize;
+    if flags & 0x04 != 0 {
+        let extra = usize::from(u16::from_le_bytes(
+            data.get(pos..pos + 2)
+                .ok_or("truncated gzip extra length")?
+                .try_into()
+                .map_err(|_| "truncated gzip extra length")?,
+        ));
+        pos += 2 + extra;
+    }
+    for mask in [0x08u8, 0x10u8] {
+        if flags & mask != 0 {
+            let end = data
+                .get(pos..)
+                .and_then(|rest| rest.iter().position(|byte| *byte == 0))
+                .ok_or("unterminated gzip header name")?;
+            pos += end + 1;
+        }
+    }
+    if flags & 0x02 != 0 {
+        pos += 2;
+    }
+    if pos > data.len() {
+        return Err("gzip header runs past the input".to_owned());
+    }
+    let (out, used) = inflate(&data[pos..])?;
+    let end = pos + used;
+    let trailer = data.get(end..end + 8).ok_or("gzip trailer is missing")?;
+    let crc = u32::from_le_bytes(trailer[0..4].try_into().map_err(|_| "gzip trailer")?);
+    let size = u32::from_le_bytes(trailer[4..8].try_into().map_err(|_| "gzip trailer")?);
+    if crc != crc32(&out) {
+        return Err(std::format!("gzip CRC {crc:#010x} does not match the data"));
+    }
+    if size != out.len() as u32 {
+        return Err(std::format!(
+            "gzip size {size} does not match {}",
+            out.len()
+        ));
+    }
+    Ok(out)
+}
+
+struct Huffman {
+    count: [u16; 16],
+    symbol: Vec<u16>,
+}
+
+impl Huffman {
+    fn new(lengths: &[u8]) -> Result<Self, String> {
+        let mut count = [0u16; 16];
+        for length in lengths {
+            count[usize::from(*length)] += 1;
+        }
+        count[0] = 0;
+        let mut left = 1i32;
+        for used in &count[1..] {
+            left = (left << 1) - i32::from(*used);
+            if left < 0 {
+                return Err("over-subscribed Huffman code".to_owned());
+            }
+        }
+        let mut offsets = [0u16; 16];
+        for length in 1..15 {
+            offsets[length + 1] = offsets[length] + count[length];
+        }
+        let mut symbol = vec![0u16; lengths.len()];
+        for (value, length) in lengths.iter().enumerate() {
+            if *length != 0 {
+                symbol[usize::from(offsets[usize::from(*length)])] = value as u16;
+                offsets[usize::from(*length)] += 1;
+            }
+        }
+        Ok(Self { count, symbol })
+    }
+
+    /// Read one code from the bit reader and return the symbol it stands for.
+    fn decode(&self, bits: &mut Bits<'_>) -> Result<u16, String> {
+        let mut code = 0i32;
+        let mut first = 0i32;
+        let mut index = 0i32;
+        for length in 1..16 {
+            code |= bits.need(1)? as i32;
+            let count = i32::from(self.count[length]);
+            if code - first < count {
+                return Ok(self.symbol[(index + code - first) as usize]);
+            }
+            index += count;
+            first = (first + count) << 1;
+            code <<= 1;
+        }
+        Err("invalid Huffman code".to_owned())
+    }
+}
+
+struct Bits<'a> {
+    data: &'a [u8],
+    pos: usize,
+    buffer: u32,
+    bits: u32,
+}
+
+impl Bits<'_> {
+    fn need(&mut self, count: u32) -> Result<u32, String> {
+        while self.bits < count {
+            let byte = *self.data.get(self.pos).ok_or("deflate data ends early")?;
+            self.buffer |= u32::from(byte) << self.bits;
+            self.pos += 1;
+            self.bits += 8;
+        }
+        let value = self.buffer & ((1 << count) - 1);
+        self.buffer >>= count;
+        self.bits -= count;
+        Ok(value)
+    }
+}
+
+const LENGTH_BASE: [u16; 29] = [
+    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131,
+    163, 195, 227, 258,
+];
+const LENGTH_EXTRA: [u8; 29] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+];
+const DIST_BASE: [u16; 30] = [
+    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+    2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+];
+const DIST_EXTRA: [u8; 30] = [
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
+    13,
+];
+const CODE_ORDER: [usize; 19] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
+
+fn fixed_trees() -> (Huffman, Huffman) {
+    let mut literals = [0u8; 288];
+    for (index, length) in literals.iter_mut().enumerate() {
+        *length = match index {
+            0..=143 => 8,
+            144..=255 => 9,
+            256..=279 => 7,
+            _ => 8,
+        };
+    }
+    let distances = [5u8; 30];
+    (
+        Huffman::new(&literals).expect("the fixed literal tree is valid"),
+        Huffman::new(&distances).expect("the fixed distance tree is valid"),
+    )
+}
+
+/// Inflate one raw deflate stream and return the bytes used.
+fn inflate(data: &[u8]) -> Result<(Vec<u8>, usize), String> {
+    let mut bits = Bits {
+        data,
+        pos: 0,
+        buffer: 0,
+        bits: 0,
+    };
+    let mut out = Vec::new();
+    loop {
+        let last = bits.need(1)? == 1;
+        let kind = bits.need(2)?;
+        match kind {
+            0 => {
+                bits.buffer = 0;
+                bits.bits = 0;
+                let header = data
+                    .get(bits.pos..bits.pos + 4)
+                    .ok_or("truncated stored block")?;
+                let len = u32::from(u16::from_le_bytes([header[0], header[1]]));
+                let nlen = u32::from(u16::from_le_bytes([header[2], header[3]]));
+                if len != !nlen & 0xFFFF {
+                    return Err("stored block length does not match its complement".to_owned());
+                }
+                bits.pos += 4;
+                let end = bits.pos + len as usize;
+                out.extend_from_slice(data.get(bits.pos..end).ok_or("truncated stored block")?);
+                bits.pos = end;
+            }
+            1 => {
+                let (literals, distances) = fixed_trees();
+                symbols(&mut bits, &literals, &distances, &mut out)?;
+            }
+            2 => {
+                let hlit = bits.need(5)? as usize + 257;
+                let hdist = bits.need(5)? as usize + 1;
+                let hclen = bits.need(4)? as usize + 4;
+                let mut code_lengths = [0u8; 19];
+                for order in CODE_ORDER.iter().take(hclen) {
+                    code_lengths[*order] = bits.need(3)? as u8;
+                }
+                let code_tree = Huffman::new(&code_lengths)?;
+                let mut lengths = vec![0u8; hlit + hdist];
+                let mut index = 0;
+                while index < lengths.len() {
+                    match code_tree.decode(&mut bits)? {
+                        symbol @ 0..=15 => {
+                            lengths[index] = symbol as u8;
+                            index += 1;
+                        }
+                        16 => {
+                            let previous = *index
+                                .checked_sub(1)
+                                .and_then(|at| lengths.get(at))
+                                .ok_or("code length repeat before any length")?;
+                            let repeat = 3 + bits.need(2)? as usize;
+                            let end = index + repeat;
+                            lengths
+                                .get_mut(index..end)
+                                .ok_or("code lengths run past the table")?
+                                .fill(previous);
+                            index = end;
+                        }
+                        repeat_symbol @ (17 | 18) => {
+                            let repeat = if repeat_symbol == 17 {
+                                3 + bits.need(3)? as usize
+                            } else {
+                                11 + bits.need(7)? as usize
+                            };
+                            let end = index + repeat;
+                            lengths
+                                .get_mut(index..end)
+                                .ok_or("code lengths run past the table")?
+                                .fill(0);
+                            index = end;
+                        }
+                        _ => return Err("invalid code length symbol".to_owned()),
+                    }
+                }
+                let literals = Huffman::new(&lengths[..hlit])?;
+                let distances = Huffman::new(&lengths[hlit..])?;
+                symbols(&mut bits, &literals, &distances, &mut out)?;
+            }
+            _ => return Err("reserved deflate block type".to_owned()),
+        }
+        if last {
+            break;
+        }
+    }
+    let used = bits.pos - (bits.bits / 8) as usize;
+    Ok((out, used))
+}
+
+fn symbols(
+    bits: &mut Bits<'_>,
+    literals: &Huffman,
+    distances: &Huffman,
+    out: &mut Vec<u8>,
+) -> Result<(), String> {
+    loop {
+        let symbol = literals.decode(bits)?;
+        match symbol {
+            0..=255 => out.push(symbol as u8),
+            256 => return Ok(()),
+            257..=285 => {
+                let index = usize::from(symbol - 257);
+                let length = usize::from(LENGTH_BASE[index])
+                    + bits.need(u32::from(LENGTH_EXTRA[index]))? as usize;
+                let index = usize::from(distances.decode(bits)?);
+                if index >= DIST_BASE.len() {
+                    return Err("invalid distance symbol".to_owned());
+                }
+                let distance = usize::from(DIST_BASE[index])
+                    + bits.need(u32::from(DIST_EXTRA[index]))? as usize;
+                if distance > out.len() {
+                    return Err("distance reaches before the output start".to_owned());
+                }
+                let start = out.len() - distance;
+                for offset in 0..length {
+                    let byte = out[start + offset];
+                    out.push(byte);
+                }
+            }
+            _ => return Err("invalid literal symbol".to_owned()),
+        }
+    }
 }
 
 /// Expand an Android sparse image into a raw image stream.
@@ -658,24 +997,25 @@ pub fn build(vendor: &Path, out: &Path) -> Result<Vec<Artifact>, BuildError> {
     let vendor_boot =
         fs::read(vendor.join("vendor_boot.img")).map_err(|error| io(vendor, error))?;
     let ramdisk = vendor_ramdisk(&vendor_boot)?;
-    let ramdisk_path = out.join("vendor_ramdisk.cpio.gz");
-    fs::write(&ramdisk_path, &ramdisk).map_err(|error| io(&ramdisk_path, error))?;
+    let bootconfig = vendor_bootconfig_text(&vendor_boot)?;
+    let initrd = bootconfig_append(&ramdisk, &bootconfig);
+    let initrd_path = out.join("initramfs.img");
+    fs::write(&initrd_path, &initrd).map_err(|error| io(&initrd_path, error))?;
     artifacts.push(Artifact {
-        name: "vendor_ramdisk.cpio.gz".to_owned(),
-        bytes: ramdisk.len() as u64,
-        note: "LZ4 legacy ramdisk decoded and re-wrapped as gzip".to_owned(),
+        name: "initramfs.img".to_owned(),
+        bytes: initrd.len() as u64,
+        note: std::format!(
+            "gzip vendor ramdisk plus a {}-byte bootconfig section",
+            bootconfig.len()
+        ),
     });
-
-    let bootconfig = bootconfig_section(&vendor_boot)?;
-    let bootconfig_path = out.join("bootconfig.bin");
-    fs::write(&bootconfig_path, &bootconfig).map_err(|error| io(&bootconfig_path, error))?;
-    let text = bootconfig
-        .len()
-        .saturating_sub(BOOTCONFIG_TRAILER.len() + 8);
+    let text_path = out.join("bootconfig.txt");
+    fs::write(&text_path, &bootconfig).map_err(|error| io(&text_path, error))?;
     artifacts.push(Artifact {
-        name: "bootconfig.bin".to_owned(),
+        name: "bootconfig.txt".to_owned(),
         bytes: bootconfig.len() as u64,
-        note: std::format!("{text} bytes of vendor bootconfig with the kernel trailer"),
+        note: "vendor bootconfig text, shown here for reading; the kernel gets it in initramfs.img"
+            .to_owned(),
     });
 
     let super_path = vendor.join("super.img");
@@ -823,11 +1163,17 @@ mod tests {
 
     const VENDOR_PAGE: usize = 2048;
     const VENDOR_RAMDISK: usize = 0x1000;
+    const VENDOR_DTB: usize = 72;
 
+    /// A v4 vendor image with the section order of `unpack_vendor_boot_image`:
+    /// header, ramdisk fragments, ramdisk table, bootconfig, dtb.
     fn vendor_image(bootconfig: &[u8]) -> Vec<u8> {
-        let name_table = align_to(2112 + VENDOR_RAMDISK, VENDOR_PAGE);
-        let table = name_table + align_to(4, VENDOR_PAGE);
-        let text_at = table + align_to(2128, VENDOR_PAGE);
+        const TABLE: usize = 108;
+        // AOSP order: header, ramdisk, dtb, ramdisk table, bootconfig.
+        let ramdisk_at = align_to(2128, VENDOR_PAGE);
+        let dtb_at = ramdisk_at + align_to(VENDOR_RAMDISK, VENDOR_PAGE);
+        let table_at = dtb_at + align_to(VENDOR_DTB, VENDOR_PAGE);
+        let text_at = table_at + align_to(TABLE, VENDOR_PAGE);
         let mut image = vec![0u8; text_at + bootconfig.len()];
         image[0..8].copy_from_slice(b"VNDRBOOT");
         image[8..12].copy_from_slice(&4u32.to_le_bytes());
@@ -835,8 +1181,13 @@ mod tests {
         image[24..28].copy_from_slice(&(VENDOR_RAMDISK as u32).to_le_bytes());
         image[28..28 + 18].copy_from_slice(b"console=ttyS0 init");
         image[2096..2100].copy_from_slice(&2128u32.to_le_bytes());
-        image[2128..2132].copy_from_slice(&(bootconfig.len() as u32).to_le_bytes());
-        image[text_at..].copy_from_slice(bootconfig);
+        image[2104..2108].copy_from_slice(&(VENDOR_DTB as u32).to_le_bytes());
+        // The ramdisk table carries one 108 byte entry.
+        image[2116..2120].copy_from_slice(&108u32.to_le_bytes());
+        image[2120..2124].copy_from_slice(&1u32.to_le_bytes());
+        image[2124..2128].copy_from_slice(&(TABLE as u32).to_le_bytes());
+        image[2132..2136].copy_from_slice(&(bootconfig.len() as u32).to_le_bytes());
+        image[text_at..text_at + bootconfig.len()].copy_from_slice(bootconfig);
         image
     }
 
@@ -950,24 +1301,54 @@ mod tests {
 
     #[test]
     fn vendor_header_reads_cmdline_and_config_size() {
-        let header = VendorBootHeader::parse(&vendor_image(b"androidboot.a=1\n")).unwrap();
+        let text = b"androidboot.a=1\n";
+        let image = vendor_image(text);
+        let header = VendorBootHeader::parse(&image).unwrap();
         assert_eq!(header.version, 4);
         assert_eq!(header.page_size, 2048);
         assert_eq!(header.header_size, 2128);
+        assert_eq!(header.dtb_size, 72);
+        assert_eq!(header.table_size, 108);
         assert_eq!(header.cmdline_text(), "console=ttyS0 init");
         assert_eq!(header.bootconfig_size, 16);
-        assert_eq!(header.bootconfig_offset().unwrap(), 14336);
+        // The 2128 byte header fills two pages, then one page each for the
+        // ramdisk, the dtb and the ramdisk table.
+        assert_eq!(header.data_offset(), 4096);
+        assert_eq!(header.table_offset(), 10240);
+        assert_eq!(header.bootconfig_offset(), 12288);
+        let start = header.bootconfig_offset();
+        let size = header.bootconfig_size as usize;
+        assert!(
+            start + size <= image.len(),
+            "text {start}+{size} past image {} (data {} table {} ramdisk {} dtb {})",
+            image.len(),
+            header.data_offset(),
+            header.table_offset(),
+            header.vendor_ramdisk_size,
+            header.dtb_size
+        );
+        assert_eq!(&image[start..start + size], text);
+    }
+
+    #[test]
+    fn a_vendor_image_without_bootconfig_has_empty_text() {
+        let image = vendor_image(b"");
+        let header = VendorBootHeader::parse(&image).unwrap();
+        assert_eq!(header.bootconfig_size, 0);
+        assert_eq!(vendor_bootconfig_text(&image).unwrap(), Vec::<u8>::new());
     }
 
     #[test]
     fn vendor_ramdisk_is_a_gzip_cpio() {
         let ramdisk = cpio(&[("init", b"x")], true);
         let stream = lz4_literals(&ramdisk);
-        let mut image = vec![0u8; 4096 + stream.len()];
+        let mut image = vec![0u8; VENDOR_RAMDISK + stream.len()];
         image[0..8].copy_from_slice(b"VNDRBOOT");
         image[8..12].copy_from_slice(&4u32.to_le_bytes());
         image[12..16].copy_from_slice(&(VENDOR_PAGE as u32).to_le_bytes());
-        image[4096..].copy_from_slice(&stream);
+        image[24..28].copy_from_slice(&(stream.len() as u32).to_le_bytes());
+        image[2096..2100].copy_from_slice(&2128u32.to_le_bytes());
+        image[VENDOR_RAMDISK..].copy_from_slice(&stream);
         let gz = vendor_ramdisk(&image).unwrap();
         assert_eq!(&gz[0..3], &[0x1F, 0x8B, 0x08]);
         // The ramdisk is trimmed to the cpio trailer, so the padding after it
@@ -980,21 +1361,95 @@ mod tests {
     }
 
     #[test]
-    fn bootconfig_gets_the_kernel_trailer_and_checksum() {
-        let text = b"androidboot.hardware=test\nkey=value\n";
-        let section = bootconfig_section(&vendor_image(text)).unwrap();
-        let split = section.len() - BOOTCONFIG_TRAILER.len() - 8;
-        assert_eq!(&section[..split], text);
-        assert_eq!(&section[split..split + 12], BOOTCONFIG_TRAILER);
-        let size = u32::from_le_bytes(section[split + 12..split + 16].try_into().unwrap());
-        assert_eq!(size as usize, text.len());
-        let checksum = u32::from_le_bytes(section[split + 16..].try_into().unwrap());
-        let expected = text.chunks(4).fold(0u32, |sum, chunk| {
-            let mut padded = [0u8; 4];
-            padded[..chunk.len()].copy_from_slice(chunk);
-            sum.wrapping_add(u32::from_le_bytes(padded))
+    fn a_gzip_fragment_is_decoded_like_an_lz4_one() {
+        let archive = cpio(&[("init", b"gzip payload")], false);
+        assert_eq!(decode_fragment(&gzip_stored(&archive)).unwrap(), archive);
+    }
+
+    #[test]
+    fn a_fragment_with_an_unknown_format_is_rejected() {
+        let error = decode_fragment(b"plain bytes").unwrap_err();
+        assert!(error.contains("unknown ramdisk compression"), "{error}");
+    }
+
+    /// A real deflate stream: Python's gzip at level 9, which emits dynamic
+    /// Huffman blocks, for "the quick brown fox jumps over the lazy dog. "
+    /// repeated 40 times.
+    const DYNAMIC_GZIP: &[u8] = &[
+        0x1F, 0x8B, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x03, 0x2B, 0xC9, 0x48, 0x55, 0x28,
+        0x2C, 0xCD, 0x4C, 0xCE, 0x56, 0x48, 0x2A, 0xCA, 0x2F, 0xCF, 0x53, 0x48, 0xCB, 0xAF, 0x50,
+        0xC8, 0x2A, 0xCD, 0x2D, 0x28, 0x56, 0xC8, 0x2F, 0x4B, 0x2D, 0x52, 0x28, 0x01, 0x4A, 0xE7,
+        0x24, 0x56, 0x55, 0x2A, 0xA4, 0xE4, 0xA7, 0xEB, 0x81, 0x79, 0xA3, 0x8A, 0x47, 0x15, 0x8F,
+        0x2A, 0x1E, 0x55, 0x3C, 0xAA, 0x78, 0x54, 0xF1, 0x30, 0x52, 0x0C, 0x00, 0xA4, 0xBB, 0x76,
+        0xFD, 0x08, 0x07, 0x00, 0x00,
+    ];
+
+    fn dynamic_plain() -> Vec<u8> {
+        let mut plain = Vec::new();
+        for _ in 0..40 {
+            plain.extend_from_slice(b"the quick brown fox jumps over the lazy dog. ");
+        }
+        plain
+    }
+
+    #[test]
+    fn gunzip_reads_a_dynamic_huffman_stream() {
+        assert_eq!(gunzip(DYNAMIC_GZIP).unwrap(), dynamic_plain());
+    }
+
+    #[test]
+    fn gunzip_reads_a_stored_stream() {
+        let data = b"stored gzip payload".repeat(3);
+        assert_eq!(gunzip(&gzip_stored(&data)).unwrap(), data);
+    }
+
+    #[test]
+    fn gunzip_rejects_a_corrupt_crc() {
+        let mut gz = gzip_stored(b"crc checked");
+        let at = gz.len() - 8;
+        gz[at] ^= 0xFF;
+        let error = gunzip(&gz).unwrap_err();
+        assert!(error.contains("CRC"), "{error}");
+    }
+
+    #[test]
+    fn bootconfig_is_appended_to_the_initrd_the_way_the_kernel_reads_it() {
+        let initrd = b"initrd bytes";
+        let text = b"androidboot.hardware=test";
+        let out = bootconfig_append(initrd, text);
+        assert!(out.starts_with(initrd));
+        let trailer_at = out.len() - BOOTCONFIG_TRAILER.len();
+        assert_eq!(&out[trailer_at..], BOOTCONFIG_TRAILER);
+        let size_at = trailer_at - 8;
+        let size =
+            usize::from(u32::from_le_bytes(out[size_at..size_at + 4].try_into().unwrap()) as u16);
+        // The text, its terminal null and padding, with the size counting all
+        // three and the result a multiple of four.
+        assert_eq!(size, 28);
+        let section = &out[initrd.len()..size_at];
+        assert_eq!(section.len(), size);
+        assert_eq!(&section[..text.len()], text);
+        assert!(section[text.len()..].iter().all(|byte| *byte == 0));
+        let checksum = u32::from_le_bytes(
+            out[trailer_at - 4..trailer_at]
+                .try_into()
+                .expect("four checksum bytes"),
+        );
+        let expected = section.chunks(4).fold(0u32, |sum, chunk| {
+            sum.wrapping_add(u32::from_le_bytes(
+                chunk.try_into().expect("a four byte word"),
+            ))
         });
         assert_eq!(checksum, expected);
+    }
+
+    #[test]
+    fn an_empty_bootconfig_still_adds_a_section() {
+        let out = bootconfig_append(b"x", b"");
+        assert_eq!(&out[1..5], &[0, 0, 0, 0]);
+        assert_eq!(&out[5..9], &4u32.to_le_bytes());
+        assert_eq!(&out[9..13], &0u32.to_le_bytes());
+        assert_eq!(&out[13..], BOOTCONFIG_TRAILER);
     }
 
     #[test]
