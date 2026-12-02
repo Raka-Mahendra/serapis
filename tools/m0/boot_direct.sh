@@ -1,0 +1,146 @@
+#!/bin/bash
+# Boot the AOSP x86_64 image with the pinned crosvm by loading the kernel and
+# initramfs directly, with no U-Boot and no Cuttlefish host services.
+#
+# Serapis builds both inputs itself:
+#   serapis-m0 image build  -> kernel.bin, initramfs.img (vendor ramdisk plus a
+#                              bootconfig section), super.raw
+# and assembles the composite disks with tools/m0/composite_disk.py, exactly as
+# boot_composite.sh does. The difference is the last step: no --bios, no
+# --pflash, and the kernel is the trailing positional argument.
+#
+# The bootconfig that carries androidboot.* travels in the tail of the initramfs,
+# not on --params, because a direct boot has no bootloader to append it.
+#
+# Environment: MEM (MiB), CPUS, WAIT (seconds), MODE=nogpu|gpu, SERDIR, T8, CF,
+# IMGS, CROSVM, TOOL, PARAMS.
+set -u
+
+CF=${CF:-$HOME/cf/cuttlefish/instances/cvd-1}
+IMGS=${IMGS:-$HOME/cf}
+T8=${T8:-/tmp/serapis-t8-direct}
+SERDIR=${SERDIR:-/tmp/serapis-direct}
+CROSVM=${CROSVM:-$HOME/src/crosvm/target/release/crosvm}
+TOOL=${TOOL:-$(dirname "$0")/composite_disk.py}
+MEM=${MEM:-2048}
+CPUS=${CPUS:-4}
+WAIT=${WAIT:-420}
+MODE=${MODE:-nogpu}
+
+# The same command line the working Cuttlefish run used, minus the parts the
+# bootloader provided. crosvm appends console=ttynull, cgroup_disable=pressure,
+# stack_depot_disable=on, bootconfig and panic=-1 itself.
+PARAMS=${PARAMS:-"printk.devkmsg=on audit=1 panic=-1 8250.nr_uarts=1 binder.impl=rust \
+cma=0 firmware_class.path=/vendor/etc/ loop.max_part=7 init=/init bootconfig \
+console=hvc0 earlycon=uart8250,io,0x3f8"}
+
+for f in "$SERDIR/kernel.bin" "$SERDIR/initramfs.img"; do
+  if [ ! -f "$f" ]; then
+    echo "missing $f: run 'serapis-m0 image build --vendor $IMGS --out $SERDIR'" >&2
+    exit 1
+  fi
+done
+
+rm -rf "$T8"
+mkdir -p "$T8"
+truncate -s 512M "$T8/sdcard.img"
+
+echo "=== 1. copy the GPT headers, footers and small partition images ==="
+cp "$CF/os_composite_gpt_header.img" "$CF/os_composite_gpt_footer.img" \
+   "$CF/persistent_composite_gpt_header.img" "$CF/persistent_composite_gpt_footer.img" \
+   "$CF/misc.img" "$CF/metadata.img" "$CF/uboot_env.img" \
+   "$CF/persistent_vbmeta.img" "$CF/internal/factory_reset_protected.img" \
+   "$CF/internal/bootconfig" "$T8/"
+
+echo "=== 2. build the OS composite disk ==="
+python3 "$TOOL" build \
+  --gpt-header "$T8/os_composite_gpt_header.img" \
+  --gpt-footer "$T8/os_composite_gpt_footer.img" \
+  --partition "misc=$T8/misc.img:rw" \
+  --partition "boot_a=$IMGS/boot.img:ro" \
+  --partition "boot_b=$IMGS/boot.img:ro" \
+  --partition "init_boot_a=$IMGS/init_boot.img:ro" \
+  --partition "init_boot_b=$IMGS/init_boot.img:ro" \
+  --partition "vendor_boot_a=$IMGS/vendor_boot.img:ro" \
+  --partition "vendor_boot_b=$IMGS/vendor_boot.img:ro" \
+  --partition "vbmeta_a=$IMGS/vbmeta.img:ro" \
+  --partition "vbmeta_b=$IMGS/vbmeta.img:ro" \
+  --partition "vbmeta_system_a=$IMGS/vbmeta_system.img:ro" \
+  --partition "vbmeta_system_b=$IMGS/vbmeta_system.img:ro" \
+  --partition "vbmeta_vendor_dlkm_a=$IMGS/vbmeta_vendor_dlkm.img:ro" \
+  --partition "vbmeta_vendor_dlkm_b=$IMGS/vbmeta_vendor_dlkm.img:ro" \
+  --partition "vbmeta_system_dlkm_a=$IMGS/vbmeta_system_dlkm.img:ro" \
+  --partition "vbmeta_system_dlkm_b=$IMGS/vbmeta_system_dlkm.img:ro" \
+  --partition "super=$SERDIR/super.raw:ro" \
+  --partition "userdata=$IMGS/userdata.img:rw" \
+  --partition "metadata=$T8/metadata.img:rw" \
+  --out "$T8/os_composite.img" || exit 1
+
+echo "=== 3. build the persistent composite disk ==="
+python3 "$TOOL" build \
+  --gpt-header "$T8/persistent_composite_gpt_header.img" \
+  --gpt-footer "$T8/persistent_composite_gpt_footer.img" \
+  --partition "uboot_env=$T8/uboot_env.img:rw" \
+  --partition "vbmeta=$T8/persistent_vbmeta.img:rw" \
+  --partition "frp=$T8/factory_reset_protected.img:rw" \
+  --partition "bootconfig=$T8/bootconfig:rw" \
+  --out "$T8/persistent_composite.img" || exit 1
+
+echo "=== 4. writable qcow2 overlay over the OS composite disk ==="
+"$CROSVM" create_qcow2 "$T8/overlay.img" --backing-file "$T8/os_composite.img" || exit 1
+
+echo
+echo "=== 5. launching: mem=${MEM}M cpus=$CPUS mode=$MODE (direct kernel boot) ==="
+START=$(date +%s)
+GPU_ARGS=()
+if [ "$MODE" = "gpu" ]; then
+  GPU_ARGS=(--gpu "displays=[[mode=windowed[720,1280]]],backend=gfxstream" \
+            --x-display ":99" --disable-sandbox)
+fi
+
+timeout "$WAIT" "$CROSVM" run \
+  --block "path=$T8/overlay.img" \
+  --block "path=$T8/persistent_composite.img" \
+  --mem "$MEM" \
+  --cpus "$CPUS" \
+  --no-usb \
+  --no-smt \
+  --vsock cid=3 \
+  --serial "hardware=serial,num=1,type=file,path=$T8/earlycon.log,earlycon=true" \
+  --serial "hardware=virtio-console,num=1,name=hvc0,type=file,path=$T8/hvc0.log,console=true" \
+  --serial "hardware=virtio-console,num=3,type=file,path=$T8/logcat.log" \
+  "${GPU_ARGS[@]}" \
+  --params "$PARAMS" \
+  --initrd "$SERDIR/initramfs.img" \
+  "$SERDIR/kernel.bin" \
+  > "$T8/crosvm.log" 2>&1
+RC=$?
+END=$(date +%s)
+
+echo "crosvm exit=$RC after $((END - START))s"
+echo
+echo "=== boot markers (hvc0) ==="
+for pat in boot_completed SurfaceFlinger zygote 'init:' 'Android '; do
+  printf '%-18s %s\n' "$pat" "$(grep -ac "$pat" "$T8/hvc0.log" 2>/dev/null || echo 0)"
+done
+echo
+echo "=== last 30 lines of hvc0 ==="
+tail -n 30 "$T8/hvc0.log" 2>/dev/null
+echo
+echo "=== last 30 lines of earlycon ==="
+tail -n 30 "$T8/earlycon.log" 2>/dev/null
+echo
+echo "=== crosvm stderr tail ==="
+tail -n 20 "$T8/crosvm.log" 2>/dev/null
+
+echo
+echo "=== verdict ==="
+if grep -aq 'boot_completed' "$T8/hvc0.log" 2>/dev/null; then
+  echo "BOOTED: boot_completed is in hvc0."
+elif grep -aq 'Booting the kernel' "$T8/earlycon.log" 2>/dev/null; then
+  echo "KERNEL: the decompressor ran and jumped into the kernel; guest did not finish."
+elif grep -aq 'Decompressing Linux' "$T8/earlycon.log" 2>/dev/null; then
+  echo "DECOMPRESS: still extracting; read earlycon."
+else
+  echo "UNKNOWN: read the logs."
+fi
