@@ -12,7 +12,7 @@
 # The bootconfig that carries androidboot.* travels in the tail of the initramfs,
 # not on --params, because a direct boot has no bootloader to append it.
 #
-# Environment: MEM (MiB), CPUS, WAIT (seconds), MODE=nogpu|gpu, SERDIR, T8, CF,
+# Environment: MEM (MiB), CPUS, WAIT (seconds), MODE=nogpu|gpu|2d, SERDIR, T8, CF,
 # IMGS, CROSVM, TOOL, PARAMS.
 set -u
 
@@ -93,10 +93,19 @@ echo
 echo "=== 5. launching: mem=${MEM}M cpus=$CPUS mode=$MODE (direct kernel boot) ==="
 START=$(date +%s)
 GPU_ARGS=()
-if [ "$MODE" = "gpu" ]; then
-  GPU_ARGS=(--gpu "displays=[[mode=windowed[720,1280]]],backend=gfxstream" \
-            --x-display ":99" --disable-sandbox)
-fi
+case "$MODE" in
+  gpu)
+    GPU_ARGS=(--gpu "displays=[[mode=windowed[720,1280]]],backend=gfxstream" \
+              --x-display ":99" --disable-sandbox)
+    ;;
+  2d)
+    # crosvm's 2D backend needs no host GLES, which gfxstream cannot load on a
+    # machine with no GPU. It still gives the guest a virtio-gpu device, so the
+    # gralloc HAL and SurfaceFlinger come up.
+    GPU_ARGS=(--gpu "displays=[[mode=windowed[720,1280]]],backend=2d" \
+              --x-display ":99" --disable-sandbox)
+    ;;
+esac
 
 timeout "$WAIT" "$CROSVM" run \
   --block "path=$T8/overlay.img" \
