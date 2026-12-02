@@ -499,20 +499,23 @@ pub fn vendor_bootconfig_text(vendor_boot: &[u8]) -> Result<Vec<u8>, BuildError>
 /// [initrd][bootconfig][padding][size(le32)][checksum(le32)][#BOOTCONFIG\n]
 /// ```
 ///
-/// The size counts the text plus its null padding, the text is padded so the
-/// total is a multiple of four, and the checksum is the sum of the little
-/// endian words of the text and its padding. Without this section every
-/// `androidboot.*` key is silently dropped.
+/// The size counts the text plus its null padding, and the padding is chosen so
+/// the 20 byte footer starts on a four byte boundary in the file, because the
+/// kernel reads the size and checksum as `u32` from guest memory. The checksum
+/// is the sum of the section bytes, not of little endian words: the kernel adds
+/// one byte at a time in `xbc_calc_checksum` (`include/linux/bootconfig.h`).
+/// Without this section every `androidboot.*` key is silently dropped.
 pub fn bootconfig_append(initrd: &[u8], text: &[u8]) -> Vec<u8> {
     let mut section = text.to_vec();
     section.push(0);
-    while section.len() % 4 != 0 {
+    let footer = 8 + BOOTCONFIG_TRAILER.len();
+    while (initrd.len() + section.len() + footer) % 4 != 0 {
         section.push(0);
     }
-    let checksum = section.chunks(4).fold(0u32, |sum, chunk| {
-        sum.wrapping_add(u32::from_le_bytes(chunk.try_into().unwrap_or([0; 4])))
-    });
-    let mut out = Vec::with_capacity(initrd.len() + section.len() + 12);
+    let checksum = section
+        .iter()
+        .fold(0u32, |sum, byte| sum.wrapping_add(u32::from(*byte)));
+    let mut out = Vec::with_capacity(initrd.len() + section.len() + footer);
     out.extend_from_slice(initrd);
     out.extend_from_slice(&section);
     out.extend_from_slice(&(section.len() as u32).to_le_bytes());
@@ -1509,10 +1512,9 @@ mod tests {
         let trailer_at = out.len() - BOOTCONFIG_TRAILER.len();
         assert_eq!(&out[trailer_at..], BOOTCONFIG_TRAILER);
         let size_at = trailer_at - 8;
-        let size =
-            usize::from(u32::from_le_bytes(out[size_at..size_at + 4].try_into().unwrap()) as u16);
-        // The text, its terminal null and padding, with the size counting all
-        // three and the result a multiple of four.
+        let size = u32::from_le_bytes(out[size_at..size_at + 4].try_into().unwrap()) as usize;
+        // The text, its terminal null and enough padding to put the footer on a
+        // four byte boundary after this twelve byte initrd.
         assert_eq!(size, 28);
         let section = &out[initrd.len()..size_at];
         assert_eq!(section.len(), size);
@@ -1523,21 +1525,37 @@ mod tests {
                 .try_into()
                 .expect("four checksum bytes"),
         );
-        let expected = section.chunks(4).fold(0u32, |sum, chunk| {
+        // The kernel adds one byte at a time, so a word sum is not the answer.
+        let expected = section
+            .iter()
+            .fold(0u32, |sum, byte| sum.wrapping_add(u32::from(*byte)));
+        assert_eq!(checksum, expected);
+        let word_sum = section.chunks(4).fold(0u32, |sum, chunk| {
             sum.wrapping_add(u32::from_le_bytes(
                 chunk.try_into().expect("a four byte word"),
             ))
         });
-        assert_eq!(checksum, expected);
+        assert_ne!(
+            checksum, word_sum,
+            "the fixture must distinguish a byte sum from a word sum"
+        );
     }
 
     #[test]
     fn an_empty_bootconfig_still_adds_a_section() {
         let out = bootconfig_append(b"x", b"");
-        assert_eq!(&out[1..5], &[0, 0, 0, 0]);
-        assert_eq!(&out[5..9], &4u32.to_le_bytes());
-        assert_eq!(&out[9..13], &0u32.to_le_bytes());
-        assert_eq!(&out[13..], BOOTCONFIG_TRAILER);
+        let footer = 8 + BOOTCONFIG_TRAILER.len();
+        let size_at = out.len() - footer;
+        let size = u32::from_le_bytes(out[size_at..size_at + 4].try_into().unwrap()) as usize;
+        let checksum = u32::from_le_bytes(out[size_at + 4..size_at + 8].try_into().unwrap());
+        assert_eq!(size, 3);
+        assert_eq!(checksum, 0);
+        assert_eq!(
+            &out[out.len() - BOOTCONFIG_TRAILER.len()..],
+            BOOTCONFIG_TRAILER
+        );
+        assert!(out[1..size_at].iter().all(|byte| *byte == 0));
+        assert_eq!((1 + size + footer) % 4, 0);
     }
 
     #[test]
