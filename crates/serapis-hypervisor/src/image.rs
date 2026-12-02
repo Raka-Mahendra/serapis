@@ -314,10 +314,10 @@ fn hex8(field: &[u8]) -> Result<usize, String> {
     usize::from_str_radix(text, 16).map_err(|_| std::format!("bad cpio hex {text:?}"))
 }
 
-/// The parsed `vendor_boot_img_hdr` from `system/tools/mkbootimg`.
+/// The parsed `vendor_boot_img_hdr_v4` from `system/tools/mkbootimg`.
 ///
-/// Fields are read by offset, not by casting a struct: the C struct has padding
-/// after `cmdline`, and getting that wrong shifts every later field.
+/// Fields are read by offset, not by casting a struct, so the reader stays
+/// correct even where the C layout would insert padding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VendorBootHeader {
     pub version: u32,
@@ -338,22 +338,24 @@ pub struct VendorBootHeader {
 }
 
 impl VendorBootHeader {
-    // Field offsets, in the order `unpack_vendor_boot_image` reads them in
-    // `system/tools/mkbootimg/unpack_bootimg.py`, not by casting the C struct.
-    /// Offset of the v4 fields, starting with `header_size`.
+    // Field offsets of `struct vendor_boot_img_hdr_v4` in
+    // `system/tools/mkbootimg/include/bootimg/bootimg.h`. Read by offset, not by
+    // casting the struct, so a C layout mistake cannot shift every later field.
+    /// Offset of `header_size`; `dtb_size` and the 8 byte `dtb_addr` follow it.
     const V4_FIELDS: usize = 2096;
-    /// Offset of `dtb_size`.
-    const DTB_SIZE: usize = 2104;
-    const DTB_ADDR: usize = 2108;
-    /// Offset of `vendor_ramdisk_table_entry_size`: 4 bytes, the size of one
-    /// entry, not the table size.
-    const TABLE_ENTRY_SIZE: usize = 2116;
-    const TABLE_ENTRY_NUM: usize = 2120;
+    /// Offset of `dtb_size`, right after `header_size`.
+    const DTB_SIZE: usize = 2100;
+    /// Offset of the 8 byte `dtb_addr`.
+    const DTB_ADDR: usize = 2104;
     /// Offset of `vendor_ramdisk_table_size`.
-    const TABLE_SIZE: usize = 2124;
-    /// Offset of `vendor_bootconfig_size`. It follows the 8 byte aligned
-    /// `dtb_addr`, so it is 2132, not 2128.
-    const BOOTCONFIG_SIZE: usize = 2132;
+    const TABLE_SIZE: usize = 2112;
+    /// Offset of `vendor_ramdisk_table_entry_num`: the number of entries.
+    const TABLE_ENTRY_NUM: usize = 2116;
+    /// Offset of `vendor_ramdisk_table_entry_size`: the size of one entry, not
+    /// the size of the table.
+    const TABLE_ENTRY_SIZE: usize = 2120;
+    /// Offset of `vendor_bootconfig_size`.
+    const BOOTCONFIG_SIZE: usize = 2124;
 
     pub fn parse(image: &[u8]) -> Result<Self, BuildError> {
         let path = Path::new("vendor_boot.img");
@@ -1166,10 +1168,9 @@ mod tests {
     const VENDOR_DTB: usize = 72;
 
     /// A v4 vendor image with the section order of `unpack_vendor_boot_image`:
-    /// header, ramdisk fragments, ramdisk table, bootconfig, dtb.
+    /// header, ramdisk fragments, dtb, ramdisk table, bootconfig.
     fn vendor_image(bootconfig: &[u8]) -> Vec<u8> {
         const TABLE: usize = 108;
-        // AOSP order: header, ramdisk, dtb, ramdisk table, bootconfig.
         let ramdisk_at = align_to(2128, VENDOR_PAGE);
         let dtb_at = ramdisk_at + align_to(VENDOR_RAMDISK, VENDOR_PAGE);
         let table_at = dtb_at + align_to(VENDOR_DTB, VENDOR_PAGE);
@@ -1181,12 +1182,13 @@ mod tests {
         image[24..28].copy_from_slice(&(VENDOR_RAMDISK as u32).to_le_bytes());
         image[28..28 + 18].copy_from_slice(b"console=ttyS0 init");
         image[2096..2100].copy_from_slice(&2128u32.to_le_bytes());
-        image[2104..2108].copy_from_slice(&(VENDOR_DTB as u32).to_le_bytes());
-        // The ramdisk table carries one 108 byte entry.
-        image[2116..2120].copy_from_slice(&108u32.to_le_bytes());
-        image[2120..2124].copy_from_slice(&1u32.to_le_bytes());
-        image[2124..2128].copy_from_slice(&(TABLE as u32).to_le_bytes());
-        image[2132..2136].copy_from_slice(&(bootconfig.len() as u32).to_le_bytes());
+        image[2100..2104].copy_from_slice(&(VENDOR_DTB as u32).to_le_bytes());
+        image[2104..2112].copy_from_slice(&0x11F0_0000u64.to_le_bytes());
+        // One ramdisk entry of 108 bytes, then the bootconfig size.
+        image[2112..2116].copy_from_slice(&(TABLE as u32).to_le_bytes());
+        image[2116..2120].copy_from_slice(&1u32.to_le_bytes());
+        image[2120..2124].copy_from_slice(&108u32.to_le_bytes());
+        image[2124..2128].copy_from_slice(&(bootconfig.len() as u32).to_le_bytes());
         image[text_at..text_at + bootconfig.len()].copy_from_slice(bootconfig);
         image
     }
@@ -1308,7 +1310,10 @@ mod tests {
         assert_eq!(header.page_size, 2048);
         assert_eq!(header.header_size, 2128);
         assert_eq!(header.dtb_size, 72);
+        assert_eq!(header.dtb_addr, 0x11F0_0000);
         assert_eq!(header.table_size, 108);
+        assert_eq!(header.table_entry_num, 1);
+        assert_eq!(header.table_entry_size, 108);
         assert_eq!(header.cmdline_text(), "console=ttyS0 init");
         assert_eq!(header.bootconfig_size, 16);
         // The 2128 byte header fills two pages, then one page each for the
