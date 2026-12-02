@@ -568,6 +568,12 @@ The most important task in M0. All its numbers become the reference for Windows.
 > `boot.img` kernel, the normal `vendor_boot` v4 ramdisk fragments, a bootconfig blob, and the
 > `androidboot.*` parameters. Steps 2 to 4 cannot produce a window or an fps number before it runs.
 > Evidence: [M0 Linux evidence](../evidence/2026-12-01-m0-linux.md) §8.8.
+>
+> **Update (2026-12-02): the direct kernel path runs.** §8.9 removes the U-Boot dependency and
+> mounts `system`, `vendor` and the dlkm partitions with dm-verity; zygote, SurfaceFlinger and
+> `system_server` start, and `bootanim` is launched. `sys.boot_completed` is still not set: the
+> Cuttlefish sensors HAL aborts without its host service and `system_server` retries
+> `ISensors/default`. Steps 2 to 4 are blocked on that HAL, not on the bootloader.
 
 **Files:**
 - Modify: `docs/evidence/2026-12-01-m0-linux.md`
