@@ -107,6 +107,41 @@ case "$MODE" in
     ;;
 esac
 
+echo "=== 4b. sensors host responder on console 19 (control) and 20 (data) ==="
+mkfifo -m 660 "$T8/sensors_control.out" "$T8/sensors_control.in" \
+            "$T8/sensors_data.out" "$T8/sensors_data.in"
+python3 "$(dirname "$0")/sensors_host.py" \
+  "$T8/sensors_control.out" "$T8/sensors_control.in" \
+  "$T8/sensors_data.out" "$T8/sensors_data.in" \
+  > "$T8/sensors_host.log" 2>&1 &
+SENSORS_PID=$!
+sleep 1
+
+# The guest sees /dev/hvcN in virtio-console port order, not by the num= value:
+# the kernel numbers the ports as crosvm advertises them. The guest sub-HAL
+# opens /dev/hvc13, so every index up to 13 has to exist. Cuttlefish creates all
+# twenty ports for this reason. Unused ports are sinks.
+SERIAL_ARGS=()
+for n in $(seq 1 20); do
+  case "$n" in
+    1)
+      SERIAL_ARGS+=(--serial "hardware=virtio-console,num=1,name=hvc0,type=file,path=$T8/hvc0.log,console=true")
+      ;;
+    3)
+      SERIAL_ARGS+=(--serial "hardware=virtio-console,num=3,type=file,path=$T8/logcat.log")
+      ;;
+    19)
+      SERIAL_ARGS+=(--serial "hardware=virtio-console,num=19,type=file,path=$T8/sensors_control.out,input=$T8/sensors_control.in")
+      ;;
+    20)
+      SERIAL_ARGS+=(--serial "hardware=virtio-console,num=20,type=file,path=$T8/sensors_data.out,input=$T8/sensors_data.in")
+      ;;
+    *)
+      SERIAL_ARGS+=(--serial "hardware=virtio-console,num=$n,type=sink")
+      ;;
+  esac
+done
+
 timeout "$WAIT" "$CROSVM" run \
   --block "path=$T8/overlay.img" \
   --block "path=$T8/persistent_composite.img" \
@@ -116,14 +151,14 @@ timeout "$WAIT" "$CROSVM" run \
   --no-smt \
   --vsock cid=3 \
   --serial "hardware=serial,num=1,type=file,path=$T8/earlycon.log,earlycon=true" \
-  --serial "hardware=virtio-console,num=1,name=hvc0,type=file,path=$T8/hvc0.log,console=true" \
-  --serial "hardware=virtio-console,num=3,type=file,path=$T8/logcat.log" \
+  "${SERIAL_ARGS[@]}" \
   "${GPU_ARGS[@]}" \
   --params "$PARAMS" \
   --initrd "$SERDIR/initramfs.img" \
   "$SERDIR/kernel.bin" \
   > "$T8/crosvm.log" 2>&1
 RC=$?
+kill "$SENSORS_PID" 2>/dev/null
 END=$(date +%s)
 
 echo "crosvm exit=$RC after $((END - START))s"
@@ -141,6 +176,9 @@ tail -n 30 "$T8/earlycon.log" 2>/dev/null
 echo
 echo "=== crosvm stderr tail ==="
 tail -n 20 "$T8/crosvm.log" 2>/dev/null
+echo
+echo "=== sensors host log ==="
+tail -n 20 "$T8/sensors_host.log" 2>/dev/null
 
 echo
 echo "=== verdict ==="

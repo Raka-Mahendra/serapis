@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Minimal Cuttlefish sensors host responder for the Serapis direct boot.
+
+The guest sub-HAL ``android.hardware.sensors@2.1-impl.cuttlefish`` opens
+``/dev/hvc18`` (control) and ``/dev/hvc19`` (data) and aborts with SIGABRT
+unless the control channel answers ``list-sensors``. crosvm routes those two
+ports to a pair of FIFOs per channel (``path`` is guest to host, ``input`` is
+host to guest), so a host process has to read the guest frames and reply.
+
+This responder answers ``list-sensors`` with a zero mask, which is a valid
+reply, registers the AIDL service with no sensors, and drains every other
+frame. It is enough to let ``system_server`` stop retrying
+``android.hardware.sensors.ISensors/default`` and reach
+``sys.boot_completed``. It is M0 tooling; the product service is a design
+decision recorded separately.
+
+Frame format, from ``common/libs/transport/channel.h``: an 8 byte header of
+``uint32_t command:31``, ``bool is_response:1``, ``uint32_t payload_size``,
+little endian, then ``payload_size`` payload bytes.
+
+Usage: sensors_host.py CONTROL_OUT CONTROL_IN DATA_OUT DATA_IN
+"""
+
+from __future__ import annotations
+
+import os
+import struct
+import sys
+import threading
+
+HEADER = 8
+REPLY_COMMAND = 2  # kUpdateHal, ignored by the guest
+
+
+def log(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
+
+
+def open_fifo(path: str) -> int:
+    # O_RDWR on a FIFO never blocks, so the responder can start before crosvm
+    # opens its end. It also keeps the writer side alive, so crosvm's open of
+    # the same FIFO does not wait for a peer either.
+    return os.open(path, os.O_RDWR)
+
+
+def read_exact(fd: int, count: int) -> bytes | None:
+    buffer = bytearray()
+    while len(buffer) < count:
+        chunk = os.read(fd, count - len(buffer))
+        if not chunk:
+            return None
+        buffer.extend(chunk)
+    return bytes(buffer)
+
+
+def read_frame(fd: int) -> tuple[int, bool, bytes] | None:
+    header = read_exact(fd, HEADER)
+    if header is None:
+        return None
+    word0, size = struct.unpack("<II", header)
+    payload = b"" if size == 0 else read_exact(fd, size)
+    if payload is None:
+        return None
+    return word0 & 0x7FFFFFFF, bool(word0 >> 31), payload
+
+
+def write_frame(fd: int, command: int, is_response: bool, payload: bytes) -> None:
+    word0 = (command & 0x7FFFFFFF) | ((1 if is_response else 0) << 31)
+    os.write(fd, struct.pack("<II", word0, len(payload)) + payload)
+
+
+def serve_control(source: int, sink: int) -> None:
+    log("control loop: guest frames from path, replies to input")
+    while True:
+        frame = read_frame(source)
+        if frame is None:
+            log("control channel closed")
+            return
+        command, is_response, payload = frame
+        log(f"control frame command={command} response={is_response} payload={payload!r}")
+        if payload.rstrip(b"\0\n") == b"list-sensors":
+            # A zero mask is a valid reply: the service registers with no
+            # sensors. The trailing newline matches the Cuttlefish host.
+            write_frame(sink, REPLY_COMMAND, True, b"0\n")
+            log("answered list-sensors with mask 0")
+
+
+def drain_data(source: int) -> None:
+    log("data loop: draining guest frames")
+    while read_frame(source) is not None:
+        pass
+    log("data channel closed")
+
+
+def main() -> int:
+    if len(sys.argv) != 5:
+        log(__doc__ or "usage: sensors_host.py CONTROL_OUT CONTROL_IN DATA_OUT DATA_IN")
+        return 2
+    control_out, control_in, data_out, data_in = sys.argv[1:5]
+    # crosvm opens path= for writing and input= for reading, and a FIFO open
+    # blocks until the other end exists. Every end has to be open before the VM
+    # starts, so all four are opened here; O_RDWR is what keeps the opens from
+    # blocking and the peer ends alive.
+    control_source = open_fifo(control_out)
+    control_sink = open_fifo(control_in)
+    data_source = open_fifo(data_out)
+    _data_sink = open_fifo(data_in)
+    log("all four sensors FIFO ends are open")
+    threading.Thread(target=drain_data, args=(data_source,), daemon=True).start()
+    serve_control(control_source, control_sink)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

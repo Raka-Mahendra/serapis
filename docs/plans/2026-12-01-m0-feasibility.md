@@ -569,11 +569,12 @@ The most important task in M0. All its numbers become the reference for Windows.
 > `androidboot.*` parameters. Steps 2 to 4 cannot produce a window or an fps number before it runs.
 > Evidence: [M0 Linux evidence](../evidence/2026-12-01-m0-linux.md) §8.8.
 >
-> **Update (2026-12-02): the direct kernel path runs.** §8.9 removes the U-Boot dependency and
-> mounts `system`, `vendor` and the dlkm partitions with dm-verity; zygote, SurfaceFlinger and
-> `system_server` start, and `bootanim` is launched. `sys.boot_completed` is still not set: the
-> Cuttlefish sensors HAL aborts without its host service and `system_server` retries
-> `ISensors/default`. Steps 2 to 4 are blocked on that HAL, not on the bootloader.
+> **Update (2026-12-02): the direct kernel path boots to `sys.boot_completed`.** §8.9 removes the
+> U-Boot dependency, mounts `system`, `vendor` and the dlkm partitions with dm-verity, and reaches
+> `sys.boot_completed=1` at 292.98 s. The Cuttlefish sensors HAL needed a host responder, now
+> `tools/m0/sensors_host.py` on virtio-console 19 and 20
+> ([ADR-0009](../adr/0009-host-sensors-service.md)). Steps 2 to 4 are unblocked; the window, fps
+> and latency numbers are still to be taken.
 
 **Files:**
 - Modify: `docs/evidence/2026-12-01-m0-linux.md`

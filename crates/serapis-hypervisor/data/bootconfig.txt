@@ -30,11 +30,12 @@ androidboot.cpuvulkan.version=4206592
 # ueventd creates the global /dev/block/by-name/* links only for disks it counts
 # as boot devices, and those names come from androidboot.boot_devices. The value
 # is a set of PCI prefixes, not device names, so it has to list the slots crosvm
-# actually assigned. The M0 crosvm put its virtio devices on 00:01.0 through
-# 00:09.0; the prefix of the disk backing the OS composite is the one that
-# matters, and listing the bus is what the first stage needs to see it. M1 pins
-# the block device address instead of listing the bus.
-androidboot.boot_devices=pci0000:00/0000:00:01.0,pci0000:00/0000:00:02.0,pci0000:00/0000:00:03.0,pci0000:00/0000:00:04.0,pci0000:00/0000:00:05.0,pci0000:00/0000:00:06.0,pci0000:00/0000:00:07.0,pci0000:00/0000:00:08.0,pci0000:00/0000:00:09.0
+# actually assigned. The sensors HAL needs /dev/hvc18 and /dev/hvc19, which only
+# exist once crosvm advertises twenty virtio-console ports, and those devices
+# push the block disks above slot 09. The range below covers the twenty console
+# devices plus the disks. M1 pins the block device address instead of listing the
+# bus.
+androidboot.boot_devices=pci0000:00/0000:00:01.0,pci0000:00/0000:00:02.0,pci0000:00/0000:00:03.0,pci0000:00/0000:00:04.0,pci0000:00/0000:00:05.0,pci0000:00/0000:00:06.0,pci0000:00/0000:00:07.0,pci0000:00/0000:00:08.0,pci0000:00/0000:00:09.0,pci0000:00/0000:00:0a.0,pci0000:00/0000:00:0b.0,pci0000:00/0000:00:0c.0,pci0000:00/0000:00:0d.0,pci0000:00/0000:00:0e.0,pci0000:00/0000:00:0f.0,pci0000:00/0000:00:10.0,pci0000:00/0000:00:11.0,pci0000:00/0000:00:12.0,pci0000:00/0000:00:13.0,pci0000:00/0000:00:14.0,pci0000:00/0000:00:15.0,pci0000:00/0000:00:16.0,pci0000:00/0000:00:17.0,pci0000:00/0000:00:18.0,pci0000:00/0000:00:19.0,pci0000:00/0000:00:1a.0,pci0000:00/0000:00:1b.0,pci0000:00/0000:00:1c.0,pci0000:00/0000:00:1d.0,pci0000:00/0000:00:1e.0,pci0000:00/0000:00:1f.0
 # The Cuttlefish bootloader verified the vbmeta chain and told fs_mgr so. This
 # direct boot has no such service, and the chain here reports OK_NOT_SIGNED, so
 # the device is marked unlocked: libfs_avb then tolerates the verification error

@@ -75,15 +75,19 @@ Parser evidence:
 
 | Claim | Evidence | Status |
 |---|---|---|
-| `num` is 1-based; the guest uses `hvc{num-1}` | `arch/src/serial.rs:214` (`format!("hvc{}", num - 1)`) | code, not yet checked in the guest |
+| `num` is 1-based; the guest uses `hvc{num-1}` | `arch/src/serial.rs:214` (`format!("hvc{}", num - 1)`) | verified in the guest 2026-12-02: `num=19` carried the sensors `list-sensors` frame into `/dev/hvc18` |
 | `num=5` is accepted | parser: an argv with `num=5` stops at "no enabled hypervisor", not at the argument | measured on Windows |
 | `num=9` is accepted too | the parser does not restrict it; the help text `num=(1,2,3,4)` is documentation only | measured on Windows |
 | `type=file` + `path=` works across OSes | `devices/src/serial_device.rs:273` (`open_file_or_duplicate`) | code |
+| `type=file,input=` gives a two-way channel | crosvm opens `path` for guest output and `input` for host input | measured 2026-12-02 with a FIFO pair and a guest writer |
 
-Consequence for ADR-0004: the five-channel mechanism is still possible, but `num` is not proof
-of the `/dev/hvcN` order in the guest. The device number in the guest is set by the
-virtio-console port order when the driver enumerates, not by `num` itself. Task 6 must match
-`num` with `/dev/hvc*` inside the guest before that channel is used for RPC.
+Consequence for ADR-0004: the five-channel mechanism is still possible, but the guest device number
+follows the **port order**, not `num` on its own. crosvm advertises one virtio-console port per
+`--serial hardware=virtio-console` entry, and the kernel numbers them `hvc0`, `hvc1`, ... in that
+order. A port exists at `/dev/hvc13` only if at least thirteen other virtio-console ports are
+advertised before it. Measured 2026-12-02: with five console ports the guest only had `hvc0` to
+`hvc4`; with twenty ports the sensors HAL found `/dev/hvc18`. Task 6 must create every port up to
+the highest number it needs before it relies on a `/dev/hvcN` name.
 
 Another limit: `name=` is only a tag; do not rely on it as a device name.
 
