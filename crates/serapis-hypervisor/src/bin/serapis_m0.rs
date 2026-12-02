@@ -18,7 +18,7 @@ serapis-m0 — pengemudi feasibility spike
   serapis-m0 plan --backend <kvm|whpx> --root <dir> [--mem <mb>] [--profile <nama>]
                   [--gpu host|guest|none]
   serapis-m0 assess --log <berkas> [--booted] [--screencap] [--frames <n>] [--fps <n>]
-  serapis-m0 image build --vendor <dir> --out <dir>
+  serapis-m0 image build --vendor <dir> --out <dir> [--bootconfig <berkas>]
 
 plan    mencetak argumen crosvm dan menulis plan.json di --root
 assess  mengklasifikasikan satu percobaan ke hipotesis A/B/C/D
@@ -127,20 +127,21 @@ fn run_plan(args: &[String]) -> ExitCode {
 fn run_image(args: &[String]) -> ExitCode {
     let mut vendor: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
+    let mut bootconfig: Option<PathBuf> = None;
 
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
             "build" => {}
-            "--vendor" | "--out" => {
+            "--vendor" | "--out" | "--bootconfig" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("opsi {} butuh nilai", args[index]);
                     return ExitCode::from(2);
                 };
-                if args[index] == "--vendor" {
-                    vendor = Some(PathBuf::from(value));
-                } else {
-                    out = Some(PathBuf::from(value));
+                match args[index].as_str() {
+                    "--vendor" => vendor = Some(PathBuf::from(value)),
+                    "--out" => out = Some(PathBuf::from(value)),
+                    _ => bootconfig = Some(PathBuf::from(value)),
                 }
                 index += 1;
             }
@@ -157,7 +158,19 @@ fn run_image(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
 
-    match image::build(&vendor, &out) {
+    // Tanpa --bootconfig, build memakai data/bootconfig.txt yang ikut dikompilasi.
+    let override_text = match bootconfig {
+        Some(path) => match fs::read(&path) {
+            Ok(text) => Some(text),
+            Err(error) => {
+                eprintln!("tidak bisa membaca {}: {error}", path.display());
+                return ExitCode::from(1);
+            }
+        },
+        None => None,
+    };
+
+    match image::build(&vendor, &out, override_text.as_deref()) {
         Ok(artifacts) => {
             for artifact in artifacts {
                 println!(

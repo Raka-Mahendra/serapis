@@ -981,8 +981,89 @@ fn write_blocks(dst: &mut impl Write, block: &[u8], bytes: u64) -> Result<(), St
     Ok(())
 }
 
+/// Serapis's own `androidboot.*` text for the direct kernel boot.
+///
+/// The file header records the provenance. A build can replace it with
+/// [`build`]'s override argument; the vendor_boot text is always appended after
+/// whichever base is used, so the image's own `androidboot.hardware` wins.
+pub const DEFAULT_BOOTCONFIG: &[u8] = include_bytes!("../data/bootconfig.txt");
+
+/// Join two bootconfig texts into one section, line by line.
+///
+/// Empty lines are dropped and every kept line ends in exactly one newline. The
+/// kernel rejects a bootconfig that defines the same key twice, so a key that
+/// both sources name keeps one line: the later source wins, which is why the
+/// vendor_boot text is appended last.
+fn merge_bootconfig(first: &[u8], second: &[u8]) -> Vec<u8> {
+    let mut lines: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    for source in [first, second] {
+        for line in source.split(|byte| *byte == b'\n') {
+            let line = trim_ascii(line);
+            if line.is_empty() {
+                continue;
+            }
+            // Comments are never keys, so they cannot collide with anything.
+            if line[0] == b'#' {
+                lines.push((Vec::new(), line.to_vec()));
+                continue;
+            }
+            let key = bootconfig_key(line);
+            let position = lines
+                .iter()
+                .position(|(existing, _)| !existing.is_empty() && *existing == key);
+            match position {
+                // Move the redefined key to the end so a comment stays next to
+                // the key it precedes.
+                Some(index) => {
+                    lines.remove(index);
+                    lines.push((key, line.to_vec()));
+                }
+                None => lines.push((key, line.to_vec())),
+            }
+        }
+    }
+    let mut text = Vec::new();
+    for (_, line) in lines {
+        text.extend_from_slice(&line);
+        text.push(b'\n');
+    }
+    text
+}
+
+/// The key of a bootconfig line: the text before the first `=`, trimmed.
+fn bootconfig_key(line: &[u8]) -> Vec<u8> {
+    let end = line
+        .iter()
+        .position(|byte| *byte == b'=')
+        .unwrap_or(line.len());
+    trim_ascii(&line[..end]).to_vec()
+}
+
+fn trim_ascii(mut line: &[u8]) -> &[u8] {
+    while let Some((first, rest)) = line.split_first() {
+        if !first.is_ascii_whitespace() {
+            break;
+        }
+        line = rest;
+    }
+    while let Some((last, rest)) = line.split_last() {
+        if !last.is_ascii_whitespace() {
+            break;
+        }
+        line = rest;
+    }
+    line
+}
+
 /// Build the artifacts a direct kernel boot needs.
-pub fn build(vendor: &Path, out: &Path) -> Result<Vec<Artifact>, BuildError> {
+///
+/// `bootconfig_override` replaces [`DEFAULT_BOOTCONFIG`]; pass `None` to use
+/// the committed default. The vendor_boot text is appended in both cases.
+pub fn build(
+    vendor: &Path,
+    out: &Path,
+    bootconfig_override: Option<&[u8]>,
+) -> Result<Vec<Artifact>, BuildError> {
     fs::create_dir_all(out).map_err(|error| io(out, error))?;
     let mut artifacts = Vec::new();
 
@@ -999,7 +1080,9 @@ pub fn build(vendor: &Path, out: &Path) -> Result<Vec<Artifact>, BuildError> {
     let vendor_boot =
         fs::read(vendor.join("vendor_boot.img")).map_err(|error| io(vendor, error))?;
     let ramdisk = vendor_ramdisk(&vendor_boot)?;
-    let bootconfig = vendor_bootconfig_text(&vendor_boot)?;
+    let vendor_text = vendor_bootconfig_text(&vendor_boot)?;
+    let base = bootconfig_override.unwrap_or(DEFAULT_BOOTCONFIG);
+    let bootconfig = merge_bootconfig(base, &vendor_text);
     let initrd = bootconfig_append(&ramdisk, &bootconfig);
     let initrd_path = out.join("initramfs.img");
     fs::write(&initrd_path, &initrd).map_err(|error| io(&initrd_path, error))?;
@@ -1016,7 +1099,7 @@ pub fn build(vendor: &Path, out: &Path) -> Result<Vec<Artifact>, BuildError> {
     artifacts.push(Artifact {
         name: "bootconfig.txt".to_owned(),
         bytes: bootconfig.len() as u64,
-        note: "vendor bootconfig text, shown here for reading; the kernel gets it in initramfs.img"
+        note: "merged bootconfig text, shown here for reading; the kernel gets it in initramfs.img"
             .to_owned(),
     });
 
@@ -1455,6 +1538,60 @@ mod tests {
         assert_eq!(&out[5..9], &4u32.to_le_bytes());
         assert_eq!(&out[9..13], &0u32.to_le_bytes());
         assert_eq!(&out[13..], BOOTCONFIG_TRAILER);
+    }
+
+    #[test]
+    fn merge_keeps_both_sources_in_order_and_drops_blank_lines() {
+        let merged = merge_bootconfig(b"a=1\n\n  b=2  \n", b"c=3\n");
+        assert_eq!(merged, b"a=1\nb=2\nc=3\n");
+    }
+
+    #[test]
+    fn merge_of_an_empty_source_changes_nothing() {
+        assert_eq!(merge_bootconfig(b"", b"x=1"), b"x=1\n");
+        assert_eq!(merge_bootconfig(b"x=1", b""), b"x=1\n");
+    }
+
+    #[test]
+    fn the_default_bootconfig_is_not_empty_and_ends_with_a_newline() {
+        assert!(!DEFAULT_BOOTCONFIG.is_empty());
+        assert_eq!(DEFAULT_BOOTCONFIG.last(), Some(&b'\n'));
+    }
+
+    #[test]
+    fn merge_keeps_one_line_per_key_and_the_later_source_wins() {
+        let merged = merge_bootconfig(b"a=1\nb=2\n", b"b=3\nc=4\n");
+        assert_eq!(merged, b"a=1\nb=3\nc=4\n");
+    }
+
+    #[test]
+    fn merge_keeps_comments_that_look_like_keys() {
+        let merged = merge_bootconfig(b"# a=1\nx=2\n", b"# a=1\nx=3\n");
+        assert_eq!(merged, b"# a=1\n# a=1\nx=3\n");
+    }
+
+    /// The kernel rejects a bootconfig that defines a key twice, so the default
+    /// and the vendor text together must define each key once.
+    #[test]
+    fn the_merged_default_and_vendor_text_define_each_key_once() {
+        const VENDOR_TEXT: &[u8] = b"androidboot.hardware=cutf_cvm\n\
+kernel.vmw_vsock_virtio_transport_common.virtio_transport_max_vsock_pkt_buf_size=16384\n";
+        let merged = merge_bootconfig(DEFAULT_BOOTCONFIG, VENDOR_TEXT);
+        let text = std::str::from_utf8(&merged).expect("the bootconfig is ASCII");
+        let mut keys = std::collections::HashSet::new();
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let key = line
+                .split('=')
+                .next()
+                .expect("a key before the equals sign");
+            assert!(keys.insert(key.trim()), "duplicate key {key:?}");
+        }
+        assert!(text.contains("androidboot.hardware=cutf_cvm\n"));
+        assert!(text.contains("androidboot.fstab_suffix=cf.f2fs.hctr2\n"));
     }
 
     #[test]

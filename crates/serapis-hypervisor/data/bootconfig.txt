@@ -1,0 +1,54 @@
+# Serapis default bootconfig for the M0 direct kernel boot.
+#
+# The kernel reads this text from the tail of the initramfs, so every
+# androidboot.* key reaches init even though Serapis has no bootloader. The text
+# is appended after the vendor_boot.img bootconfig, which sets
+# androidboot.hardware=cutf_cvm and the virtio-vsock buffer size, and which wins
+# on any key both sources name.
+#
+# Provenance: the set is the one the working Cuttlefish run used to bring this
+# same AOSP 15 x86_64 guest to boot_completed under crosvm (see
+# docs/evidence/2026-12-01-m0-linux.md). Serapis owns the file; nothing is read
+# from a cuttlefish_runtime tree at build or boot time. M1 curates the list for
+# the Serapis device; keys that only name a Google emulated-camera APEX are left
+# out already.
+androidboot.hardware=cutf_cvm
+androidboot.fstab_suffix=cf.f2fs.hctr2
+androidboot.serialno=CUTTLEFISHCVD01
+androidboot.lcd_density=320
+androidboot.hw_timeout_multiplier=3
+androidboot.setupwizard_mode=DISABLED
+androidboot.enable_confirmationui=1
+androidboot.enable_bootanimation=1
+androidboot.serialconsole=0
+androidboot.hypervisor.version=cf-crosvm
+androidboot.hypervisor.vm.supported=1
+androidboot.hypervisor.protected_vm.supported=0
+androidboot.opengles.version=196609
+androidboot.cpuvulkan.version=4206592
+androidboot.boot_devices=pci0000:00/0000:00:17.0,pci0000:00/0000:00:18.0
+androidboot.hardware.gralloc=minigbm
+androidboot.hardware.egl=angle
+androidboot.hardware.vulkan=pastel
+androidboot.hardware.hwcomposer=ranchu
+androidboot.hardware.hwcomposer.display_finder_mode=drm
+androidboot.hardware.hwcomposer.display_framebuffer_format=rgba
+androidboot.hardware.angle_feature_overrides_enabled=mapUnspecifiedColorSpaceToPassThrough
+androidboot.hardware.angle_feature_overrides_disabled=exposeES32ForTesting
+androidboot.wifi_impl=mac80211_hwsim_virtio
+androidboot.wifi_mac_prefix=5554
+androidboot.auto_eth_guest_addr=192.168.98.3
+androidboot.modem_simulator_ports=9600
+androidboot.openthread_node_id=1
+androidboot.ddr_size=4915MB
+androidboot.vsock_lights_port=6900
+androidboot.vsock_lights_cid=3
+androidboot.vsock_tombstone_port=6600
+androidboot.vhal_proxy_server_port=9300
+androidboot.vendor.audiocontrol.server.port=9410
+androidboot.vendor.audiocontrol.server.cid=3
+androidboot.vendor.apex.com.android.hardware.graphics.composer=com.android.hardware.graphics.composer.ranchu
+androidboot.vendor.apex.com.android.hardware.gatekeeper=com.android.hardware.gatekeeper.nonsecure
+androidboot.vendor.apex.com.android.hardware.keymint=com.android.hardware.keymint.rust_nonsecure
+androidboot.vendor.apex.com.android.hardware.secure_element=com.android.hardware.secure_element
+androidboot.vendor.apex.com.android.hardware.strongbox=none
