@@ -13,6 +13,7 @@
 # the Serapis device; keys that only name a Google emulated-camera APEX are left
 # out already.
 androidboot.hardware=cutf_cvm
+androidboot.force_normal_boot=1
 androidboot.fstab_suffix=cf.f2fs.hctr2
 androidboot.serialno=CUTTLEFISHCVD01
 androidboot.lcd_density=320
