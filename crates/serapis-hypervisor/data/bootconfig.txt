@@ -28,7 +28,12 @@ androidboot.hypervisor.vm.supported=1
 androidboot.hypervisor.protected_vm.supported=0
 androidboot.opengles.version=196609
 androidboot.cpuvulkan.version=4206592
-androidboot.boot_devices=pci0000:00/0000:00:17.0,pci0000:00/0000:00:18.0
+# boot_part_uuid is the unique GPT GUID of boot_a in this image set. ueventd
+# uses it to decide which disk is the boot device, so that it creates the
+# /dev/block/by-name/* links the first stage fstab needs. Cuttlefish passed
+# androidboot.boot_devices with its own PCI slots instead; a partition UUID does
+# not depend on the hypervisor's PCI layout. M1 derives it from the image.
+androidboot.boot_part_uuid=217ffa6a-637d-420d-5085-16cdedbcf357
 androidboot.hardware.gralloc=minigbm
 androidboot.hardware.egl=angle
 androidboot.hardware.vulkan=pastel
