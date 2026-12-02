@@ -1,57 +1,57 @@
-# 0002 — Lisensi Apache-2.0
+# 0002 - Apache-2.0 license
 
-- **Tanggal:** 2026-12-01
-- **Status:** Diterima
+- **Date:** 2026-12-01
+- **Status:** Accepted
 
-## Konteks
+## Context
 
-Serapis adalah lapisan kompatibilitas tingkat sistem yang akan:
+Serapis is a system-level compatibility layer that will:
 
-- menautkan crosvm (BSD-3-Clause) dan gfxstream (Apache-2.0)
-- menjalankan kernel Linux (GPL-2.0-only) di dalam VM
-- berurusan dengan grafis, GPU, dan codec video — wilayah dengan eksposur paten nyata
-- perlu diadopsi oleh distro Linux, vendor perangkat, dan mungkin produk komersial agar
-  berguna
+- link crosvm (BSD-3-Clause) and gfxstream (Apache-2.0)
+- run a Linux kernel (GPL-2.0-only) inside a VM
+- deal with graphics, GPUs, and video codecs, an area with real patent exposure
+- need to be adopted by Linux distributions, device vendors, and possibly commercial
+  products to be useful
 
-Tiga kandidat yang dipertimbangkan: **MIT**, **Apache-2.0**, **GPL-3.0**.
+Three candidates were considered: **MIT**, **Apache-2.0**, **GPL-3.0**.
 
-## Keputusan
+## Decision
 
-Proyek dilisensikan di bawah **Apache License 2.0**.
+The project is licensed under the **Apache License 2.0**.
 
-Alasan, berurutan menurut bobot:
+Reasons, ordered by weight:
 
-1. **Hibah paten eksplisit (§3).** MIT tidak memberikan hibah paten sama sekali. Untuk
-   proyek yang menyentuh dekode video, komposisi GPU, dan virtualisasi, celah itu bukan
-   teoretis. Apache-2.0 memberi hibah paten dari setiap kontributor, dan mencabutnya bila
-   kontributor tersebut menggugat proyek.
-2. **Klausa merek dagang (§6).** Sejalan langsung dengan keputusan L4 — proyek tidak
-   boleh menyiratkan afiliasi dengan Google. MIT tidak mengatur ini.
-3. **Kompatibilitas dependensi.** BSD-3, Apache-2.0, dan MIT semuanya kompatibel satu arah
-   ke Apache-2.0. GPL-2.0 pada kernel tetap di sisi VM dan tidak menyentuh kode host,
-   karena batas proses dan syscall yang sama yang membuat Android sendiri sah.
-4. **Adopsi.** Lapisan kompatibilitas hanya berguna kalau dipakai. GPL-3.0 menghalangi
-   distro dan vendor mengintegrasikannya tanpa membuka seluruh produk mereka — persis
-   hal yang membuat Wine memilih LGPL, bukan GPL.
+1. **Explicit patent grant (Section 3).** MIT provides no patent grant at all. For a
+   project that touches video decoding, GPU composition, and virtualization, that gap is
+   not theoretical. Apache-2.0 grants patents from every contributor, and revokes the grant
+   if that contributor sues the project.
+2. **Trademark clause (Section 6).** Directly aligned with decision L4: the project must
+   not imply affiliation with Google. MIT does not address this.
+3. **Dependency compatibility.** BSD-3, Apache-2.0, and MIT are all one-way compatible with
+   Apache-2.0. The GPL-2.0 on the kernel stays on the VM side and does not touch the host
+   code, because of the same process and syscall boundary that makes Android itself lawful.
+4. **Adoption.** A compatibility layer is only useful if it is used. GPL-3.0 prevents
+   distributions and vendors from integrating it without opening their entire product,
+   exactly what made Wine choose LGPL rather than GPL.
 
-## Alternatif yang ditolak
+## Rejected alternatives
 
-**MIT.** Paling sederhana, tetapi tidak memberi hibah paten dan tidak punya klausa merek
-dagang. Kesederhanaannya tidak sebanding dengan risiko yang ditinggalkannya pada proyek
-yang memuat codec dan driver grafis.
+**MIT.** The simplest, but it provides no patent grant and has no trademark clause. Its
+simplicity does not outweigh the risk it leaves on a project that contains codecs and
+graphics drivers.
 
-**GPL-3.0.** Pilihan yang benar bila tujuan utamanya mencegah fork proprietary. Namun
-kewajiban copyleft inti proyek ini sudah sebagian terpenuhi lewat kernel GPL-2.0, sementara
-GPL-3.0 akan mempersempit adopsi secara signifikan. Proyek tidak memilih lisensi untuk
-memaksa, tetapi untuk mempermudah.
+**GPL-3.0.** The right choice if the primary goal were preventing proprietary forks.
+However, the core copyleft obligation of this project is already partly met through the
+GPL-2.0 kernel, while GPL-3.0 would narrow adoption significantly. The project does not
+choose a license to force, but to make things easier.
 
-## Konsekuensi
+## Consequences
 
-- Semua kontribusi masuk di bawah Apache-2.0 (inbound = outbound). Tidak ada CLA; cukup
-  DCO sign-off.
-- Berkas `NOTICE` wajib ikut serta dalam setiap redistribusi (§4d), dan atribusi pihak
-  ketiga dipelihara di `ATTRIBUTION.md`.
-- Kewajiban GPL-2.0 atas kernel tetap berdiri sendiri dan dipenuhi lewat publikasi source
-  dan skrip build, sesuai dokumen desain §9.3 (L2).
-- Lisensi ini dapat ditinjau ulang bila arah proyek berubah — lewat ADR baru, bukan
-  suntingan pada ADR ini.
+- All contributions come in under Apache-2.0 (inbound = outbound). There is no CLA; a DCO
+  sign-off is enough.
+- The `NOTICE` file must accompany every redistribution (Section 4d), and third-party
+  attribution is maintained in `ATTRIBUTION.md`.
+- The GPL-2.0 obligation on the kernel stands on its own and is met through publishing the
+  source and build script, per design document §9.3 (L2).
+- This license can be reviewed if the project direction changes, through a new ADR, not an
+  edit to this ADR.

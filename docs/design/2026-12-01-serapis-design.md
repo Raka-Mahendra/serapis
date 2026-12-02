@@ -1,52 +1,52 @@
 # Serapis
 
-**Android Compatibility Layer for Windows and Linux** — desain teknis
+**Android Compatibility Layer for Windows and Linux**. Technical design
 
-**Tanggal:** 2026-12-01
-**Status:** Draf v0.7 — Seksi 1–4 selesai; keputusan proyek ditetapkan (§9.9, §9.10); kanal kontrol dan snapshot direvisi setelah riset prior art ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); lima pertanyaan teknis ditutup (§7.1); rencana eksekusi M0–M5 tersedia di [docs/plans/](../plans/) dengan gate yang ditulis sebelum pengukuran
-**Pendekatan terpilih:** C — satu VM ringan untuk kedua OS
-**Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (putih + `#3DDC84`, dirancang untuk latar gelap)
+**Date:** 2026-12-01
+**Status:** Draft v0.7. Sections 1-4 complete; project decisions settled (§9.9, §9.10); control channel and snapshot revised after the prior art research ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); five technical questions closed (§7.1); M0-M5 execution plans available in [docs/plans/](../plans/) with gates written before the measurements
+**Chosen approach:** C, one lightweight VM for both operating systems
+**Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (white + `#3DDC84`, designed for a dark background)
 
 ---
 
-## 0. Ringkasan
+## 0. Summary
 
-Membangun lapisan yang memungkinkan APK Android berjalan sebagai aplikasi desktop di
-Windows 11 x64 dan Linux x64, dengan overhead minimal dan integrasi jendela native.
+Build a layer that lets Android APKs run as desktop applications on Windows 11 x64 and
+Linux x64, with minimal overhead and native window integration.
 
-**Bukan** proyek reimplementasi framework ala Wine. Sebabnya bukan preferensi teknis,
-melainkan target: aplikasi komersial membutuhkan Google Play Services asli, yang berarti
-AOSP asli harus dijalankan, bukan ditiru.
+This is not a Wine-style framework reimplementation. The target rules that out: commercial
+apps need real Google Play Services, which means real AOSP has to run instead of being
+imitated.
 
-### Keputusan yang sudah dikunci
+### Settled decisions
 
-| # | Keputusan | Alasan |
+| # | Decision | Reason |
 |---|---|---|
-| D1 | Jalankan AOSP asli di VM, bukan reimplementasi framework | Play Services tidak bisa ditiru |
-| D2 | crosvm sebagai hypervisor, di balik trait yang bisa ditukar | Apache-2.0, dipakai ARCVM & Android Emulator |
-| D3 | gfxstream untuk grafis | terbukti (ARCVM), Apache-2.0 |
-| D4 | v1 = satu jendela; per-app window di M3 | hindari framework hacking di iterasi pertama |
-| D5 | Networking = user-mode NAT (slirp) | tanpa admin/UAC, tanpa driver TAP; **belum terpenuhi di Linux**: slirp bawaan crosvm hanya Windows, `--net` butuh TAP (lihat [referensi flag](../reference/crosvm-flags.md) §5) |
-| D6 | Play Services di luar v1, sebagai varian image | implikasi legal berbeda dari proyek inti |
-| D7 | v1 x86_64-saja | translator ARM proprietary |
-| D8 | Pakai image AOSP prebuilt sampai M5, **hanya untuk pengembangan lokal** | build dari source = 200 GB, 4–8 jam/siklus; distribusi tetap butuh build sendiri (§9.4) |
-| D9 | Pengguna pertama: **developer**, lalu pengguna biasa | M1 butuh jembatan developer; M2 turun prioritas (ADR-0003) |
-| D10 | **Gratis**, tanpa tier berbayar | tidak ada lisensi komersial; biaya CDN image ditanggung maintainer |
-| D11 | **BYO-Play tidak ada di v1**; dievaluasi setelah M5 | jalur kritis bebas risiko hukum (§9.10) |
-| D12 | Kanal kontrol = virtio-console `hvc` bernomor tetap, bukan vsock | vsock butuh `/dev/vhost-vsock`, tidak ada di Windows ([ADR-0004](../adr/0004-hvc-control-channel.md)) |
-| D13 | Snapshot = mode terpisah (`guest_swiftshader`, tanpa virtio-fs) | Cuttlefish dan crosvm tidak mendukung snapshot dengan grafis akselerasi ([ADR-0005](../adr/0005-snapshot-as-separate-mode.md)) |
+| D1 | Run real AOSP in a VM instead of reimplementing the framework | Play Services cannot be imitated |
+| D2 | crosvm as the hypervisor, behind a swappable trait | Apache-2.0, used by ARCVM and the Android Emulator |
+| D3 | gfxstream for graphics | proven (ARCVM), Apache-2.0 |
+| D4 | v1 = one window; per-app windows in M3 | avoid framework hacking in the first iteration |
+| D5 | Networking = user-mode NAT (slirp) | no admin/UAC, no TAP driver; **does not hold on Linux yet**: crosvm's built-in slirp is Windows-only, `--net` needs a TAP (see [flag reference](../reference/crosvm-flags.md) §5) |
+| D6 | Play Services outside v1, as an image variant | legal implications differ from the core project |
+| D7 | v1 is x86_64 only | proprietary ARM translator |
+| D8 | Use prebuilt AOSP images until M5, **for local development only** | building from source = 200 GB, 4-8 hours per cycle; distribution still needs its own build (§9.4) |
+| D9 | First user: **developer**, then ordinary users | M1 needs the developer bridge; M2 drops in priority (ADR-0003) |
+| D10 | **Free**, no paid tier | no commercial license; image CDN cost is carried by the maintainer |
+| D11 | **No BYO-Play in v1**; evaluated after M5 | keeps the critical path free of legal risk (§9.10) |
+| D12 | Control channel = fixed-numbered virtio-console `hvc`, not vsock | vsock needs `/dev/vhost-vsock`, which Windows does not have ([ADR-0004](../adr/0004-hvc-control-channel.md)) |
+| D13 | Snapshot = separate mode (`guest_swiftshader`, no virtio-fs) | Cuttlefish and crosvm do not support snapshots with accelerated graphics ([ADR-0005](../adr/0005-snapshot-as-separate-mode.md)) |
 
 ---
 
-## 1. Arsitektur & Komponen
+## 1. Architecture and components
 
-Tiga proses terpisah, dihubungkan protokol sempit — bukan FFI berlapis. Ini yang
-memungkinkan Windows dan Linux berbagi mayoritas kode, dan membuat kegagalan di satu
-lapisan tidak meruntuhkan yang lain.
+Three separate processes joined by a narrow protocol instead of layered FFI. That is what
+lets Windows and Linux share most of the code, and keeps a failure in one layer from
+bringing down the others.
 
-Rancangan ini tidak dimulai dari nol: sembilan proyek Android yang sudah ada dibaca sumber
-primernya, dan bagian yang terbukti dipakai ulang. Daftar ambil beserta biayanya ada di
-[riset prior art](../research/2026-12-01-prior-art.md).
+The design does not start from zero: the source of nine existing Android projects was read,
+and the parts that proved useful are reused. The list of what was taken, and what it costs,
+is in [prior art research](../research/2026-12-01-prior-art.md).
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -56,7 +56,7 @@ primernya, dan bagian yang terbukti dipakai ulang. Daftar ambil beserta biayanya
 │  │  Shell / UI  │──▶│  VM Supervisor (Rust)            │    │
 │  │  launcher,   │   │  · hypervisor backend adapter    │    │
 │  │  settings,   │◀──│  · image provisioning            │    │
-│  │  window mgr  │   │  · siklus hidup, doze            │    │
+│  │  window mgr  │   │  · lifecycle, doze               │    │
 │  └──────┬───────┘   └───────┬──────────────────────────┘    │
 │         │                   │                               │
 │         │  gfxstream surface│  hvc RPC                      │
@@ -70,171 +70,181 @@ primernya, dan bagian yang terbukti dipakai ulang. Daftar ambil beserta biayanya
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### Komponen
+### Components
 
-| # | Komponen | Bahasa | Peran | Risiko |
+| # | Component | Language | Role | Risk |
 |---|---|---|---|---|
-| 1 | Shell | Rust + egui/Tauri | daftar app, launcher, settings, manajemen jendela | rendah |
-| 2 | VM Supervisor | Rust | bungkus crosvm; `trait Hypervisor { Kvm, Whpx }` | **tinggi** di Windows |
-| 3 | Guest Agent | Kotlin (system app) | RPC via `hvc3`: launch, list, resize, clipboard, file-open | sedang |
-| 4 | Image AOSP | AOSP 15 + GKI kernel 6.1 | guest userspace + virtio driver | sedang |
-| 5 | GPU path | gfxstream (GLES/Vulkan) | render guest ke GPU host | **tertinggi** |
-| 6 | I/O bridge | Rust | `virtio-fs` (`--shared-dir`, Linux/Android saja), `--virtio-snd`, `virtio-input`, jaringan (`slirp` bawaan hanya Windows via broker; Linux menunggu ADR M0) | sedang |
+| 1 | Shell | Rust + egui/Tauri | app list, launcher, settings, window management | low |
+| 2 | VM Supervisor | Rust | wraps crosvm; `trait Hypervisor { Kvm, Whpx }` | **high** on Windows |
+| 3 | Guest Agent | Kotlin (system app) | RPC over `hvc3`: launch, list, resize, clipboard, file-open | medium |
+| 4 | AOSP image | AOSP 15 + GKI kernel 6.1 | guest userspace + virtio drivers | medium |
+| 5 | GPU path | gfxstream (GLES/Vulkan) | render the guest to the host GPU | **highest** |
+| 6 | I/O bridge | Rust | `virtio-fs` (`--shared-dir`, Linux/Android only), `--virtio-snd`, `virtio-input`, networking (the built-in `slirp` is Windows-only, through the broker; Linux waits on the M0 ADR) | medium |
 
-### Keputusan kunci
+### Key decisions
 
-- **Hypervisor di balik trait.** Linux pakai KVM (matang, "Tested upstream: yes"). Windows
-  pakai WHPX, yang ditandai "Tested upstream: no" pada dokumentasi crosvm — jadi dianggap
-  **belum terbukti** dan divalidasi di M0, bukan diasumsikan setara KVM.
-  Fallback Windows = QEMU embedded, tanpa mengubah lapisan lain.
-- **Windowing dua tahap.** M1 = satu jendela besar berisi desktop Android freeform
-  (cara Waydroid). M3 = per-app window via hook `WindowBridge`. Jangan dicampur.
-- **Cold boot adalah jalur default; snapshot adalah mode terpisah.** Snapshot hanya sah pada
-  grafis perangkat lunak dan tanpa berbagi berkas, karena crosvm dan Cuttlefish tidak
-  mendukungnya pada grafis akselerasi ([ADR-0005](../adr/0005-snapshot-as-separate-mode.md)).
-  Doze (idle 3 menit → pause vCPU, 7 menit → mati) tidak terhalang batasan ini.
-- **Dua bidang kendali, dua transport.** Kendali VMM memakai `crosvm_control`; kendali guest
-  memakai `hvc3` yang dimultipleks
-  ([ADR-0004](../adr/0004-hvc-control-channel.md)). Tidak ada vsock di jalur wajib.
-- **Batas memori guest bersifat wajib**, bukan opsional: memcg (Linux) / job object
-  (Windows). Tanpa ini guest OOM akan men-swap host sampai mati, dan itu tidak bisa
-  diperbaiki di level tes.
+- **Hypervisor behind a trait.** Linux uses KVM (mature, "Tested upstream: yes"). Windows
+  uses WHPX, which crosvm's documentation marks "Tested upstream: no", so it counts as
+  **not proven** and is validated in M0 instead of being assumed equal to KVM.
+  Windows fallback = embedded QEMU, without changing the other layers.
+- **Windowing in two stages.** M1 = one large window holding the Android freeform desktop
+  (the Waydroid approach). M3 = per-app windows through the `WindowBridge` hook. Do not mix
+  them.
+- **Cold boot is the default path; snapshot is a separate mode.** A snapshot is valid only
+  on software graphics and with no file sharing, because crosvm and Cuttlefish do not
+  support it on accelerated graphics ([ADR-0005](../adr/0005-snapshot-as-separate-mode.md)).
+  Doze (idle 3 minutes → pause the vCPUs, 7 minutes → shut down) is not blocked by this
+  limitation.
+- **Two control planes, two transports.** VMM control uses `crosvm_control`; guest control
+  uses the multiplexed `hvc3`
+  ([ADR-0004](../adr/0004-hvc-control-channel.md)). There is no vsock on the required path.
+- **The guest memory cap is mandatory**, not optional: memcg (Linux) / job object
+  (Windows). Without it a guest OOM swaps the host to death, and that cannot be fixed at
+  the test level.
 
-### Asumsi (dikonfirmasi pengguna)
+### Assumptions (confirmed by the user)
 
-1. Solo developer, proyek sampingan.
-2. Target x86_64 saja di v1; ARM64 Windows tidak didukung.
-3. Windows 11 + Linux x64 keduanya harus jalan di v1.
-4. Nama produk tidak memakai kata "Android" (trademark).
+1. Solo developer, side project.
+2. x86_64 only in v1; ARM64 Windows is not supported.
+3. Windows 11 and Linux x64 both have to work in v1.
+4. The product name does not use the word "Android" (trademark).
 
 ---
 
-## 2. Roadmap & Kriteria Selesai
+## 2. Roadmap and done criteria
 
-Prinsip: setiap milestone menghasilkan sesuatu yang bisa dilihat dan diukur, dan yang
-paling berisiko dikerjakan paling awal. Tidak ada milestone "membangun infrastruktur".
+Principle: every milestone produces something visible and measurable, and the riskiest work
+comes first. No milestone is "building infrastructure".
 
-| M | Nama | Durasi | Bukti |
+| M | Name | Duration | Evidence |
 |---|---|---|---|
-| M0 | Feasibility spike | 1–2 mgg | Android home screen tampil di jendela host |
-| M1 | Single-window MVP | 8–10 mgg | APK → install → jalan → audio → tutup, di dua OS |
-| M2 | Google layer (opsional) | 2–3 mgg | Play Store bisa install satu app |
-| M3 | Per-app windows | 6–8 mgg | 3 app = 3 jendela native, bisa di-snap |
-| M4 | Backend container Linux | 4 mgg | app sama, overhead CPU lebih rendah |
-| M5 | Distribusi | 3–4 mgg | installer jalan di mesin bersih |
+| M0 | Feasibility spike | 1-2 wks | Android home screen shows in a host window |
+| M1 | Single-window MVP | 8-10 wks | APK → install → run → audio → close, on both OSes |
+| M2 | Google layer (optional) | 2-3 wks | Play Store can install one app |
+| M3 | Per-app windows | 6-8 wks | 3 apps = 3 native windows, snappable |
+| M4 | Linux container backend | 4 wks | same app, lower CPU overhead |
+| M5 | Distribution | 3-4 wks | installer runs on a clean machine |
 
-Total ≈ 5 bulan (M0–M1–M5) sampai 9 bulan (lengkap), part-time.
+Total ≈ 5 months (M0-M1-M5) up to 9 months (complete), part-time.
 
-**Urutan eksekusi:** M0 → M1 → M3 → M4 → M5. Nomor milestone tidak berubah agar rujukan
-tetap stabil, tetapi **M2 tidak berada di jalur kritis**. Sesuai D9 (developer lebih dulu),
-Play Services tidak dibutuhkan pengguna utama; M2 dikerjakan hanya bila ada permintaan
-nyata, atau setelah M5.
+**Execution order:** M0 → M1 → M3 → M4 → M5. Milestone numbers stay the same so references
+stay stable, but **M2 is not on the critical path**. Per D9 (developers first), the primary
+user does not need Play Services; M2 is worked on only if there is real demand, or after M5.
 
-### M0 — Feasibility spike
+### M0: feasibility spike
 
-Dua asumsi paling rapuh harus dibunuh sebelum kode produksi.
+The two most fragile assumptions have to be killed before production code.
 
-1. Boot GKI kernel + initramfs minimal di crosvm/KVM → validasi toolchain.
-2. Boot image AOSP `aosp_x86_64` userdebug headless, `adb` ke guest (**terblokir sejak 2026-12-01** sampai ADR jaringan selesai, karena `--net slirp` tidak ada pada pin crosvm `80376d9`), `am start` → validasi guest.
-3. `screencap` → buktikan SurfaceFlinger hidup.
-4. Ulangi 1–3 di crosvm/WHPX (Windows 11) → **titik paling berbahaya**.
-5. Surface gfxstream → jendela host; ukur fps app GLES.
-6. Validasi dua bidang kendali: `hvc3` untuk RPC agent dan `crosvm_control` untuk
-   pause/resume. Keduanya harus hidup di KVM dan WHPX, tanpa vsock.
+1. Boot a GKI kernel and a minimal initramfs on crosvm/KVM → validate the toolchain.
+2. Boot the `aosp_x86_64` userdebug AOSP image headless, `adb` into the guest (**blocked
+   since 2026-12-01** until the networking ADR is done, because `--net slirp` does not exist
+   on crosvm pin `80376d9`), `am start` → validate the guest.
+3. `screencap` → prove SurfaceFlinger is alive.
+4. Repeat 1-3 on crosvm/WHPX (Windows 11) → **the most dangerous point**.
+5. gfxstream surface → host window; measure the fps of a GLES app.
+6. Validate the two control planes: `hvc3` for agent RPC and `crosvm_control` for
+   pause/resume. Both have to live on KVM and WHPX, without vsock.
 
-**Kriteria mati:**
-- WHPX gagal boot dalam 5 hari kerja → backend Windows pindah ke QEMU. Tanpa tawar.
-- gfxstream gagal embed di Windows dalam 5 hari → v1 **Linux-only**, Windows jadi v1.5.
+**Kill criteria:**
+- WHPX fails to boot within 5 working days → the Windows backend moves to QEMU. No
+  negotiation.
+- gfxstream fails to embed on Windows within 5 days → v1 is **Linux-only**, Windows becomes
+  v1.5.
 
-### M1 — Single-window MVP
+### M1: single-window MVP
 
-Isi: Shell (daftar + install APK), supervisor lifecycle, satu jendela host, mapping
-mouse/keyboard→touch, audio `--virtio-snd`, clipboard dua arah, file picker (`virtio-fs`
-di Linux; Windows menunggu mekanisme transfer alternatif karena `--shared-dir` hanya
-Linux/Android), profil perangkat, dan kontrak CLI/API.
+Scope: Shell (list + APK install), supervisor lifecycle, one host window, mouse/keyboard →
+touch mapping, audio with `--virtio-snd`, two-way clipboard, file picker (`virtio-fs` on
+Linux; Windows waits on an alternative transfer mechanism because `--shared-dir` is
+Linux/Android only), device profiles, and the CLI/API contract.
 
-Tiga kontrak ditetapkan **sebelum** kode M1 ditulis, karena ketiganya mahal diubah:
+Three contracts are settled **before** any M1 code is written, because all three are
+expensive to change:
 
-| Kontrak | Berkas | Sumber ide |
+| Contract | File | Source of the idea |
 |---|---|---|
-| Properti boot + kanal `hvc` | [boot-properties](../reference/boot-properties.md) | redroid, Cuttlefish |
-| Permukaan CLI | [cli](../reference/cli.md) | Waydroid |
-| Kosakata API kontrol | [control-api](../reference/control-api.md) | Android Emulator, scrcpy |
+| Boot properties + `hvc` channels | [boot-properties](../reference/boot-properties.md) | redroid, Cuttlefish |
+| CLI surface | [cli](../reference/cli.md) | Waydroid |
+| Control API vocabulary | [control-api](../reference/control-api.md) | Android Emulator, scrcpy |
 
-Snapshot **tidak** termasuk M1. Ia bergantung pada mode grafis perangkat lunak dan
-mematikan virtio-fs, sehingga tidak bisa hidup bersama fitur utama M1
+Snapshot is **not** part of M1. It depends on the software graphics mode and turns virtio-fs
+off, so it cannot live alongside the main M1 features
 ([ADR-0005](../adr/0005-snapshot-as-separate-mode.md)).
 
-**Jembatan developer** (konsekuensi D9): `adb connect` ke guest lewat loopback, streaming
-`logcat` ke terminal host, reinstall APK cepat tanpa reboot guest, dan satu perintah CLI
-untuk install + launch + ambil screenshot. Tanpa ini, developer tetap harus menutup jendela,
-membuka Android Studio, dan memakai emulator — yang berarti Serapis tidak dipakai.
+**Developer bridge** (a consequence of D9): `adb connect` to the guest over loopback,
+`logcat` streaming to the host terminal, fast APK reinstall without rebooting the guest, and
+one CLI command for install + launch + screenshot. Without this, developers still have to
+close the window, open Android Studio, and use the emulator, which means Serapis goes unused.
 
-**Definisi selesai (semua wajib):**
-- Install APK dari file manager host → muncul → klik → jalan, di Windows 11 x64 dan Linux x64.
-- Cold boot sampai layar pertama < 15 detik; RAM idle < 3 GB.
-- Satu app open-source + satu app komersial non-Play (mis. Telegram APK dari situs resmi)
-  tampil benar dan bisa diinteraksi.
-- Tutup jendela → doze, bukan mati; buka lagi < 1 detik (pause vCPU, bukan restore snapshot).
-- `serapis app install --reinstall` + `serapis app shot` bekerja tanpa membuka UI.
+**Definition of done (all required):**
+- Install an APK from the host file manager → it appears → click → it runs, on Windows 11 x64
+  and Linux x64.
+- Cold boot to the first screen < 15 seconds; idle RAM < 3 GB.
+- One open-source app and one commercial non-Play app (e.g. the Telegram APK from the
+  official site) displays correctly and can be interacted with.
+- Close the window → doze, not shutdown; reopen in < 1 second (pause vCPUs, not snapshot
+  restore).
+- `serapis app install --reinstall` + `serapis app shot` work without opening the UI.
 
-### M3 — Per-app windows
+### M3: per-app windows
 
-Tambah `WindowBridge` di guest (system app, akses `SurfaceControl` + `ActivityTaskManager`).
-Satu task = satu surface = satu jendela host. Lifecycle jendela host ↔ `onStop/onResume`.
-Sengaja setelah M1 stabil: kalau tidak, bug menumpuk di dua lapisan sekaligus.
+Add `WindowBridge` in the guest (a system app with access to `SurfaceControl` and
+`ActivityTaskManager`). One task = one surface = one host window. Host window lifecycle ↔
+`onStop/onResume`. Deliberately after M1 stabilizes: otherwise bugs pile up in two layers at
+once.
 
-### Yang eksplisit TIDAK dibangun
+### What is explicitly not built
 
-| Tidak dibangun | Alasan |
+| Not built | Reason |
 |---|---|
-| Hypervisor sendiri | crosvm sudah ada |
-| Driver GPU sendiri | gfxstream sudah ada |
-| Translator ARM→x86 | libhoudini/libndk proprietary; v1 x86_64-only |
-| Reimplementasi framework | pendekatan B, ditolak |
-| Distribusi ulang Play Store/GApps | masalah legal |
-| Dukungan ARM64 Windows | menunggu M1 lulus |
+| Own hypervisor | crosvm already exists |
+| Own GPU driver | gfxstream already exists |
+| ARM→x86 translator | libhoudini/libndk are proprietary; v1 is x86_64-only |
+| Framework reimplementation | approach B, rejected |
+| Redistributing Play Store/GApps | legal problem |
+| ARM64 Windows support | waits for M1 to pass |
 
-### Risiko terurut
+### Risks in order
 
-1. gfxstream di Windows — memblokir segalanya. Dimiliki M0.
-2. Kematangan crosvm/WHPX — memblokir Windows. Dimiliki M0, fallback QEMU.
-3. Ukuran image & waktu build — memblokir iterasi. Dimiliki M0 (prebuilt).
-4. Play Integrity — memblokir app banking. Diterima, tanpa mitigasi.
-5. Windowing per-app — memblokir M3 saja.
+1. gfxstream on Windows. Blocks everything. Owned by M0.
+2. crosvm/WHPX maturity. Blocks Windows. Owned by M0, QEMU fallback.
+3. Image size and build time. Blocks iteration. Owned by M0 (prebuilt).
+4. Play Integrity. Blocks banking apps. Accepted, no mitigation.
+5. Per-app windowing. Blocks M3 only.
 
 ---
 
-## 3. Alur Data & State Machine
+## 3. Data flow and state machine
 
 ### 3.1 Cold start / resume
 
 ```
 Shell → Supervisor.start(profile, mode)
-  ├─ mode = snapshot? (hanya profil gpu_mode=guest, virtio-fs dimatikan)
-  │    ├─ cocok? (skema snapshot + hash image + hash kernel + hash konfigurasi)
-  │    │     ya  → crosvm run(--restore=<dir>) → READY
-  │    │     tdk → snapshot dibuang, jatuh ke cold boot
+  ├─ mode = snapshot? (gpu_mode=guest profile only, virtio-fs off)
+  │    ├─ match? (snapshot schema + image hash + kernel hash + config hash)
+  │    │     yes → crosvm run(--restore=<dir>) → READY
+  │    │     no  → snapshot discarded, falls back to cold boot
   ▼
   cold boot: crosvm run(kernel, image, --gpu backend=gfxstream, hvc0..hvc4)
-             → handshake agent di hvc3 (< 2 s, maks 3 percobaan)
-             → tunggu event boot_completed di hvc4
+             → agent handshake on hvc3 (< 2 s, max 3 attempts)
+             → wait for the boot_completed event on hvc4
              → READY
 ```
 
-Snapshot tidak pernah menjadi jalur default; ia hanya dipakai bila profil dan mode
-kompatibel. Angka "resume 3 detik" dihapus karena tidak dapat dijanjikan.
-Bila kelak dipakai, biayanya juga harus diukur: direktori snapshot berisi seluruh RAM guest.
+Snapshot is never the default path; it is used only when the profile and the mode are
+compatible. The "3 second resume" figure was removed because it cannot be promised. If it is
+used later, its cost has to be measured too: the snapshot directory holds the whole guest
+RAM.
 
-### 3.2 Launch app
+### 3.2 Launching an app
 
 ```
-Shell klik ikon
-  → Supervisor.launch(pkg) → RPC di hvc3 → GuestAgent
+Shell clicks an icon
+  → Supervisor.launch(pkg) → RPC on hvc3 → GuestAgent
   → am start -n pkg/activity
-  → task masuk list, surface dibuat
-  → surface handle dikirim balik via hvc3
-  → host embed surface ke jendela (v1: satu jendela besar)
+  → task enters the list, surface created
+  → surface handle sent back over hvc3
+  → host embeds the surface into a window (v1: one large window)
 ```
 
 ### 3.3 Frame path
@@ -243,10 +253,10 @@ Shell klik ikon
 App → Skia → SurfaceFlinger → gfxstream → shared memory → host GPU → window
 ```
 
-Tidak ada encode/decode video di jalur ini. Kalau ada, itu tanda gfxstream gagal dan
-sedang fallback ke streaming `screencap`.
+There is no video encode/decode on this path. If there is, it means gfxstream failed and the
+system fell back to `screencap` streaming.
 
-### 3.4 State machine supervisor
+### 3.4 Supervisor state machine
 
 ```
 Unprovisioned ──▶ Provisioning ──▶ Cold ──▶ Booting ──▶ Ready
@@ -257,524 +267,544 @@ Unprovisioned ──▶ Provisioning ──▶ Cold ──▶ Booting ──▶ 
                        └──▶ ShuttingDown ──▶ Cold
 ```
 
-Setiap state punya konsekuensi UI eksplisit. Tidak boleh ada state "loading" tanpa
-progress dan tanpa jalan keluar.
+Every state has an explicit UI consequence. There must be no "loading" state without
+progress and without a way out.
 
-| State | UI host | Timeout |
+| State | Host UI | Timeout |
 |---|---|---|
-| Provisioning | progress byte + tombol batal | 30 mnt → Failed |
-| Booting | splash + log ringkas | 90 s → Restarting |
-| Ready | jendela app | — |
-| Dozing | jendela hilang, tray tetap | 7 mnt → ShuttingDown |
-| Failed | pesan spesifik + "Salin diagnostik" | — |
+| Provisioning | byte progress + cancel button | 30 min → Failed |
+| Booting | splash + condensed log | 90 s → Restarting |
+| Ready | app window | n/a |
+| Dozing | window gone, tray stays | 7 min → ShuttingDown |
+| Failed | specific message + "Copy diagnostics" | n/a |
 
 ---
 
-## 4. Penanganan Error
+## 4. Error handling
 
-**Prinsip tunggal:** VM tidak pernah boleh membuat UI host macet. Supervisor berjalan
-di proses/thread terpisah; setiap RPC punya timeout; kalau lewat, UI menampilkan
-"Android tidak merespons" + tombol restart, bukan spinner abadi.
+**Single principle:** the VM must never freeze the host UI. The supervisor runs in a separate
+process/thread; every RPC has a timeout; when one passes, the UI shows "Android is not
+responding" with a restart button instead of an endless spinner.
 
-| Kategori | Contoh | Penanganan |
+| Category | Example | Handling |
 |---|---|---|
-| Lingkungan | Hyper-V/WHPX mati, `/dev/kvm` tidak ada | dideteksi saat **install**, bukan saat launch; pesan berisi perintah persis |
-| Provisioning | download putus, checksum beda, disk penuh | resumable + SHA-256 + retry backoff + cek disk sebelum mulai |
-| Boot gagal | kernel panic, system_server mati | serial console + `dmesg`; auto-retry **sekali**, lalu Failed + bundle |
-| GPU | gfxstream init gagal | rantai fallback gfxstream → virgl → software + banner peringatan |
-| Snapshot basi | image di-update | skema/hash mismatch → snapshot dibuang → cold boot; tidak pernah restore lintas versi |
-| Snapshot diminta pada mode akselerasi | pengguna menyalakan snapshot dengan gfxstream | ditolak sebelum VM jalan, kode keluar 5, pesan menyebut mode yang kompatibel |
-| App crash | app crash di guest | Android yang menangani; supervisor tidak ikut mati |
-| Guest hang | system_server hang | watchdog heartbeat via hvc4; 3 miss → restart guest |
+| Environment | Hyper-V/WHPX off, `/dev/kvm` missing | detected at **install**, not at launch; the message contains the exact command |
+| Provisioning | download interrupted, checksum mismatch, disk full | resumable + SHA-256 + retry backoff + disk check before starting |
+| Boot failure | kernel panic, system_server dead | serial console + `dmesg`; auto-retry **once**, then Failed + bundle |
+| GPU | gfxstream init fails | fallback chain gfxstream → virgl → software + warning banner |
+| Stale snapshot | image updated | schema/hash mismatch → snapshot discarded → cold boot; never restore across versions |
+| Snapshot requested on an accelerated mode | user enables snapshot with gfxstream | rejected before the VM starts, exit code 5, the message names the compatible mode |
+| App crash | app crashes in the guest | Android handles it; the supervisor stays alive |
+| Guest hang | system_server hangs | heartbeat watchdog over hvc4; 3 misses → restart the guest |
 
 ### Observability
 
-Satu `trace_id` per peluncuran, menyeberang host dan guest. Log terstruktur (JSON) via
-kanal `hvc3`, kanal yang sama dengan RPC.
+One `trace_id` per launch, crossing host and guest. Structured logs (JSON) over the `hvc3`
+channel, the same channel as RPC.
 
-**Bundle diagnostik** = zip berisi log supervisor, `logcat`, `dmesg`, `eglinfo`/`vulkaninfo`
-host, versi image, config hypervisor. Tombol "Salin diagnostik" di layar Failed.
+**Diagnostic bundle** = a zip holding the supervisor log, `logcat`, `dmesg`, host
+`eglinfo`/`vulkaninfo`, image version, hypervisor config. Button "Copy diagnostics" on the
+Failed screen.
 
 ---
 
-## 5. Strategi Testing
+## 5. Testing strategy
 
-Aturan pertama: bagian yang tidak bisa dites otomatis harus dibuat sekecil mungkin.
-Karena itu protokol sempit di Seksi 1 penting — RPC berskema dites di kedua sisi secara
-terpisah, sehingga mayoritas kode tidak butuh VM.
+First rule: the part that cannot be tested automatically has to be made as small as
+possible. That is why the narrow protocol in section 1 matters. The schema-checked RPC is
+tested on each side separately, so most of the code needs no VM.
 
-**Anggaran: ~15% total effort.** Kalau lebih murah, ada lapisan yang tidak dites.
+**Budget: ~15% of total effort.** If it comes in cheaper, some layer is untested.
 
-### L0 — Test the tests (mutasi)
+### L0: testing the tests (mutation)
 
-`cargo-mutants` pada state machine & mapping input. Target **mutation score ≥ 85%**.
-Tanpa ini, "80 unit test lulus" tidak bermakna.
+`cargo-mutants` on the state machine and input mapping. Target **mutation score ≥ 85%**.
+Without it, "80 unit tests pass" means nothing.
 
-### L1 — Unit & property-based (tanpa VM, < 2 menit)
+### L1: unit and property-based (no VM, < 2 minutes)
 
-| Sasaran | Teknik | Invariant |
+| Target | Technique | Invariant |
 |---|---|---|
-| State machine | `proptest` atas urutan event | tidak pernah `Ready` tanpa `boot_completed`; tidak keluar `Failed` tanpa restart eksplisit; tidak ada transisi ilegal |
-| Mapping input | `proptest` | pointer id stabil saat drag; koordinat dalam rentang; scroll tidak NaN/negatif |
-| Watchdog | `tokio::time::pause` | 3 heartbeat hilang → tepat 1 restart |
-| Codec RPC | `cargo-fuzz` | frame rusak tidak panic, alokasi ≤ batas |
-| Validasi snapshot | matriks skema/hash/mode | snapshot dari image lain selalu ditolak; snapshot ditolak pada `gpu_mode=host` |
+| State machine | `proptest` over event sequences | never `Ready` without `boot_completed`; never leaves `Failed` without an explicit restart; no illegal transitions |
+| Input mapping | `proptest` | pointer id stable during a drag; coordinates in range; scroll not NaN/negative |
+| Watchdog | `tokio::time::pause` | 3 missed heartbeats → exactly 1 restart |
+| RPC codec | `cargo-fuzz` | corrupt frames do not panic, allocation ≤ limit |
+| Snapshot validation | schema/hash/mode matrix | a snapshot from another image is always rejected; snapshot rejected when `gpu_mode=host` |
 
-### L2 — Contract test (RPC, tanpa Android)
+### L2: contract tests (RPC, no Android)
 
-- **Mock guest** → uji host: replay trace rekaman asli.
-- **Mock host** → uji Guest Agent di JUnit dengan `am`/`dumpsys` palsu.
-- **Golden fixture**: rekam trace nyata sekali, simpan, replay di CI.
-- **Kompatibilitas**: Agent v2 harus lulus semua tes host v1.
+- **Mock guest** → tests the host: replay recorded traces.
+- **Mock host** → tests the Guest Agent in JUnit with fake `am`/`dumpsys`.
+- **Golden fixture**: record a real trace once, keep it, replay it in CI.
+- **Compatibility**: Agent v2 has to pass every host v1 test.
 
-### L3 — Integration & fault injection (Linux KVM, per-PR)
+### L3: integration and fault injection (Linux KVM, per PR)
 
-| Tes | Ambang |
+| Test | Threshold |
 |---|---|
-| Cold boot gate | `boot_completed` dalam 15 s, p95 dari 20 boot pada mesin target |
-| Doze gate | doze→ready p95 < 1 s dari 50 siklus (pause vCPU, bukan restore) |
-| Leak gate | RSS tumbuh < 10% setelah 100 siklus launch/close |
-| Crash recovery | `kill -9 system_server` → restart tepat sekali; gagal kedua → Failed |
-| Fault injection | snapshot korup (profil snapshot) → cold boot; image terpotong → checksum gagal → re-provision; crosvm dibunuh → UI Failed, bukan hang |
-| Guest hang | bekukan guest → watchdog restart < 10 s |
+| Cold boot gate | `boot_completed` within 15 s, p95 of 20 boots on the target machine |
+| Doze gate | doze→ready p95 < 1 s from 50 cycles (pause vCPUs, not restore) |
+| Leak gate | RSS grows < 10% after 100 launch/close cycles |
+| Crash recovery | `kill -9 system_server` → exactly one restart; a second failure → Failed |
+| Fault injection | corrupt snapshot (snapshot profile) → cold boot; truncated image → checksum failure → re-provision; crosvm killed → UI Failed, not hang |
+| Guest hang | freeze the guest → watchdog restart < 10 s |
 
-### L4 — Regresi tingkat aplikasi (golden + semantik)
+### L4: application-level regression (golden + semantic)
 
-Korpus 8 APK tetap, di-pin SHA-256, menutup jalur kode berbeda: Compose murni,
-RecyclerView berat, WebView, video, background service, notifikasi, font-heavy (i18n),
-app dengan Play Services.
+A fixed corpus of 8 APKs, pinned by SHA-256, covering different code paths: pure Compose,
+heavy RecyclerView, WebView, video, background service, notifications, font-heavy (i18n),
+an app with Play Services.
 
-- **Screenshot** — perceptual hash dengan mask per-region, toleransi eksplisit; gagal →
-  before/after dilampirkan.
-- **Semantik** — `uiautomator dump`: isi `EditText`, jumlah item list, teks tombol.
-- **Interaksi** — scroll → konten berubah; tap → activity berikutnya `Displayed` di logcat.
-- **Audio** — putar klip, assert frame non-zero tiba di sink host.
-- **Latensi input** — timestamp sintetis vs frame stats.
+- **Screenshot:** perceptual hash with per-region masks, explicit tolerance; on failure the
+  before/after images are attached.
+- **Semantics:** `uiautomator dump`: `EditText` contents, list item count, button text.
+- **Interaction:** scroll → content changes; tap → the next activity is `Displayed` in
+  logcat.
+- **Audio:** play a clip, assert non-zero frames arrive at the host sink.
+- **Input latency:** synthetic timestamps vs frame stats.
 
-### L5 — Performa & soak
+### L5: performance and soak
 
-- Beban GLES referensi → fps p50/p95 + jank (`dumpsys SurfaceFlinger --latency`).
-- Baseline JSON di repo; CI gagal kalau regresi > 5%.
-- Soak 24 jam launch/close/rotate → leak memori, fd, guest OOM.
+- Reference GLES load → fps p50/p95 + jank (`dumpsys SurfaceFlinger --latency`).
+- JSON baseline in the repo; CI fails on a regression > 5%.
+- 24 hour soak of launch/close/rotate → memory leaks, fds, guest OOM.
 
-### L6 — Matriks hardware (self-hosted, mingguan)
+### L6: hardware matrix (self-hosted, weekly)
 
-Windows+NVIDIA, Windows+Intel iGPU, Linux+AMD, Linux+Intel. Cron mingguan, bukan per-PR.
-Termasuk tes fallback GPU: paksa renderer software → app tetap tampil **dan** banner muncul.
+Windows+NVIDIA, Windows+Intel iGPU, Linux+AMD, Linux+Intel. Weekly cron, not per PR.
+Includes the GPU fallback test: force the software renderer → the app still displays **and**
+the banner appears.
 
-### Topologi CI
+### CI topology
 
-| Trigger | Isi | Waktu |
+| Trigger | Contents | Time |
 |---|---|---|
-| Setiap PR | L1 + L2 + lint | < 15 mnt |
-| Nightly | L3 + L4 + L5 (Linux KVM) | ~2 jam |
-| Mingguan | L6 + soak 24 jam | — |
-| Release | semua + install di mesin bersih | — |
+| Every PR | L1 + L2 + lint | < 15 min |
+| Nightly | L3 + L4 + L5 (Linux KVM) | ~2 hours |
+| Weekly | L6 + 24 hour soak | n/a |
+| Release | everything + install on a clean machine | n/a |
 
-**Catatan jujur:** GitHub-hosted Ubuntu runner punya akses `/dev/kvm`; Windows runner
-tidak memberi nested virtualization andal. Jadi L3–L6 Windows **wajib self-hosted** —
-mesinnya harus ada sejak M0, bukan M5.
+**Honest note:** GitHub-hosted Ubuntu runners have `/dev/kvm` access; Windows runners do not
+give reliable nested virtualization. So L3 to L6 on Windows **must be self-hosted**, and the
+machine has to exist from M0, not M5.
 
-### 5.1 GPU — tangga probe
+### 5.1 GPU probe ladder
 
-| Probe | Menguji | Ciri gagal |
+| Probe | Tests | Failure signature |
 |---|---|---|
-| P0 | host: `vulkaninfo`, `eglinfo`, DRM node, ekstensi kunci (`VK_KHR_external_memory_win32`, `_external_semaphore_win32`, `VK_EXT_external_memory_dma_buf`, `VK_KHR_swapchain`) | driver host tidak memenuhi syarat |
-| P1 | gfxstream encoder/decoder roundtrip — tanpa VM | transport rusak |
-| P2 | guest alokasi 4 tekstur, clear warna tetap, present; host baca balik | format/warna salah |
-| P3 | `glReadPixels`/`vkCmdCopyImageToBuffer` dalam guest | allocator/gralloc rusak |
-| P4 | `screencap` guest vs capture jendela host — harus identik | membedakan "guest render salah" vs "present salah" |
-| P5 | fps p50/p95 + jank | regresi performa |
+| P0 | host: `vulkaninfo`, `eglinfo`, DRM node, key extensions (`VK_KHR_external_memory_win32`, `_external_semaphore_win32`, `VK_EXT_external_memory_dma_buf`, `VK_KHR_swapchain`) | host driver does not qualify |
+| P1 | gfxstream encoder/decoder roundtrip, no VM | transport broken |
+| P2 | guest allocates 4 textures, fixed color clear, present; host reads back | wrong format/color |
+| P3 | `glReadPixels`/`vkCmdCopyImageToBuffer` in the guest | allocator/gralloc broken |
+| P4 | guest `screencap` vs host window capture, must be identical | separates "guest renders wrong" from "present is wrong" |
+| P5 | fps p50/p95 + jank | performance regression |
 
-**P4 adalah probe paling berharga.** Tanpa itu, bug warna dan bug transport tampak sama.
+**P4 is the most valuable probe.** Without it, color bugs and transport bugs look the same.
 
-**Keputusan arsitektur:** sediakan **mode present debug** yang menulis frame ke disk
-langsung dari jalur present, bukan lewat screenshot OS. Tes jadi tidak bergantung pada
-`PrintWindow`/`wlr-screencopy`, tidak terpengaruh DPI, dan jalan headless di CI.
+**Architecture decision:** provide a **debug present mode** that writes frames to disk
+straight from the present path instead of through an OS screenshot. Tests then do not depend
+on `PrintWindow`/`wlr-screencopy`, are unaffected by DPI, and run headless in CI.
 
-#### Korpus render deterministik (12 adegan + PNG referensi)
+#### Deterministic render corpus (12 scenes + reference PNGs)
 
-papan catur + ramp gradien · teks kecil (hinting) · alpha blending bertumpuk · video YUV ·
-HDR (RGBA1010102/PQ) · tekstur 8K · 2000 draw call · shader berat · siklus resize 100× ·
-rotasi di tengah render · render offscreen · latar transparan + blur.
+checkerboard + gradient ramp · small text (hinting) · stacked alpha blending · YUV video ·
+HDR (RGBA1010102/PQ) · 8K texture · 2000 draw calls · heavy shader · 100× resize cycle ·
+rotation mid-render · offscreen render · transparent background + blur.
 
-Bandingkan **byte per kanal** dengan toleransi eksplisit — SSIM saja meloloskan bug warna.
+Compare **bytes per channel** with an explicit tolerance. SSIM alone lets color bugs through.
 
-#### Matriks GPU
+#### GPU matrix
 
-| Dimensi | Kasus wajib | Kenapa |
+| Dimension | Required cases | Why |
 |---|---|---|
-| Hybrid graphics | iGPU + dGPU, pemilihan render node | bug klasik |
-| Context loss | TDR Windows (command > 2 s), GPU reset | app pulih/melapor; VM tidak mati |
-| VRAM habis | alokasi sampai gagal | degradasi anggun |
-| Update driver saat sesi hidup | snapshot & konteks invalid | cold boot, bukan layar hitam |
-| DPI per-monitor | pindah antar monitor beda skala | render blur |
-| HDR monitor | aktif/nonaktif | warna pudar |
-| Linux: NVIDIA proprietary vs Mesa | dua jalur berbeda | divergensi terbesar |
-| Linux: Wayland vs X11 | jalur embed berbeda | — |
-| Software fallback | llvmpipe/lavapipe | korpus sama, golden longgar — buktikan terpakai |
+| Hybrid graphics | iGPU + dGPU, render node selection | classic bug |
+| Context loss | Windows TDR (command > 2 s), GPU reset | app recovers/reports; VM stays alive |
+| VRAM exhaustion | allocate until failure | graceful degradation |
+| Driver update during a live session | snapshot and context invalidated | cold boot, not a black screen |
+| Per-monitor DPI | move between monitors with different scale | blurry rendering |
+| HDR monitor | on/off | washed out colors |
+| Linux: NVIDIA proprietary vs Mesa | two different paths | largest divergence |
+| Linux: Wayland vs X11 | different embed paths | n/a |
+| Software fallback | llvmpipe/lavapipe | same corpus, loose goldens, prove it is used |
 
-### 5.2 Fault injection — 6 kategori
+### 5.2 Fault injection: six categories
 
-Mekanisme dibangun ke dalam binary lewat flag `--inject <fault>`. Bukan chaos tooling
-eksternal — terlalu kasar dan tidak deterministik.
+The mechanism is built into the binary behind the `--inject <fault>` flag rather than as
+external chaos tooling, which is too coarse and non-deterministic.
 
-**1. Proses host** — `kill -9` crosvm/supervisor · supervisor dibekukan (UI harus tetap
-responsif) · disk penuh saat tulis snapshot · `/dev/kvm` tak bisa diakses · kanal `hvc3`
-ditutup di tengah RPC.
+**1. Host processes.** `kill -9` crosvm/supervisor · supervisor frozen (the UI has to stay
+responsive) · disk full while writing a snapshot · `/dev/kvm` inaccessible · `hvc3` channel
+closed mid-RPC.
 
-**2. Guest** — `kill system_server` · `kill zygote` · `kill SurfaceFlinger` · kernel panic
-via sysrq · tekanan memori sampai LMK aktif · lompatan jam setelah suspend ·
-satu byte image dibalik (harus tertangkap checksum saat boot).
+**2. Guest.** `kill system_server` · `kill zygote` · `kill SurfaceFlinger` · kernel panic
+via sysrq · memory pressure until LMK kicks in · clock jump after suspend · one byte of the
+image flipped (the checksum has to catch it at boot).
 
-**3. Protokol** — frame yang rusak · frame sangat besar (DoS) · permintaan launch duplikat
-(idempotensi) · respons tidak berurutan · versi agent tidak cocok · agent diam total.
+**3. Protocol.** corrupt frame · very large frame (DoS) · duplicate launch request
+(idempotency) · out of order responses · mismatched agent version · agent completely silent.
 
-**4. Sumber daya** — 200 APK · 50 task · storage guest 100% · 4K + 3 jendela ·
-file 50 GB via virtio-fs (harus sparse).
+**4. Resources.** 200 APKs · 50 tasks · guest storage 100% · 4K + 3 windows · 50 GB file
+over virtio-fs (must be sparse).
 
-**5. Lingkungan** — tutup lid laptop lalu resume · WiFi→Ethernet · cabut monitor / ubah
-resolusi / ubah DPI saat berjalan · Hyper-V/WSL2 dinyalakan di tengah sesi · antivirus
-memblokir proses VM · VT-x dimatikan di BIOS.
+**5. Environment.** close the laptop lid and resume · WiFi→Ethernet · unplug a monitor /
+change the resolution / change the DPI while running · Hyper-V/WSL2 enabled mid-session ·
+antivirus blocking the VM process · VT-x disabled in the BIOS.
 
-**6. Batas keamanan** — virtio-fs path traversal (`../../..`) · symlink keluar folder ·
-guest membanjiri `hvc3` · APK jahat memanggil jembatan host · **fuzz path resolver dan
-codec RPC**.
+**6. Security boundaries.** virtio-fs path traversal (`../../..`) · symlink escaping the
+folder · guest flooding `hvc3` · malicious APK calling the host bridge · **fuzz the path
+resolver and the RPC codec**.
 
-#### Matriks pemulihan (setiap baris = satu tes)
+#### Recovery matrix (each row is one test)
 
-| Hasil diharapkan | Contoh fault |
+| Expected outcome | Fault example |
 |---|---|
-| Retry transparan | respons RPC hilang sekali |
-| Error terlihat + tombol retry | provisioning gagal, disk penuh |
-| Restart otomatis sekali, lalu Failed | system_server mati dua kali |
-| Fatal + diagnostik | kernel panic |
-| Harus tetap responsif | supervisor freeze, guest hang |
+| Transparent retry | RPC response lost once |
+| Visible error + retry button | provisioning fails, disk full |
+| One automatic restart, then Failed | system_server dies twice |
+| Fatal + diagnostics | kernel panic |
+| Must stay responsive | supervisor freeze, guest hang |
 
-#### Uji konvergensi
+#### Convergence test
 
-Nightly 2 jam: fault acak pada interval acak. Assertion tunggal: **sistem kembali ke
-state yang diketahui dalam < 30 detik**.
+2 hour nightly: random faults at random intervals. Single assertion: **the system returns to
+a known state within < 30 seconds**.
 
-### 5.3 Subsystem lain
+### 5.3 Other subsystems
 
 #### Audio
 
-| Observasi | Cara ukur | Ambang |
+| Observation | How to measure | Threshold |
 |---|---|---|
-| Bit-exact loopback | sine sweep WAV; tangkap di sink host; bandingkan sumber | tangkap swap kanal, truncation, salah sample-rate |
-| Drift | tone 440 Hz 10 menit; sampel masuk vs keluar | xrun = 0, drift < 1 ms/menit |
-| Latensi | timestamp tulis guest vs capture host | gaming p95 < 100 ms |
-| Format | 44.1k/48k/96k, mono/stereo/5.1, s16/float, **guest 48k → device 44.1k** | semua lulus |
-| Ganti device | cabut headphone saat memutar | tidak crash, ikut pindah |
-| Suspend | resume saat BT headset aktif | tersambung lagi |
+| Bit-exact loopback | sine sweep WAV; capture at the host sink; compare against the source | catches channel swap, truncation, wrong sample rate |
+| Drift | 440 Hz tone for 10 minutes; samples in vs out | xrun = 0, drift < 1 ms/minute |
+| Latency | guest write timestamp vs host capture | gaming p95 < 100 ms |
+| Format | 44.1k/48k/96k, mono/stereo/5.1, s16/float, **guest 48k → device 44.1k** | all pass |
+| Device change | unplug headphones during playback | no crash, follows the change |
+| Suspend | resume while a BT headset is active | reconnects |
 
-Fault wajib: host **tanpa kartu suara** → `--virtio-snd backend=null` (bukan `--audio null`,
-yang tidak ada di crosvm `80376d9`), tetap boot dengan status terlihat. Di Windows,
-`--virtio-snd backend=winaudio` diterima parser (`device_virtio_snd/src/sys/windows.rs:72`)
-meski teks bantuan hanya mencantumkan `null,file,[cras]`.
+Required fault: a host **with no sound card** → `--virtio-snd backend=null` (`--audio null`
+does not exist in crosvm `80376d9`), still boots with a visible status. On Windows,
+`--virtio-snd backend=winaudio` is accepted by the parser
+(`device_virtio_snd/src/sys/windows.rs:72`) even though the help text only lists
+`null,file,[cras]`.
 
-Backend per OS sudah tersedia di crosvm dan tidak perlu ditulis: Linux memakai CRAS atau
-ALSA/PulseAudio, Windows memakai crate `win_audio` yang berbicara langsung ke Windows Core
-Audio (`IAudioClient`, `IAudioRenderClient`, `IAudioCaptureClient`) di dalam proses crosvm.
-Tidak ada daemon audio terpisah. Rinciannya di
-[penutupan pertanyaan terbuka §4](../research/2026-12-01-open-questions.md).
+Per-OS backends already exist in crosvm and do not need to be written: Linux uses CRAS or
+ALSA/PulseAudio, Windows uses the `win_audio` crate, which talks directly to Windows Core
+Audio (`IAudioClient`, `IAudioRenderClient`, `IAudioCaptureClient`) inside the crosvm process.
+There is no separate audio daemon. Details are in
+[open question closure §4](../research/2026-12-01-open-questions.md).
 
-#### Input & IME
+#### Input and IME
 
-Bagian tersulit bukan mouse, melainkan **IME**: keyboard Android hidup di guest, keyboard
-fisik host punya layout sendiri.
+The hardest part is not the mouse but the **IME**: the Android keyboard lives in the guest,
+and the physical host keyboard has its own layout.
 
-Golden input trace · latensi p95 · **non-ASCII (`é`, `中文`, emoji, dead keys)** ·
-layout mismatch host AZERTY vs `KeyCharacterMap` guest · paste berformat & gambar ·
-pemetaan sentuh (drag = scroll vs seleksi, dua jari = pinch, pen pressure, klik kanan =
-back) · long-press, double-tap timing, drag keluar jendela.
+Golden input trace · p95 latency · **non-ASCII (`é`, `中文`, emoji, dead keys)** · layout
+mismatch, host AZERTY vs guest `KeyCharacterMap` · formatted and image paste · touch mapping
+(drag = scroll vs selection, two fingers = pinch, pen pressure, right click = back) ·
+long-press, double-tap timing, drag outside the window.
 
-Fault: fokus hilang saat drag · DPI berubah saat drag · keyboard dicabut · guest tidak ack.
+Faults: focus lost during a drag · DPI changes during a drag · keyboard unplugged · guest does
+not ack.
 
 #### Storage (virtio-fs)
 
-> **Catatan keterbatasan (2026-12-01):** pada pin crosvm `80376d9`, `--shared-dir` hanya
-> tersedia di `cfg(any(target_os = "android", target_os = "linux"))` dan ditolak parser
-> Windows (`Unrecognized argument: --shared-dir`). Target perilaku Windows di bawah
-> tetap menjadi syarat produk, tetapi implementasinya di Windows memerlukan mekanisme
-> berbagi berkas lain (atau backend hypervisor/virtio-fs terpisah) dan tidak otomatis
-> tersedia lewat flag crosvm.
+> **Limitation note (2026-12-01):** on crosvm pin `80376d9`, `--shared-dir` exists only under
+> `cfg(any(target_os = "android", target_os = "linux"))` and the Windows parser rejects it
+> (`Unrecognized argument: --shared-dir`). The Windows behavior target below is still a
+> product requirement, but implementing it on Windows needs another file sharing mechanism
+> (or a separate hypervisor/virtio-fs backend) and does not come automatically from the
+> crosvm flag.
 
-Dua arah · nama Unicode (NFC/NFD, emoji, RTL) · **tabrakan case `A.txt`/`a.txt` di
-Windows** (perilaku harus terdefinisi + dites) · sparse 50 GB (delta disk host < 100 MB) ·
-mmap read/write · inotify (didukung atau tidak — keduanya valid, asal dites) ·
-throughput > 50% baseline host · guest 100% penuh → gagal dengan pesan jelas.
+Both directions · Unicode names (NFC/NFD, emoji, RTL) · **case collision `A.txt`/`a.txt` on
+Windows** (behavior has to be defined + tested) · 50 GB sparse file (host disk delta < 100 MB)
+· mmap read/write · inotify (supported or not, both are valid as long as it is tested) ·
+throughput > 50% of the host baseline · guest 100% full → fails with a clear message.
 
-Fault: folder host dihapus saat ter-mount · permission berubah · file di-lock ·
-host disk penuh · share berupa network drive.
+Faults: host folder deleted while mounted · permissions change · file locked · host disk full
+· the share is a network drive.
 
-#### Jaringan
+#### Networking
 
-| Observasi | Kenapa penting |
+| Observation | Why it matters |
 |---|---|
-| Captive portal | Android `NetworkMonitor` memanggil `connectivitycheck.gstatic.com` dan butuh **204**; salah → guest mengira offline |
-| MTU | ketidakcocokan → *hang* pada paket besar, bukan error ("download macet di 90%") |
-| Matriks | DNS, TCP, UDP, **QUIC**, IPv6 |
-| Push/FCM | butuh TCP panjang + keepalive; uji 30 menit |
-| Clock | NTP diblokir NAT → set waktu dari host saat boot; uji DST |
-| Throughput | > 70% host |
+| Captive portal | Android `NetworkMonitor` calls `connectivitycheck.gstatic.com` and needs **204**; anything else → the guest thinks it is offline |
+| MTU | mismatch → *hang* on large packets instead of an error ("download stuck at 90%") |
+| Matrix | DNS, TCP, UDP, **QUIC**, IPv6 |
+| Push/FCM | needs a long lived TCP connection + keepalive; test for 30 minutes |
+| Clock | NTP blocked by NAT → set the time from the host at boot; test DST |
+| Throughput | > 70% of host |
 
-Fault: tanpa jaringan (offline **tidak boleh** memblokir boot) · DNS hijack · host
-IPv6-only · ganti jaringan saat unduh.
+Faults: no network (offline **must not** block boot) · DNS hijack · IPv6-only host · network
+change during a download.
 
-Didokumentasikan **tidak didukung**: app VPN (butuh TUN), inbound server.
+Documented as **not supported**: VPN apps (need TUN), inbound servers.
 
-#### Keamanan
+#### Security
 
-Model ancaman: `APK tak dipercaya → kernel guest → virtio → supervisor host → file host`.
+Threat model: `untrusted APK → guest kernel → virtio → host supervisor → host files`.
 
-| Tes | Kelas kerentanan |
+| Test | Vulnerability class |
 |---|---|
-| Fuzz path resolver virtio-fs | path traversal / symlink escape |
-| Fuzz codec RPC + batas ukuran frame | DoS, panic |
-| TOCTOU pada file bersama | race saat validasi path |
-| Guest membanjiri `hvc3` | kelaparan sumber daya host |
-| **APK memicu `ACTION_VIEW` ke host** | vektor paling berbahaya; wajib konfirmasi eksplisit |
-| Integritas update | image & kernel bertanda tangan; tolak unsigned |
-| Supply chain | crosvm/gfxstream di-pin by hash, vendored |
+| Fuzz the virtio-fs path resolver | path traversal / symlink escape |
+| Fuzz the RPC codec + frame size limits | DoS, panic |
+| TOCTOU on shared files | race during path validation |
+| Guest flooding `hvc3` | host resource starvation |
+| **APK triggers `ACTION_VIEW` on the host** | the most dangerous vector; explicit confirmation required |
+| Update integrity | signed images and kernels; reject unsigned |
+| Supply chain | crosvm/gfxstream pinned by hash, vendored |
 
-### 5.4 Ringkasan metrik diagnostik
+### 5.4 Diagnostic metric summary
 
-| Subsistem | Metrik tunggal paling diagnostik |
+| Subsystem | Single most diagnostic metric |
 |---|---|
-| Grafis | selisih byte per kanal, P4 (guest vs host) |
+| Graphics | bytes-per-channel delta, P4 (guest vs host) |
 | Audio | xrun count + drift ppm |
-| Input | p95 latensi + karakter hasil IME |
-| Storage | delta disk untuk file 50 GB |
-| Jaringan | hasil captive-portal probe |
-| Ketahanan | waktu konvergensi setelah fault acak |
+| Input | p95 latency + characters produced by the IME |
+| Storage | disk delta for a 50 GB file |
+| Networking | captive portal probe result |
+| Resilience | convergence time after random faults |
 
 ---
 
-## 6. Persyaratan Turunan
+## 6. Derived requirements
 
-Muncul sebagai konsekuensi desain dan tes, bukan fitur yang diminta:
+They come out of the design and the tests rather than being requested features:
 
-| # | Persyaratan | Asal |
+| # | Requirement | Origin |
 |---|---|---|
-| R1 | Batas memori keras untuk guest (memcg / job object) | uji tekanan memori |
-| R2 | Mode present debug: frame ditulis dari jalur present | probe P4 & CI headless |
-| R3 | Sink audio `null` yang tidak menggagalkan boot | CI tanpa kartu suara |
-| R4 | Flag `--inject <fault>` di binary | fault injection deterministik |
-| R5 | Checksum & tanda tangan image | fault gambar korup |
-| R6 | Snapshot hanya pada profil kompatibel, terikat skema + hash image+kernel+config | snapshot basi, snapshot pada mode akselerasi |
-| R14 | Tidak ada vsock di jalur wajib; kontrol lewat `hvc3` dan `crosvm_control` | M0 harus lulus di KVM dan WHPX |
-| R15 | Nomor kanal `hvc` adalah kontrak yang tidak berubah antar rilis | tes kontrak kanal |
-| R16 | Cold boot < 15 s menjadi angka yang diukur, bukan diasumsikan | gerbang L3 |
-| R17 | `serapis app shot` dan `--json` wajib ada di M1 | CI tanpa UI |
-| R7 | Klasifikasi setiap fault ke satu dari 5 hasil pemulihan | matriks pemulihan |
-| R8 | Konfirmasi eksplisit untuk intent guest → host | vektor `ACTION_VIEW` |
-| R9 | `cargo xtask gpu-probe` | diagnosa GPU |
+| R1 | Hard memory limit for the guest (memcg / job object) | memory pressure test |
+| R2 | Debug present mode: frames written from the present path | P4 probe and headless CI |
+| R3 | `null` audio sink that does not fail the boot | CI without a sound card |
+| R4 | `--inject <fault>` flag in the binary | deterministic fault injection |
+| R5 | Image checksums and signatures | corrupt image fault |
+| R6 | Snapshot only on compatible profiles, bound to schema + image+kernel+config hash | stale snapshot, snapshot on an accelerated mode |
+| R14 | No vsock on the required path; control through `hvc3` and `crosvm_control` | M0 has to pass on KVM and WHPX |
+| R15 | `hvc` channel numbers are a contract that does not change between releases | channel contract test |
+| R16 | Cold boot < 15 s becomes a measured figure, not an assumption | L3 gate |
+| R17 | `serapis app shot` and `--json` are required in M1 | CI without a UI |
+| R7 | Every fault classified into one of the 5 recovery outcomes | recovery matrix |
+| R8 | Explicit confirmation for guest → host intents | `ACTION_VIEW` vector |
+| R9 | `cargo xtask gpu-probe` | GPU diagnosis |
 
 ---
 
-## 7. Item Terbuka
+## 7. Open items
 
-Belum dirancang — Seksi 4:
+Not designed yet. Section 4:
 
-1. **Lisensi & kepatuhan** — crosvm/gfxstream/AOSP (Apache-2.0), kernel (GPLv2),
-   kewajiban publish source, NOTICE/atribusi.
-2. **Google layer** — MindTheGapps/OpenGApps sebagai redistribusi APK proprietary;
-   jalur sah untuk Play Services; jalur registrasi device uncertified.
-3. **Trademark "Android"** + CDD/CTS.
-4. **Model distribusi** — installer Windows, Flatpak/AppImage, unduh image saat
-   pertama jalan.
-5. **Model bisnis / open source posture** — GPLv3 pada komponen yang mungkin dipakai
-   ulang (mis. Waydroid) dan implikasi copyleft.
-6. **Kebijakan update** — kanal image, rollback, kompatibilitas snapshot.
+1. **License and compliance**: crosvm/gfxstream/AOSP (Apache-2.0), kernel (GPLv2), source
+   publication obligations, NOTICE/attribution.
+2. **Google layer**: MindTheGapps/OpenGApps as redistribution of proprietary APKs; a lawful
+   route for Play Services; the registration route for uncertified devices.
+3. **The "Android" trademark** + CDD/CTS.
+4. **Distribution model**: Windows installer, Flatpak/AppImage, image download on first run.
+5. **Business model / open source posture**: GPLv3 on components that may be reused (e.g.
+   Waydroid) and the copyleft implications.
+6. **Update policy**: image channels, rollback, snapshot compatibility.
 
-### 7.1 Pertanyaan teknis: status penutupan
+### 7.1 Technical questions: closure status
 
-Lima pertanyaan dari [riset prior art §6](../research/2026-12-01-prior-art.md) sudah ditinjau.
-Jawaban lengkap beserta mutu buktinya ada di
-[penutupan pertanyaan terbuka](../research/2026-12-01-open-questions.md).
+The five questions from [prior art research §6](../research/2026-12-01-prior-art.md) have
+been reviewed. The full answers, with the quality of the evidence, are in
+[open question closure](../research/2026-12-01-open-questions.md).
 
-| # | Pertanyaan | Status | Yang tersisa |
+| # | Question | Status | What is left |
 |---|---|---|---|
-| 1 | Apakah gfxstream bekerja di crosvm + WHPX? | **Belum ada bukti** di satu arah pun | M0 harus melaporkan hipotesis kegagalan mana yang terjadi (A–D), bukan "tidak jalan" |
-| 2 | Berapa biaya snapshot image Android 15? | **Turunan**: dump RAM ≈ ukuran RAM; total 4–10 GB adalah perkiraan | ukur di M4 bila crosvm mendukung grafis akselerasi |
-| 3 | Apakah artefak CI AOSP boleh didistribusikan ulang? | **Selesai**: jangan. Dasar = kewajiban GPL kernel, bukan ToS yang belum terbukti | build sendiri untuk M5 |
-| 4 | Apakah audio crosvm punya backend di Windows? | **Selesai**: ya, `win_audio` + Windows Core Audio, di dalam proses crosvm; capture juga ada | audit lisensi r8brain sebelum M5 |
-| 5 | Berapa latensi input-ke-frame di Windows? | **Belum terukur**: 25–60 ms adalah hipotesis | ukur p50/p95/max di M0 dengan pembanding emulator |
+| 1 | Does gfxstream work on crosvm + WHPX? | **No evidence in either direction** | M0 has to report which failure hypothesis occurred (A to D) instead of "it does not work" |
+| 2 | What does a snapshot of an Android 15 image cost? | **Derived**: RAM dump ≈ RAM size; 4-10 GB total is an estimate | measure in M4 if crosvm supports accelerated graphics |
+| 3 | May AOSP CI artifacts be redistributed? | **Closed**: no. The basis is the GPL obligation on the kernel, not an unproven ToS | build our own for M5 |
+| 4 | Does crosvm audio have a Windows backend? | **Closed**: yes, `win_audio` + Windows Core Audio, inside the crosvm process; capture exists too | audit the r8brain license before M5 |
+| 5 | What is the input-to-frame latency on Windows? | **Not measured**: 25-60 ms is a hypothesis | measure p50/p95/max in M0 with the emulator as a comparison |
 
 ---
 
-## 8. Riwayat
+## 8. History
 
-| Tanggal | Perubahan |
+| Date | Change |
 |---|---|
-| 2026-12-01 | Draf awal, Seksi 1–3 |
-| 2026-12-01 | Seksi 3 diperdalam: strategi tes 6 lapis + fault injection |
-| 2026-12-01 | Seksi 3.5–3.11: GPU probe ladder, matriks GPU, audio/input/storage/jaringan/keamanan |
+| 2026-12-01 | Initial draft, sections 1-3 |
+| 2026-12-01 | Section 3 expanded: 6-layer test strategy + fault injection |
+| 2026-12-01 | Sections 3.5-3.11: GPU probe ladder, GPU matrix, audio/input/storage/networking/security |
 ---
 
-## 9. Seksi 4 — Lisensi, Kepatuhan, Distribusi
+## 9. Section 4: licensing, compliance, distribution
 
-> Menggantikan daftar "Item Terbuka" di §7. Setiap poin di §7 dijawab di sini.
+> Replaces the "Open items" list in §7. Every item in §7 is answered here.
 
-### 9.1 Matriks lisensi komponen
+### 9.1 Component license matrix
 
-| Komponen | Lisensi | Kewajiban | Risiko |
+| Component | License | Obligation | Risk |
 |---|---|---|---|
-| AOSP (framework, ART, bionic, init, SurfaceFlinger) | **tidak seragam** — mayoritas Apache-2.0, sebagian BSD/MIT, sedikit GPL | pertahankan NOTICE + atribusi per file; boleh dimodifikasi & didistribusikan | rendah |
-| Kernel GKI | GPL-2.0-**only** | publikasikan source + config + patch; sediakan skrip build | sedang |
-| crosvm | BSD-3-Clause | atribusi | rendah |
-| gfxstream | Apache-2.0 | NOTICE | rendah |
-| Mesa / venus | MIT | atribusi | rendah |
-| QEMU (fallback Windows) | GPL-2.0 | source + penawaran tertulis; **hindari linkage in-process** | **tinggi** jika salah integrasi |
-| Waydroid (M4) | GPL-3.0 | copyleft penuh atas turunan | **tinggi** jika kode disalin |
-| crate Rust | MIT/Apache-2.0 ganda | atribusi | rendah |
-| r8brain (DLL resampler audio, Windows) | lisensi r8brain — **harus diaudit sebelum M5** | DLL ikut paket rilis; catat di NOTICE | rendah, belum diperiksa |
-| Image AOSP prebuilt | ikut lisensi per file | sama seperti AOSP | rendah |
-| Logo Serapis (kepala Bugdroid) | CC BY 3.0 | atribusi + tautan lisensi + penandaan perubahan (lihat `ATTRIBUTION.md`) | rendah |
-| **GApps (MindTheGapps/OpenGApps)** | **tidak ada lisensi yang memberi hak redistribusi** | tidak ada | **terlarang** |
-| **Play Store** | proprietary + ToS | — | **terlarang** untuk redistribusi |
-| **Widevine** | proprietary, lisensi per device | — | tidak bisa disertakan |
-| **libhoudini / libndk_translation** | proprietary | — | tidak bisa disertakan |
+| AOSP (framework, ART, bionic, init, SurfaceFlinger) | **not uniform**: mostly Apache-2.0, some BSD/MIT, a little GPL | keep NOTICE + per-file attribution; may be modified and distributed | low |
+| GKI kernel | GPL-2.0-**only** | publish source + config + patches; provide a build script | medium |
+| crosvm | BSD-3-Clause | attribution | low |
+| gfxstream | Apache-2.0 | NOTICE | low |
+| Mesa / venus | MIT | attribution | low |
+| QEMU (Windows fallback) | GPL-2.0 | source + written offer; **avoid in-process linkage** | **high** if integrated wrongly |
+| Waydroid (M4) | GPL-3.0 | full copyleft on derivatives | **high** if code is copied |
+| Rust crates | MIT/Apache-2.0 dual | attribution | low |
+| r8brain (audio resampler DLL, Windows) | the r8brain license, **must be audited before M5** | DLL ships in the release package; record it in NOTICE | low, not checked yet |
+| Prebuilt AOSP image | per-file licenses apply | same as AOSP | low |
+| Serapis logo (Bugdroid head) | CC BY 3.0 | attribution + license link + change marking (see `ATTRIBUTION.md`) | low |
+| **GApps (MindTheGapps/OpenGApps)** | **no license grants redistribution rights** | none | **forbidden** |
+| **Play Store** | proprietary + ToS | n/a | **forbidden** for redistribution |
+| **Widevine** | proprietary, per-device license | n/a | cannot be included |
+| **libhoudini / libndk_translation** | proprietary | n/a | cannot be included |
 
-Catatan penting: **AOSP bukan satu lisensi.** Setiap file membawa header sendiri. Aturan praktis: kepatuhan dinilai per file, bukan per repo. Ini yang membuat "AOSP itu Apache-2.0" menjadi penyederhanaan yang berbahaya.
+Important note: **AOSP is not one license.** Each file carries its own header. The practical
+rule: judge compliance per file, not per repo. That is what makes "AOSP is Apache-2.0" a
+dangerous simplification.
 
-### 9.2 Tiga zona risiko
+### 9.2 Three risk zones
 
-| Zona | Isi | Aturan |
+| Zone | Contents | Rule |
 |---|---|---|
-| **Aman** | AOSP, crosvm, gfxstream, Mesa, crate Rust | distribusi bebas; cukup atribusi & NOTICE |
-| **Wajib patuh** | kernel GPL-2.0, QEMU GPL-2.0, Waydroid GPL-3.0 | source wajib tersedia; **proses terpisah, bukan linkage** |
-| **Terlarang untuk didistribusikan** | GApps, Play Store, Widevine, translator ARM | jangan pernah masuk paket unduhan |
+| **Safe** | AOSP, crosvm, gfxstream, Mesa, Rust crates | free to distribute; attribution and NOTICE are enough |
+| **Must comply** | GPL-2.0 kernel, GPL-2.0 QEMU, GPL-3.0 Waydroid | source must be available; **separate process, not linkage** |
+| **Forbidden to distribute** | GApps, Play Store, Widevine, ARM translators | never go into a download package |
 
-GPL-2.0 pada kernel tidak "menular" ke ART/bionic karena keduanya proses userspace terpisah — batas yang sama yang membuat Android sendiri legal. Tetapi **memodifikasi kernel lalu menyembunyikan patch-nya adalah pelanggaran**, dan itu satu-satunya bagian proyek ini yang benar-benar berisiko.
+The GPL-2.0 on the kernel does not "infect" ART/bionic because both are separate userspace
+processes, the same boundary that makes Android itself lawful. But **modifying the kernel and
+then hiding the patches is a violation**, and that is the one part of this project with real
+risk.
 
-### 9.3 Keputusan hukum (L1–L8)
+### 9.3 Legal decisions (L1-L8)
 
-| # | Keputusan | Konsekuensi |
+| # | Decision | Consequence |
 |---|---|---|
-| L1 | **Tidak pernah mendistribusikan GApps.** Image inti bebas Google. Varian "BYO-Play" dibuat **oleh pengguna** dengan skrip yang disediakan | menghilangkan risiko copyright terbesar |
-| L2 | Kernel source + config + patch dipublikasikan di repo yang sama, dengan skrip build reproducible | memenuhi GPL-2.0 |
-| L3 | QEMU dan Waydroid dijalankan sebagai **proses terpisah** dengan IPC, tidak di-link | menghindari pertanyaan derivative work |
-| L4 | Produk tidak memakai kata "Android" di nama; deskripsi memakai bentuk nominatif ("menjalankan aplikasi Android") | trademark Google |
-| L5 | Image, kernel, dan installer bertanda tangan; tolak unsigned | integritas update |
-| L6 | Fitur yang tidak didukung (banking/Integrity, VPN, Widevine L1) dinyatakan eksplisit di UI dan FAQ | mengurangi klaim & keluhan |
-| L7 | Tidak ada telemetri. Play Services hanya aktif jika pengguna memilih varian BYO | privasi |
-| L8 | Patch ke crosvm/gfxstream di-upstream-kan | mengurangi beban maintenance, bukan sekadar sopan santun |
+| L1 | **Never distribute GApps.** The core image is Google-free. The "BYO-Play" variant is built **by the user** with a provided script | removes the biggest copyright risk |
+| L2 | Kernel source + config + patches published in the same repo, with a reproducible build script | satisfies GPL-2.0 |
+| L3 | QEMU and Waydroid run as **separate processes** over IPC, not linked | avoids derivative work questions |
+| L4 | The product does not use the word "Android" in its name; descriptions use the nominative form ("runs Android apps") | Google trademark |
+| L5 | Images, kernel, and installer are signed; unsigned builds are rejected | update integrity |
+| L6 | Unsupported features (banking/Integrity, VPN, Widevine L1) are stated explicitly in the UI and the FAQ | reduces claims and complaints |
+| L7 | No telemetry. Play Services are active only if the user picks the BYO variant | privacy |
+| L8 | Patches to crosvm/gfxstream go upstream | reduces maintenance load rather than being a courtesy |
 
-L8 bukan urusan hukum tapi operasional: fork jangka panjang dari proyek yang aktif berarti Anda memikul divergensi selamanya. Upstream lebih murah.
+L8 is operational rather than legal: a long lived fork of an active project means carrying
+the divergence forever. Upstreaming is cheaper.
 
-### 9.4 Distribusi
+### 9.4 Distribution
 
 **Windows**
 
-| Keputusan | Pilihan | Alasan |
+| Decision | Choice | Reason |
 |---|---|---|
-| Format | MSI atau installer kustom | MSIX menyulitkan instalasi komponen VM & driver-less config |
-| Signing | sertifikat code signing (OV cukup, EV lebih cepat) | SmartScreen memblokir unsigned |
-| Privilege | UAC **hanya saat enable fitur Windows Hypervisor Platform**; setelah itu user-level | pengalaman instalasi |
-| Ukuran | installer < 50 MB, image diunduh saat pertama jalan | hindari unduhan 3 GB di awal |
+| Format | MSI or a custom installer | MSIX makes installing VM components and driver-less config hard |
+| Signing | code signing certificate (OV is enough, EV clears faster) | SmartScreen blocks unsigned binaries |
+| Privilege | UAC **only when enabling the Windows Hypervisor Platform feature**; user-level after that | install experience |
+| Size | installer < 50 MB, image downloaded on first run | avoid a 3 GB download up front |
 
-Pemeriksaan prasyarat harus di depan, bukan saat launch: Hyper-V/WHPX aktif, VT-x di BIOS, virtualisasi tidak dimatikan oleh antivirus.
+The prerequisite check belongs up front, not at launch: Hyper-V/WHPX enabled, VT-x in the
+BIOS, virtualization not disabled by antivirus.
 
 **Linux**
 
-| Format | v1? | Catatan |
+| Format | v1? | Notes |
 |---|---|---|
-| .deb / .rpm | ✅ | akses `/dev/kvm` langsung; paling sedikit gesekan |
-| AppImage | ✅ | tanpa instalasi, cocok untuk uji coba |
-| Flatpak | ⏳ ditunda | sandbox memblokir `/dev/kvm`; butuh `--device=all` yang justru melemahkan sandbox |
+| .deb / .rpm | ✅ | direct `/dev/kvm` access; least friction |
+| AppImage | ✅ | no installation, good for trying it out |
+| Flatpak | ⏳ deferred | the sandbox blocks `/dev/kvm`; it needs `--device=all`, which weakens the sandbox |
 
-**Pengiriman image**
+**Image delivery**
 
-- Ukuran 1,5–3 GB. Unduhan resumable, verifikasi SHA-256 **dan** tanda tangan ed25519.
-- Delta update (bsdiff/zstd) agar update bulanan tidak berarti 3 GB lagi.
-- Ekspektasi di-set di UI: "unduh sekali, ±2 GB".
+- 1.5-3 GB. Resumable download, SHA-256 verification **and** an ed25519 signature.
+- Delta updates (bsdiff/zstd) so a monthly update does not mean another 3 GB.
+- Expectations set in the UI: "download once, ±2 GB".
 
-### 9.5 Update & pemeliharaan — biaya yang paling sering diabaikan
+### 9.5 Updates and maintenance: the cost most often ignored
 
-Android mengeluarkan **bulletin keamanan bulanan**. Menjadi pemilik lapisan kompatibilitas berarti menjadi pemilik tanggung jawab patch: setiap bulan image harus di-rebuild, diuji, dan dirilis. Dengan image prebuilt, itu **±1 hari kerja per bulan**. Ini bukan opsional; tanpanya produk Anda menjadi basis serangan yang menua.
+Android ships a **monthly security bulletin**. Owning a compatibility layer means owning the
+patch responsibility: every month the image has to be rebuilt, tested, and released. With
+prebuilt images that is **±1 working day per month**. It is not optional; without it the
+product becomes an aging attack surface.
 
-| Kanal | Isi | Rollback |
+| Channel | Contents | Rollback |
 |---|---|---|
-| stable | diuji penuh, mingguan | simpan 1 image sebelumnya |
-| beta | nightly | — |
+| stable | fully tested, weekly | keep 1 previous image |
+| beta | nightly | n/a |
 
-Matriks kompatibilitas **supervisor ↔ kernel ↔ image** harus eksplisit dan diuji (R6). Update image yang mengubah ABI kernel wajib menolak supervisor lama, bukan crash.
+The **supervisor ↔ kernel ↔ image** compatibility matrix has to be explicit and tested (R6).
+An image update that changes the kernel ABI has to reject the old supervisor, not crash.
 
-### 9.6 Privasi
+### 9.6 Privacy
 
-- Tidak ada telemetri. Tidak ada analytics SDK.
-- Data pengguna (file, clipboard, akun) tetap lokal. Clipboard dua arah didokumentasikan sebagai fitur yang bisa dimatikan.
-- Jika pengguna memilih varian BYO-Play, data mengalir ke Google atas pilihan mereka — dinyatakan di UI, bukan disembunyikan.
-- Kebijakan privasi singkat wajib ada sebelum rilis publik, karena aplikasi ini melihat file pribadi.
+- No telemetry. No analytics SDK.
+- User data (files, clipboard, accounts) stays local. Two-way clipboard is documented as a
+  feature that can be turned off.
+- If the user picks the BYO-Play variant, data flows to Google by their choice, stated in the
+  UI instead of hidden.
+- A short privacy policy is required before a public release, because this application sees
+  personal files.
 
-### 9.7 Wajib dikonsultasikan ke pengacara (jangan diputuskan sendiri)
+### 9.7 Take these to a lawyer (do not decide alone)
 
-1. **GApps** — bahkan skrip "pengguna membuat sendiri" punya nuansa di yurisdiksi tertentu.
-2. **Paten codec** — H.264/HEVC punya pool paten terpisah dari lisensi kode. Ini alasan R10 di bawah.
-3. **Trademark** — batas "nominative fair use" berbeda antar negara.
-4. **Distribusi di Uni Eropa** — kewajiban konsumen & GDPR jika ada akun/telemetri.
+1. **GApps**: even a "user builds it themselves" script has nuances in some jurisdictions.
+2. **Codec patents**: H.264/HEVC have patent pools separate from the code license. This is
+   the reason for R10 below.
+3. **Trademarks**: the limits of "nominative fair use" differ between countries.
+4. **Distribution in the European Union**: consumer obligations and GDPR if there are
+   accounts or telemetry.
 
-### 9.8 Persyaratan turunan tambahan
+### 9.8 Additional derived requirements
 
-| # | Persyaratan | Asal |
+| # | Requirement | Origin |
 |---|---|---|
-| R10 | Decode video di-offload ke codec hardware host (virtio-video), bukan codec software AOSP | paten + performa |
-| R11 | Image inti bebas Google; varian BYO-Play dibuat pengguna lewat skrip | L1 |
-| R12 | Kernel source + config + skrip build dipublikasikan | L2 |
-| R13 | Matriks kompatibilitas supervisor/kernel/image ditegakkan saat startup | 9.5 |
+| R10 | Offload video decoding to the host hardware codec (virtio-video) instead of AOSP software codecs | patents + performance |
+| R11 | Google-free core image; users build the BYO-Play variant with a script | L1 |
+| R12 | Kernel source + config + build script published | L2 |
+| R13 | Supervisor/kernel/image compatibility matrix enforced at startup | 9.5 |
 
-R10 menarik: ia menyelesaikan tiga masalah sekaligus — beban CPU, kualitas video, dan eksposur paten codec software.
+R10 is worth the effort because it settles three problems at once: CPU load, video quality,
+and exposure to software codec patents.
 
-### 9.9 Keputusan proyek (ditetapkan 2026-12-01)
+### 9.9 Project decisions (settled 2026-12-01)
 
-| Keputusan | Nilai | Konsekuensi |
+| Decision | Value | Consequence |
 |---|---|---|
-| Lisensi proyek | **Apache-2.0** | lihat [ADR-0002](../adr/0002-license-apache-2.0.md) |
-| Monetisasi | **Gratis** | tidak ada lisensi komersial dan tidak ada tier berbayar; biaya CDN image ditanggung maintainer |
-| Target pengguna pertama | **Developer**, lalu pengguna biasa | lihat [ADR-0003](../adr/0003-developer-first.md); M1 mendapat jembatan developer, M2 turun prioritas |
-| Jalur BYO-Play | **A untuk v1** — murni bebas-Google; opsi B dievaluasi setelah M5 | lihat §9.10 |
+| Project license | **Apache-2.0** | see [ADR-0002](../adr/0002-license-apache-2.0.md) |
+| Monetization | **Free** | no commercial license and no paid tier; image CDN cost is carried by the maintainer |
+| First target user | **Developer**, then ordinary users | see [ADR-0003](../adr/0003-developer-first.md); M1 gets the developer bridge, M2 drops in priority |
+| BYO-Play route | **A for v1**, fully Google-free; option B is evaluated after M5 | see §9.10 |
 
-### 9.10 Keputusan: jalur BYO-Play
+### 9.10 Decision: the BYO-Play route
 
-**Definisi.** BYO-Play (*Bring Your Own Play*) berarti proyek tidak pernah mendistribusikan
-komponen Google. Image yang diunduh murni AOSP. Pengguna yang menginginkan aplikasi
-komersial menambahkan Play Services sendiri, di mesinnya sendiri, memakai skrip yang
-disediakan proyek.
+**Definition.** BYO-Play (*Bring Your Own Play*) means the project never distributes Google
+components. The downloaded image is pure AOSP. Users who want commercial apps add Play
+Services themselves, on their own machine, using a script the project provides.
 
-**Kenapa ini keputusan, bukan detail.** Play Services dan Play Store adalah milik Google
-dan tidak ada lisensi yang memberi hak redistribusi. Menyertakannya di installer adalah
-pelanggaran hak cipta (lihat §9.1). Tetapi tanpa Play Services, aplikasi komersial tidak
-berjalan — jadi pilihan ini menentukan siapa yang bisa memakai Serapis.
+**Why this is a decision and not a detail.** Play Services and the Play Store belong to
+Google and no license grants redistribution rights. Bundling them in the installer is
+copyright infringement (see §9.1). Without Play Services, commercial apps do not run, so this
+choice decides who can use Serapis.
 
-| Opsi | Yang diunduh pengguna | App komersial | Risiko hukum |
+| Option | What the user downloads | Commercial apps | Legal risk |
 |---|---|---|---|
-| **A. Murni bebas-Google** | AOSP bersih | tidak | nol |
-| **B. Skrip BYO-Play** | AOSP bersih + skrip; pengguna menjalankannya sendiri | ya, setelah langkah tambahan | rendah–menengah |
-| **C. GApps di installer** | AOSP + Google | ya | **pelanggaran — ditolak L1** |
+| **A. Pure Google-free** | clean AOSP | no | none |
+| **B. BYO-Play script** | clean AOSP + script; the user runs it | yes, after extra steps | low to medium |
+| **C. GApps in the installer** | AOSP + Google | yes | **infringement, rejected by L1** |
 
-**Keputusan (2026-12-01): A untuk v1**, dengan B ditinjau setelah M5. Alasannya mengikuti
-D9: developer menguji APK-nya sendiri dan tidak membutuhkan Play Store. Menunda B menjaga
-jalur kritis bebas dari risiko hukum selama fase yang paling tidak pasti. B dapat
-ditambahkan belakangan sebagai skrip terpisah tanpa mengubah arsitektur.
+**Decision (2026-12-01): A for v1**, with B reviewed after M5. The reasoning follows D9:
+developers test their own APKs and do not need the Play Store. Deferring B keeps the critical
+path free of legal risk during the least certain phase. B can be added later as a separate
+script without changing the architecture.
 
-Konsekuensi yang diterima: selama v1, aplikasi yang bergantung pada Play Services
-(WhatsApp, Instagram, aplikasi marketplace) **tidak akan berjalan**. Ini dinyatakan di UI
-dan FAQ, sesuai L6 — bukan ditemukan pengguna sendiri. Bila B diadopsi kemudian, ia masuk
-sebagai varian image terpisah, bukan sebagai bagian dari image inti, dan tidak pernah
-menjadi berkas yang diunduh dari server proyek.
+Accepted consequence: during v1, apps that depend on Play Services (WhatsApp, Instagram,
+marketplace apps) **will not run**. This is stated in the UI and the FAQ per L6, so users do
+not discover it on their own. If B is adopted later it arrives as a separate image variant
+rather than as part of the core image, and never as a file downloaded from the project
+server.
 
 ---
 
-## 10. Riwayat (lanjutan)
+## 10. History (continued)
 
-| Tanggal | Perubahan |
+| Date | Change |
 |---|---|
-| 2026-12-01 | Seksi 4: matriks lisensi, zona risiko, L1–L8, distribusi, kebijakan update, privasi, R10–R13 |
-| 2026-12-01 | **v0.3:** §9.9 ditetapkan (Apache-2.0, gratis, developer lebih dulu); §9.10 membuka pertanyaan BYO-Play; urutan eksekusi M0→M1→M3→M4→M5; M1 mendapat jembatan developer |
-| 2026-12-01 | **v0.4:** §9.10 ditetapkan — v1 murni bebas-Google, opsi BYO-Play ditinjau setelah M5. Tidak ada keputusan proyek yang tersisa terbuka |
-| 2026-12-01 | **v0.5:** riset prior art sembilan proyek; kanal kontrol pindah ke `hvc` (ADR-0004); snapshot jadi mode terpisah (ADR-0005); kontrak cli/API/properti boot/profil ditetapkan; R14–R17 |
-| 2026-12-01 | **v0.6:** §7.1 ditutup — audio Windows terverifikasi (`win_audio`, Core Audio, capture ada), redistribusi artefak CI AOSP dinyatakan terlarang atas dasar GPL kernel, ukuran snapshot diturunkan bukan dikutip, latensi tetap hipotesis; r8brain masuk matriks lisensi §9.1 |
-| 2026-12-01 | **v0.7:** rencana eksekusi M0–M5 ditulis di `docs/plans/` (M0/M1 rinci, M2–M5 garis besar); shell memakai egui ([ADR-0006](../adr/0006-shell-egui.md)); kepemilikan jendela guest diputuskan di M1 ([ADR-0007](../adr/0007-window-ownership.md)); kerangka workspace dan CI dasar ditambahkan |
+| 2026-12-01 | Section 4: license matrix, risk zones, L1-L8, distribution, update policy, privacy, R10-R13 |
+| 2026-12-01 | **v0.3:** §9.9 settled (Apache-2.0, free, developers first); §9.10 opens the BYO-Play question; execution order M0→M1→M3→M4→M5; M1 gets the developer bridge |
+| 2026-12-01 | **v0.4:** §9.10 settled: v1 is fully Google-free, the BYO-Play option is reviewed after M5. No project decisions remain open |
+| 2026-12-01 | **v0.5:** prior art research on nine projects; control channel moves to `hvc` (ADR-0004); snapshot becomes a separate mode (ADR-0005); cli/API/boot property/profile contracts settled; R14-R17 |
+| 2026-12-01 | **v0.6:** §7.1 closed: Windows audio verified (`win_audio`, Core Audio, capture present), redistribution of AOSP CI artifacts declared forbidden on the basis of the kernel GPL, snapshot size derived rather than quoted, latency still a hypothesis; r8brain added to the license matrix §9.1 |
+| 2026-12-01 | **v0.7:** M0-M5 execution plans written in `docs/plans/` (M0/M1 detailed, M2-M5 outline); the shell uses egui ([ADR-0006](../adr/0006-shell-egui.md)); guest window ownership decided in M1 ([ADR-0007](../adr/0007-window-ownership.md)); workspace skeleton and basic CI added |

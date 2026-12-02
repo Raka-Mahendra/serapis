@@ -1,81 +1,83 @@
-# Rencana M3 — Per-app windows
+# M3 plan: per-app windows
 
-> **Status: garis besar + satu prototipe wajib.** Isi teknis M3 bergantung pada hasil M1 —
-> khususnya keputusan ADR-0007 (kepemilikan jendela). Angka di sini belum diverifikasi.
+> **Status: outline plus one mandatory prototype.** The technical content of M3 depends on
+> the M1 result, in particular the ADR-0007 decision (window ownership). The numbers here
+> are not verified.
 
-**Tujuan:** tiga aplikasi berjalan sebagai tiga jendela native yang bisa di-snap, di-minimize,
-dan ditutup secara terpisah — bukan satu jendela berisi seluruh Android.
+**Goal:** three apps run as three native windows that can be snapped, minimised, and closed
+separately, instead of one window holding all of Android.
 
-**Durasi perkiraan:** 6–8 minggu, part-time, setelah M1 stabil.
+**Estimated duration:** 6-8 weeks, part time, after M1 stabilises.
 
 ---
 
-## 1. Syarat masuk
+## 1. Entry requirements
 
-| Syarat | Alasan |
+| Requirement | Reason |
 |---|---|
-| M1 ditutup dengan bukti penerimaan | M3 menumpuk bug di dua lapisan bila M1 belum stabil |
-| ADR-0007 berstatus Diterima | menentukan bagaimana surface ditempel |
-| Supervisor stabil 2 jam tanpa restart paksa | M3 menambah satu lapisan lifecycle lagi |
-| Guest Agent punya `launchApp` dan `stopApp` | M3 memperluasnya, bukan memulai dari nol |
+| M1 closed with acceptance evidence | M3 stacks bugs across two layers if M1 is not stable |
+| ADR-0007 is Accepted | it determines how surfaces are attached |
+| The supervisor runs for 2 hours without a forced restart | M3 adds another lifecycle layer |
+| The Guest Agent has `launchApp` and `stopApp` | M3 extends them instead of starting from zero |
 
-## 2. Yang dibangun
+## 2. What gets built
 
-`WindowBridge` adalah **system app** di guest yang memegang `SurfaceControl` dan
-`ActivityTaskManager`. Satu task = satu surface = satu jendela host. Sengaja tidak memakai
-hook framework (pendekatan B ditolak di dokumen desain §1) dan tidak memakai XWayland-style
-redirection.
+`WindowBridge` is a system app in the guest that holds `SurfaceControl` and
+`ActivityTaskManager`. One task equals one surface equals one host window. It deliberately
+does not use framework hooks (approach B was rejected in design document §1) and does not
+use XWayland-style redirection.
 
-| Komponen | Tanggung jawab | Crate/modul |
+| Component | Responsibility | Crate/module |
 |---|---|---|
-| `WindowBridge` (guest) | daftar task, ambil surface, laporkan perubahan | `guest/window-bridge` |
-| `TaskRegistry` (host) | peta `taskId` → jendela host | `serapis-shell::tasks` |
+| `WindowBridge` (guest) | task list, surface access, change reports | `guest/window-bridge` |
+| `TaskRegistry` (host) | maps `taskId` → host window | `serapis-shell::tasks` |
 | `WindowCommand` | `create`, `resize`, `focus`, `close` | `serapis-agent-protocol::window` |
-| Sinkronisasi lifecycle | `onStop`/`onResume` ↔ fokus dan visibilitas jendela | `serapis-supervisor` |
+| Lifecycle sync | `onStop`/`onResume` ↔ focus and window visibility | `serapis-supervisor` |
 
-## 3. Daftar tugas
+## 3. Task list
 
-| # | Tugas | Perkiraan | Bukti selesai |
+| # | Task | Estimate | Completion evidence |
 |---|---|---|---|
-| 1 | Prototipe `WindowBridge`: satu task, satu surface, satu jendela | 2 mgg | satu app tampil di jendela terpisah |
-| 2 | `TaskRegistry` + pembuatan jendela dinamis di `eframe` | 1 mgg | tiga app = tiga jendela |
-| 3 | Sinkronisasi fokus ↔ `onResume` | 1 mgg | app yang difokuskan menerima input |
-| 4 | Resize dan DPI per jendela | 1 mgg | window snap tidak merusak layout app |
-| 5 | Penutupan jendela = `stopApp`, bukan `kill` proses | 3 hari | task hilang dari `app list --json` |
-| 6 | Notifikasi: satu app, satu ikon taskbar | 1 mgg | ikon taskbar berbeda per app |
-| 7 | Uji stres: 8 jendela, 30 menit | 1 mgg | tidak ada kebocoran surface di `dumpsys SurfaceFlinger` |
-| 8 | Penerimaan M3 | 3 hari | berkas bukti |
+| 1 | `WindowBridge` prototype: one task, one surface, one window | 2 wks | one app appears in a separate window |
+| 2 | `TaskRegistry` plus dynamic window creation in `eframe` | 1 wk | three apps, three windows |
+| 3 | Focus sync ↔ `onResume` | 1 wk | the focused app receives input |
+| 4 | Resize and per-window DPI | 1 wk | window snapping does not break the app layout |
+| 5 | Closing a window calls `stopApp`, not a process `kill` | 3 days | the task disappears from `app list --json` |
+| 6 | Notifications: one app, one taskbar icon | 1 wk | each app has a different taskbar icon |
+| 7 | Stress test: 8 windows, 30 minutes | 1 wk | no surface leak in `dumpsys SurfaceFlinger` |
+| 8 | M3 acceptance | 3 days | evidence file |
 
-## 4. Syarat keluar
+## 4. Exit requirements
 
-| Gate | Syarat |
+| Gate | Requirement |
 |---|---|
-| Tiga jendela | tiga app terbuka bersamaan, masing-masing bisa di-snap |
-| Lifecycle | menutup jendela memanggil `onStop` di guest, bukan mematikan VM |
-| Fokus | keyboard masuk ke jendela yang difokuskan, tanpa event nyasar |
-| Stabilitas | 8 jendela selama 30 menit tanpa kebocoran surface |
-| Tidak ada regresi | uji penerimaan M1 tetap lulus |
+| Three windows | three apps open at once, each can be snapped |
+| Lifecycle | closing a window calls `onStop` in the guest instead of killing the VM |
+| Focus | the keyboard goes to the focused window with no stray events |
+| Stability | 8 windows for 30 minutes without a surface leak |
+| No regressions | the M1 acceptance tests still pass |
 
-## 5. Pertanyaan yang harus dijawab prototipe
+## 5. Questions the prototype must answer
 
-1. Apakah `SurfaceControl` bisa menyerahkan surface task yang **sudah berjalan** tanpa
-   me-restart activity? Bila tidak, M3 butuh `launchApp` ulang per jendela dan itu harus
-   ditulis sebagai keterbatasan.
-2. Apakah satu surface bisa ditampilkan di dua jendela host (mis. layar utama dan sekunder)?
-3. Berapa biaya memori per jendela tambahan?
+1. Can `SurfaceControl` hand over the surface of a task that is already running without
+   restarting the activity? If not, M3 needs a fresh `launchApp` per window and that has to
+   be written down as a limitation.
+2. Can one surface be shown in two host windows (for example primary and secondary
+   displays)?
+3. What is the memory cost of each extra window?
 
-Jawaban dicatat di berkas bukti prototipe sebelum tugas 2 dimulai.
+Answers go in the prototype evidence file before task 2 starts.
 
-## 6. Risiko
+## 6. Risks
 
-| Risiko | Dampak | Mitigasi |
+| Risk | Impact | Mitigation |
 |---|---|---|
-| `SurfaceControl` adalah API internal yang berubah antar versi | M3 rapuh | pin ke satu build image; uji ulang saat build naik |
-| IME di jendela ganda | input tidak sampai ke app yang benar | uji sebelum tugas 4 |
-| Sinkronisasi lifecycle salah | app berhenti saat jendela lain difokuskan | tes kontrak `onStop`/`onResume` |
+| `SurfaceControl` is an internal API that changes between versions | M3 is fragile | pin to one image build; retest when the build moves |
+| IME across two windows | input does not reach the right app | test before task 4 |
+| Wrong lifecycle sync | an app stops when another window is focused | contract tests for `onStop`/`onResume` |
 
-## 7. Riwayat revisi
+## 7. Revision history
 
-| Tanggal | Perubahan | Alasan |
+| Date | Change | Reason |
 |---|---|---|
-| 2026-12-01 | Garis besar awal | menandai ketergantungan pada ADR-0007 |
+| 2026-12-01 | Initial outline | marks the dependency on ADR-0007 |

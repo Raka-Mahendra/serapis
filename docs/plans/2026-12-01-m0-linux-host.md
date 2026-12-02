@@ -1,41 +1,40 @@
-# Host Linux untuk M0
+# Linux host for M0
 
-Tugas 1–8 M0 hanya berjalan di Linux: membangun crosvm, menjalankan Cuttlefish, dan mengukur
-gfxstream di KVM. Berkas ini menjelaskan host seperti apa yang dibutuhkan, cara memeriksanya,
-dan cara memindahkan pekerjaan ke sana.
+Tasks 1-8 of M0 run only on Linux: building crosvm, running Cuttlefish, and measuring
+gfxstream on KVM. This file describes the host that is needed, how to check it, and how to
+move the work there.
 
-Berkas ini bukan rencana milestone. Rencana tetap di
-[2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md); dokumen ini hanya menjawab
-"mesinnya harus seperti apa".
+This file is not a milestone plan. The plan stays in
+[2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md); this document only answers
+"what should the machine look like".
 
-## 1. Kriteria minimum
+## 1. Minimum requirements
 
-| Syarat | Periksa | Bila gagal |
+| Requirement | Check | If it fails |
 |---|---|---|
-| x86_64 | `uname -m` | M0 dan v1 tidak mendukung arsitektur lain |
-| `/dev/kvm` bisa dibaca-tulis | `test -r /dev/kvm && test -w /dev/kvm && echo ok` | aktifkan VT-x/AMD-V; bila ini VM, aktifkan nested virtualization |
-| RAM ≥ 16 GB | `free -g` | turunkan `--mem` guest ke 2048 dan catat sebagai keterbatasan |
-| Disk bebas ≥ 60 GB | `df -h .` | pindahkan `run/` ke disk lain |
-| `git`, `curl`, `python3` | `--version` masing-masing | pasang lewat paket distro |
-| `adb` | `adb version` | paket `adb` (Debian/Ubuntu) atau `android-tools` (Fedora/Arch) |
-| Desktop dengan GPU untuk Tugas 8 | sesi grafis aktif | host tanpa GPU tetap bisa Tugas 2–7, tetapi **tidak** membuktikan gfxstream |
+| x86_64 | `uname -m` | M0 and v1 do not support other architectures |
+| `/dev/kvm` readable and writable | `test -r /dev/kvm && test -w /dev/kvm && echo ok` | enable VT-x/AMD-V; if this is a VM, enable nested virtualization |
+| RAM ≥ 16 GB | `free -g` | lower the guest `--mem` to 2048 and record it as a limitation |
+| Free disk ≥ 60 GB | `df -h .` | move `run/` to another disk |
+| `git`, `curl`, `python3` | `--version` for each | install from the distro packages |
+| `adb` | `adb version` | the `adb` package (Debian/Ubuntu) or `android-tools` (Fedora/Arch) |
+| A desktop with a GPU for Task 8 | an active graphical session | a host without a GPU can still do Tasks 2-7 but does not prove gfxstream |
 
-Baris terakhir adalah turunan, bukan kutipan: Tugas 8 mengukur fps aplikasi GLES dan
-membuktikan jendela tidak hitam, dan keduanya mustahil tanpa GPU dan display. Cloud VM tanpa
-GPU karena itu hanya memindahkan sebagian M0, bukan seluruhnya.
+The last row follows from the others rather than quoting them: Task 8 measures the fps of a
+GLES app and proves the window is not black, and neither is possible without a GPU and a
+display. A cloud VM without a GPU therefore covers only part of M0.
 
-## 2. Pilihan host
+## 2. Host options
 
-| Pilihan | Cocok untuk | Catatan |
+| Option | Good for | Notes |
 |---|---|---|
-| Laptop/desktop Linux fisik | seluruh M0 | paling sedikit kejutan; GPU dan display sudah ada |
-| VM di atas hypervisor yang mendukung nested virtualization | Tugas 1–8 bila GPU diteruskan | periksa `/dev/kvm` **di dalam** VM, bukan di host |
-| Cloud VM tanpa GPU | Tugas 2–7 saja | Tugas 8 dan 11 tidak bisa diselesaikan; jangan klaim gate dari sini |
-| WSL2 | tidak dipakai | nested virtualization untuk WSL2 menuntut Windows 11; mesin saat ini Windows 10 |
+| Physical Linux laptop or desktop | the whole of M0 | fewest surprises; the GPU and display are already there |
+| A VM on a hypervisor with nested virtualization | Tasks 1-8 if the GPU is passed through | check `/dev/kvm` inside the VM, not on the host |
+| Cloud VM without a GPU | Tasks 2-7 only | Tasks 8 and 11 cannot be completed; do not claim the gate from here |
+| WSL2 | not used | nested virtualization for WSL2 requires Windows 11; the current machine is Windows 10 |
 
-Ketersediaan nested virtualization di penyedia cloud berubah dan **belum diverifikasi** untuk
-proyek ini. Satu-satunya bukti yang berlaku adalah `/dev/kvm` bisa dibuka di dalam mesin yang
-akan dipakai.
+Nested virtualization availability at cloud providers changes and is not verified for this
+project. The only valid evidence is `/dev/kvm` opening inside the machine that will be used.
 
 ## 3. Bootstrap
 
@@ -45,42 +44,42 @@ cd ~/serapis
 ./tools/m0/preflight-linux.sh
 ```
 
-Skrip itu tidak mengubah sistem. Ia mencetak `ok`, `GAGAL`, atau `catat` per syarat, lalu
-mencetak perintah perbaikan untuk Debian/Ubuntu, Fedora, dan Arch. Ulangi sampai keluar 0.
+The script does not change the system. It prints `ok`, `GAGAL`, or `catat` per requirement,
+then prints the fix commands for Debian/Ubuntu, Fedora, and Arch. Repeat until it exits 0.
 
-Setelah itu:
+After that:
 
 ```bash
 cargo xtask ci
 ```
 
-Yang diharapkan: `fmt`, `clippy`, tes, dan pemeriksaan dokumentasi semuanya lulus. Bila gagal
-di sini, kegagalannya berasal dari scaffold atau toolchain, bukan dari M0 — perbaiki dulu.
+Expected: `fmt`, `clippy`, tests, and the documentation checks all pass. If this fails, the
+failure comes from the scaffold or the toolchain rather than M0, so fix it first.
 
-## 4. Memindahkan pekerjaan
+## 4. Moving the work
 
-| Hal | Cara |
+| Item | How |
 |---|---|
-| Repositori | `git clone` di host Linux; jangan menyalin `target/` dari Windows |
-| Image Cuttlefish | unduh langsung di host Linux dari <https://ci.android.com>; catat build ID |
-| Berkas bukti | ditulis di host Linux, lalu di-commit dan di-push dari sana |
-| Angka | hanya angka yang dihasilkan host ini yang boleh ditulis sebagai angka proyek |
+| Repository | `git clone` on the Linux host; do not copy `target/` from Windows |
+| Cuttlefish image | download it directly on the Linux host from <https://ci.android.com>; record the build ID |
+| Evidence files | written on the Linux host, then committed and pushed from there |
+| Numbers | only numbers produced by this host may be recorded as project numbers |
 
-Berkas besar tidak masuk git: `run/` sudah di-ignore, dan `*.img`, `*.qcow2`, `*.iso`, `*.log`
-juga.
+Large files stay out of git: `run/` is already ignored, and so are `*.img`, `*.qcow2`,
+`*.iso`, `*.log`.
 
-## 5. Urutan setelah host siap
+## 5. Order once the host is ready
 
-1. `./tools/m0/preflight-linux.sh` keluar 0.
-2. `cargo xtask ci` lulus.
-3. Tugas 1: bekukan crosvm, rekam `crosvm run --help`, tulis `docs/reference/crosvm-flags.md`.
-4. Tugas 2: baseline Cuttlefish; simpan satu baris argv crosvm yang terbukti boot.
+1. `./tools/m0/preflight-linux.sh` exits 0.
+2. `cargo xtask ci` passes.
+3. Task 1: pin crosvm, record `crosvm run --help`, write `docs/reference/crosvm-flags.md`.
+4. Task 2: Cuttlefish baseline; save one crosvm argv line that is known to boot.
 
-Jangan mengerjakan Tugas 2 sebelum Tugas 1 selesai: tanpa SHA yang dibekukan, argv pembanding
-tidak bisa dipertanggungjawabkan ke versi mana pun.
+Do not start Task 2 before Task 1 is done: without a pinned SHA, the reference argv cannot
+be tied to any version.
 
-## 6. Riwayat
+## 6. History
 
-| Tanggal | Perubahan |
+| Date | Change |
 |---|---|
-| 2026-12-01 | Ditulis setelah pemeriksaan §0 gagal karena tidak ada host Linux |
+| 2026-12-01 | Written after the §0 check failed because there was no Linux host |

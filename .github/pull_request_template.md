@@ -1,28 +1,28 @@
-## Ringkasan
+## Summary
 
-<!-- Satu paragraf: apa yang berubah dan mengapa. -->
+<!-- One paragraph: what changes and why. -->
 
-## Jenis perubahan
+## Type of change
 
-- [ ] Perbaikan dokumentasi (tautan, salah ketik, kejelasan)
-- [ ] Kritik atau koreksi terhadap spesifikasi
-- [ ] Keputusan arsitektur / legal (butuh ADR)
-- [ ] Kode (menunggu M0)
-- [ ] Perkakas atau CI
+- [ ] Documentation fix (links, typos, clarity)
+- [ ] Criticism or correction of the specification
+- [ ] Architecture / legal decision (needs an ADR)
+- [ ] Code (waiting for M0)
+- [ ] Tooling or CI
 
-## Terkait
+## Related
 
-<!-- Fixes #123, atau tautan ke discussion. -->
+<!-- Fixes #123, or a link to a discussion. -->
 
 ## Checklist
 
-- [ ] Commit sudah ditandatangani dengan `git commit -s` (DCO)
-- [ ] `python -m tools.check_docs` lulus
-- [ ] Dokumentasi diperbarui bila perilaku berubah
-- [ ] Keputusan baru dicatat sebagai ADR di `docs/adr/`
-- [ ] Tidak menyertakan GApps, blob proprietary, atau tautan ke APK ilegal
-- [ ] Sudah memeriksa daftar "yang tidak dibangun" di README
+- [ ] Commits are signed with `git commit -s` (DCO)
+- [ ] `python -m tools.check_docs` passes
+- [ ] Documentation updated when behavior changes
+- [ ] New decisions recorded as an ADR in `docs/adr/`
+- [ ] No GApps, proprietary blobs, or links to illegal APKs
+- [ ] Checked the "not built" list in the README
 
-## Catatan untuk reviewer
+## Notes for reviewers
 
-<!-- Bagian mana yang paling perlu diperiksa ulang? Di mana Anda paling tidak yakin? -->
+<!-- Which part needs the closest look? Where are you least sure? -->

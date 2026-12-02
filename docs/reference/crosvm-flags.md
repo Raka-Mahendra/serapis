@@ -1,105 +1,126 @@
-# Referensi flag `crosvm` pada pin Serapis
+# `crosvm` flag reference for the Serapis pin
 
-**crosvm commit:** `80376d9fc557e3d6a43de84f43a93e49e535d5dd` (2026-11-30)
-**Binary yang diukur:**
-- Windows: `target/debug/crosvm.exe`, dibangun dengan `cargo +stable build --features whpx` (Rust 1.100.0).
-- Linux: `~/src/crosvm/target/release/crosvm`, dibangun di Ubuntu 24.04.5 LTS (Rust 1.100.1) dalam dua tahap: `cargo +stable build -j 2 --release` (tanpa gfxstream, untuk verifikasi flag) dan `cargo +stable build -j 2 --release --features gfxstream,gfxstream_display,x` setelah `minigbm` `18.0.0` + `gfxstream` `0.1.2` dipasang ke `/usr/local/lib/x86_64-linux-gnu/` (2m 41s, [bukti Linux](../evidence/2026-12-01-m0-linux.md)). Build `--features gfxstream` **gagal** sebelum pustaka itu dipasang (`gfxstream_backend.pc` tidak ditemukan).
-**Artefak mentah:** `run/crosvm-run-help.txt` (Windows, 584 baris), `run/crosvm-linux-run-help.txt` (Linux, 820 baris), `run/crosvm-version.txt`, `run/crosvm-linux-version.txt`
+crosvm commit: `80376d9fc557e3d6a43de84f43a93e49e535d5dd` (2026-11-30)
+Measured binaries:
+- Windows: `target/debug/crosvm.exe`, built with `cargo +stable build --features whpx` (Rust 1.100.0).
+- Linux: `~/src/crosvm/target/release/crosvm`, built on Ubuntu 24.04.5 LTS (Rust 1.100.1) in two stages: `cargo +stable build -j 2 --release` (without gfxstream, to verify flags) and `cargo +stable build -j 2 --release --features gfxstream,gfxstream_display,x` after `minigbm` `18.0.0` + `gfxstream` `0.1.2` were installed into `/usr/local/lib/x86_64-linux-gnu/` (2m 41s, [Linux evidence](../evidence/2026-12-01-m0-linux.md)). The `--features gfxstream` build failed before those libraries were installed (`gfxstream_backend.pc` not found).
+Raw artifacts: `run/crosvm-run-help.txt` (Windows, 584 lines), `run/crosvm-linux-run-help.txt` (Linux, 820 lines), `run/crosvm-version.txt`, `run/crosvm-linux-version.txt`
 
-Dokumen ini adalah **satu-satunya izin** untuk memakai sebuah flag di
-`LaunchSpec::argv()`. Flag yang tidak tercantum di sini, atau tercantum sebagai
-tidak ada, tidak boleh ditambahkan berdasarkan ingatan atau contoh lama.
+This document is the only permission to use a flag in `LaunchSpec::argv()`. A flag that is not
+listed here, or that is listed as absent, must not be added from memory or from old examples.
 
-## 1. Cara membaca tabel
+## 1. How to read the tables
 
-| Kolom | Arti |
+| Column | Meaning |
 |---|---|
-| **Bentuk** | Argumen seperti yang diterima binary, diverifikasi dengan menjalankannya |
-| **Sumber** | `help` = teks `crosvm run --help`; `parser` = dijalankan dan lolos parsing; `kode` = berkas sumber |
-| **Windows** | Hasil pada build Windows di atas |
-| **Linux** | Hasil pada build Linux di VM `serapis-m0-linux` |
+| Form | the argument as the binary accepts it, verified by running it |
+| Source | `help` = `crosvm run --help` text; `parser` = run and parsed successfully; `code` = source file |
+| Windows | result on the Windows build above |
+| Linux | result on the Linux build in the `serapis-m0-linux` VM |
 
-`crosvm version` mengembalikan `crosvm 0.1.0` di kedua OS. **Tidak ada `--version`**;
-memakainya menghasilkan `arg parsing failed: Unrecognized argument: --version` (kode keluar 35)
-di Windows maupun Linux.
+`crosvm version` returns `crosvm 0.1.0` on both OSes. There is no `--version`; using it
+produces `arg parsing failed: Unrecognized argument: --version` (exit code 35) on both Windows
+and Linux.
 
-Koreksi penting: binary Windows **mempunyai subperintah `run`**. Subperintah
-`run-mp`, `run-main`, dan `run-slirp` juga ada di Windows, tetapi tidak muncul pada
-daftar subperintah Linux (`balloon`, `balloon_stats`, `balloon_ws`, `battery`,
-`create_qcow2`, `device`, `disk`, `gpu`, `snd`, `make_rt`, `resume`, `run`, `stop`,
-`suspend`, `swap`).
+Important correction: the Windows binary does have a `run` subcommand. The `run-mp`,
+`run-main`, and `run-slirp` subcommands also exist on Windows but do not appear in the Linux
+subcommand list (`balloon`, `balloon_stats`, `balloon_ws`, `battery`, `create_qcow2`,
+`device`, `disk`, `gpu`, `snd`, `make_rt`, `resume`, `run`, `stop`, `suspend`, `swap`).
 
-## 2. Flag yang dipakai Serapis
+## 2. Flags used by Serapis
 
-| Flag | Bentuk yang diterima | Sumber | Windows | Linux |
+| Flag | Accepted form | Source | Windows | Linux |
 |---|---|---|---|---|
-| kernel | **posisional**, argumen terakhir: `run <opsi> KERNEL` | help, parser | ada | ada |
-| `--initrd` | `--initrd PATH`, `-i` | help, parser | ada | ada |
-| `--block` | `--block path=PATH`, `-b` | help, parser | ada | ada |
-| `--params` | `--params "a b c"`, `-p`, boleh berulang | help, parser | ada | ada |
-| `--mem` | `--mem size=N` (MiB) | help, parser | ada | ada |
-| `--cpus` | `--cpus num-cores=N` | help, parser | ada | ada |
-| `--serial` | `--serial hardware=virtio-console,num=N,name=TAG,type=file,path=PATH`, boleh berulang | help, parser | ada | ada |
-| `--socket` | `--socket PATH`, `-s` | help, parser | ada | ada |
-| `--gpu` | `--gpu backend=gfxstream` atau `backend=2d` | help, parser | ada | ada (`backend=2d` dan `backend=gfxstream` lolos parsing) |
-| `--shared-dir` | `--shared-dir DIR:TAG:type=fs` (kolon-terpisah) | help, parser | **tidak ada** (`Unrecognized argument`) | ada (lolos parsing) |
-| `--virtio-snd` | `--virtio-snd backend=null` / `backend=winaudio` (Windows) / `backend=file` (Linux) | help, parser, kode | ada (`winaudio` tidak ditulis di help) | ada (`backend=null` lolos; `backend=cras` ditolak `Backend is not implemented` pada build default) |
+| kernel | positional, last argument: `run <option> KERNEL` | help, parser | present | present |
+| `--initrd` | `--initrd PATH`, `-i` | help, parser | present | present |
+| `--block` | `--block path=PATH`, `-b` | help, parser | present | present |
+| `--params` | `--params "a b c"`, `-p`, repeatable | help, parser | present | present |
+| `--mem` | `--mem size=N` (MiB) | help, parser | present | present |
+| `--cpus` | `--cpus num-cores=N` | help, parser | present | present |
+| `--serial` | `--serial hardware=virtio-console,num=N,name=TAG,type=file,path=PATH`, repeatable | help, parser | present | present |
+| `--socket` | `--socket PATH`, `-s` | help, parser | present | present |
+| `--gpu` | `--gpu backend=gfxstream` or `backend=2d` | help, parser | present | present (`backend=2d` and `backend=gfxstream` parse successfully) |
+| `--shared-dir` | `--shared-dir DIR:TAG:type=fs` (colon-separated) | help, parser | absent (`Unrecognized argument`) | present (parses successfully) |
+| `--virtio-snd` | `--virtio-snd backend=null` / `backend=winaudio` (Windows) / `backend=file` (Linux) | help, parser, code | present (`winaudio` is not written in help) | present (`backend=null` parses; `backend=cras` is rejected with `Backend is not implemented` on the default build) |
 
-Bukti parser:
-- Windows: argv lengkap dengan kelima console, serial 8250, `--block`, `--mem size=3072`,
-  `--cpus num-cores=4`, dan `--gpu backend=gfxstream` melewati parsing dan berhenti di
+Parser evidence:
+- Windows: the full argv with all five consoles, an 8250 serial, `--block`, `--mem size=3072`,
+  `--cpus num-cores=4`, and `--gpu backend=gfxstream` passes parsing and stops at
   `exiting with error ...: no enabled hypervisor`.
-- Linux: argv lengkap dari `LaunchSpec::argv()` lulus `cli_conformance` (`1 passed`), dan
-  uji manual dengan `--gpu backend=2d`, `--gpu backend=gfxstream`, `--virtio-snd backend=null`,
-  dan `--shared-dir /tmp:/mnt:type=fs` melewati parsing hingga gagal membuka `/nonexistent-initrd`
-  (kode keluar 1). `--audio null` ditolak (kode keluar 35).
+- Linux: the full argv from `LaunchSpec::argv()` passes `cli_conformance` (`1 passed`), and a
+  manual test with `--gpu backend=2d`, `--gpu backend=gfxstream`, `--virtio-snd backend=null`,
+  and `--shared-dir /tmp:/mnt:type=fs` passes parsing until it fails to open
+  `/nonexistent-initrd` (exit code 1). `--audio null` is rejected (exit code 35).
 
-## 3. Flag yang **tidak** boleh dipakai
+## 3. Flags that must not be used
 
-| Flag lama | Kenapa | Bukti |
+| Old flag | Why | Evidence |
 |---|---|---|
-| `--kernel PATH` | kernel adalah posisional; `--kernel` tidak dikenal | `cmdline.rs:1378`; parser menolak argumen tak dikenal |
-| `--disk PATH`, `--rwdisk`, `--rwroot` | ditandai `(DEPRECATED): Use --block.` | `run --help` baris 151, 409, 390 |
-| `--virtio-console PATH` | tidak ada flag ini sama sekali | `run --help` (0 kemunculan); `cmdline.rs:1876` |
-| `--gpu gfxstream` | nilai telanjang bukan `key=value`; parser menuntut `backend=` | `run --help` baris 219 |
-| `--net slirp` | `--net` hanya menerima `tap-name`, `tap-fd`, atau triplet `host-ip`/`netmask`/`mac`; dan flag ini `cfg(unix)` | `cmdline.rs:1528`; 0 kemunculan di `run --help` Windows |
-| `--shared-dir` | `cfg(any(target_os = "android", target_os = "linux"))`; binary Windows menolaknya | `cmdline.rs:1883`, `1967`; parser: `Unrecognized argument: --shared-dir` |
-| `--audio null` | tidak ada flag `--audio`; gunakan `--virtio-snd backend=null` | parser: `Unrecognized argument: --audio` |
-| `--version` | tidak ada; versi lewat subperintah `version` | parser, kode keluar 35 |
+| `--kernel PATH` | the kernel is positional; `--kernel` is unknown | `cmdline.rs:1378`; the parser rejects unknown arguments |
+| `--disk PATH`, `--rwdisk`, `--rwroot` | marked `(DEPRECATED): Use --block.` | `run --help` lines 151, 409, 390 |
+| `--virtio-console PATH` | no such flag exists at all | `run --help` (0 occurrences); `cmdline.rs:1876` |
+| `--gpu gfxstream` | a bare value is not `key=value`; the parser requires `backend=` | `run --help` line 219 |
+| `--net slirp` | `--net` accepts only `tap-name`, `tap-fd`, or the `host-ip`/`netmask`/`mac` triplet; and this flag is `cfg(unix)` | `cmdline.rs:1528`; 0 occurrences in Windows `run --help` |
+| `--shared-dir` | `cfg(any(target_os = "android", target_os = "linux"))`; the Windows binary rejects it | `cmdline.rs:1883`, `1967`; parser: `Unrecognized argument: --shared-dir` |
+| `--audio null` | there is no `--audio` flag; use `--virtio-snd backend=null` | parser: `Unrecognized argument: --audio` |
+| `--version` | does not exist; the version comes from the `version` subcommand | parser, exit code 35 |
 
-## 4. Lima kanal `hvc0`–`hvc4`
+## 4. The five `hvc0`-`hvc4` channels
 
-`--serial` adalah satu-satunya jalan. Setiap kanal menjadi satu pasangan:
+`--serial` is the only path. Each channel becomes one pair:
 
 ```text
 --serial hardware=virtio-console,num=<N>,name=hvc<N-1>,type=file,path=<PATH>
 ```
 
-| Klaim | Bukti | Status |
+| Claim | Evidence | Status |
 |---|---|---|
-| `num` 1-based; guest memakai `hvc{num-1}` | `arch/src/serial.rs:214` (`format!("hvc{}", num - 1)`) | kode, belum di guest |
-| `num=5` diterima | parser: argv dengan `num=5` berhenti di "no enabled hypervisor", bukan di argumen | terukur di Windows |
-| `num=9` juga diterima | parser tidak membatasi; teks bantuan `num=(1,2,3,4)` hanya dokumentasi | terukur di Windows |
-| `type=file` + `path=` bekerja lintas OS | `devices/src/serial_device.rs:273` (`open_file_or_duplicate`) | kode |
+| `num` is 1-based; the guest uses `hvc{num-1}` | `arch/src/serial.rs:214` (`format!("hvc{}", num - 1)`) | code, not yet checked in the guest |
+| `num=5` is accepted | parser: an argv with `num=5` stops at "no enabled hypervisor", not at the argument | measured on Windows |
+| `num=9` is accepted too | the parser does not restrict it; the help text `num=(1,2,3,4)` is documentation only | measured on Windows |
+| `type=file` + `path=` works across OSes | `devices/src/serial_device.rs:273` (`open_file_or_duplicate`) | code |
 
-Konsekuensi untuk ADR-0004: mekanisme lima kanal **masih mungkin**, tetapi
-`num` bukan bukti urutan `/dev/hvcN` di guest. Nomor device di guest ditentukan
-oleh urutan port virtio-console saat driver mengenumerasi, bukan oleh `num`
-sendiri. Tugas 6 harus mencocokkan `num` dengan `/dev/hvc*` di dalam guest
-sebelum kanal itu dipakai untuk RPC.
+Consequence for ADR-0004: the five-channel mechanism is still possible, but `num` is not proof
+of the `/dev/hvcN` order in the guest. The device number in the guest is set by the
+virtio-console port order when the driver enumerates, not by `num` itself. Task 6 must match
+`num` with `/dev/hvc*` inside the guest before that channel is used for RPC.
 
-Batas lain: `name=` hanya tag; jangan mengandalkannya sebagai nama device.
+Another limit: `name=` is only a tag; do not rely on it as a device name.
 
-## 5. Temuan yang mengubah asumsi desain
+## 5. Findings that change design assumptions
 
-| Asumsi | Kenyataan pada pin ini | Dampak |
+| Assumption | Reality on this pin | Impact |
 |---|---|---|
-| `--net slirp` memberi NAT | `--net` butuh TAP yang sudah dibuat (root/`CAP_NET_ADMIN`), dan tidak ada di Windows; slirp bawaan hanya Windows dan dijalankan sebagai proses `run-slirp` oleh broker | Kebijakan "slirp NAT" harus diputuskan di lapisan supervisor. `LaunchSpec` sengaja tidak mengirim `--net`. |
-| `--sound` mengaktifkan virtio-snd | `--sound PATH` adalah **soket server VioS**; virtio-snd bawaan memakai `--virtio-snd` (`backend=null` dan di Windows `backend=winaudio` diterima parser meski help hanya menyebut `null,file,[cras]`) | Pakai `--virtio-snd` untuk audio bawaan (`win_audio` di Windows, CRAS/file di Linux), bukan `--sound` dan bukan `--audio`. Uji audio nyata di guest belum diverifikasi. |
-| `--shared-dir` ada di semua OS | `cfg(android, linux)` saja | Tanpa virtio-fs di Windows, pembagian folder ke guest harus lewat mekanisme lain atau Windows menunggu backend lain. `validate()` menolak kombinasi ini secara eksplisit. |
-| Windows memakai `run-mp` | `run` tersedia dan dipakai untuk M0 | Jalur Windows satu proses lebih sederhana; `run-mp` disimpan untuk slirp/broker. |
+| `--net slirp` gives NAT | `--net` needs a TAP device that already exists (root/`CAP_NET_ADMIN`), and there is none on Windows; built-in slirp is Windows only and runs as a `run-slirp` process by the broker | The "slirp NAT" policy has to be decided in the supervisor layer. `LaunchSpec` deliberately does not send `--net`. |
+| `--sound` enables virtio-snd | `--sound PATH` is a VioS server socket; built-in virtio-snd uses `--virtio-snd` (`backend=null` and on Windows `backend=winaudio` are accepted by the parser even though help only lists `null,file,[cras]`) | Use `--virtio-snd` for built-in audio (`win_audio` on Windows, CRAS/file on Linux), not `--sound` and not `--audio`. A real audio test in the guest is not verified. |
+| `--shared-dir` exists on every OS | `cfg(android, linux)` only | Without virtio-fs on Windows, folder sharing to the guest has to use another mechanism, or Windows waits for another backend. `validate()` rejects this combination explicitly. |
+| Windows uses `run-mp` | `run` is available and is used for M0 | The single-process Windows path is simpler; `run-mp` is kept for slirp/broker. |
+| `--initrd vendor_boot.img` boots the Android guest | Cuttlefish x86_64 uses `--bios=bootloader.crosvm` (U-Boot 2024.04) and no kernel or initrd flag | A direct kernel boot path has to be built and measured before Task 8 can pass. |
+| a composite disk is a disk image | it is a 965 byte protobuf descriptor naming other files; crosvm reads it only when built with `composite-disk`, which is not a default feature | The pinned build must enable the feature, or crosvm treats the descriptor as a 965 byte raw disk. |
+| AVB lock state is local to the guest | U-Boot asks a host service on virtio-console 11 and blocks for an 8 byte reply; Cuttlefish answers with a TPM backed `secure_env` | The U-Boot path imports Cuttlefish host services and is not a shipping dependency. |
 
-## 6. Perintah reproduksi
+### 5.1 Composite disks (measured 2026-12-02)
+
+`--block` also accepts a composite descriptor. The format is the magic `composite_disk\x1d`
+followed by a protobuf `CompositeDisk` (`version`, repeated `ComponentDisk`, `length`), where each
+component names a file and its guest offset. `tools/m0/composite_disk.py` reads and writes it and
+reproduces the Cuttlefish descriptor byte for byte from the AOSP GPT header.
+
+Build with the feature explicitly, because `default` does not include it:
+
+```bash
+cargo build --release --features gfxstream,gfxstream_display,x,composite-disk
+```
+
+The tell for a build without it is a log line that reports the descriptor size, not the virtual
+size:
+
+```text
+disk: disk size 965
+device_virtio_block: Disk size 965 is not a multiple of block size 512; ...
+```
+
+## 6. Reproduction commands
 
 ```powershell
 $exe = 'C:\Users\rakamhndra\src\crosvm\target\debug\crosvm.exe'
@@ -108,7 +129,7 @@ $exe = 'C:\Users\rakamhndra\src\crosvm\target\debug\crosvm.exe'
 & $exe run-mp --help > run\crosvm-run-mp-help.txt
 ```
 
-Uji parser tanpa hypervisor (kegagalan yang diharapkan: `no enabled hypervisor`):
+Parser test without a hypervisor (expected failure: `no enabled hypervisor`):
 
 ```powershell
 & $exe run --initrd initramfs.img --block path=super.img `
@@ -118,37 +139,40 @@ Uji parser tanpa hypervisor (kegagalan yang diharapkan: `no enabled hypervisor`)
   --socket crosvm.sock kernel
 ```
 
-Pada host Linux (`serapis-m0-linux`), dua binary sudah diverifikasi: build dasar (`cargo +stable build --release`, `820` baris `run --help`, `crosvm version` = `crosvm 0.1.0`) dan build gfxstream (`--features gfxstream,gfxstream_display,x`). Build gfxstream gagal pada `gfxstream_backend.pc` sampai `gfxstream`/`minigbm` dipasang; lihat `docs/evidence/2026-12-01-m0-linux.md`.
+On the Linux host (`serapis-m0-linux`), two binaries have been verified: the base build
+(`cargo +stable build --release`, `820` lines of `run --help`, `crosvm version` =
+`crosvm 0.1.0`) and the gfxstream build (`--features gfxstream,gfxstream_display,x`). The
+gfxstream build fails on `gfxstream_backend.pc` until `gfxstream`/`minigbm` are installed; see
+`docs/evidence/2026-12-01-m0-linux.md`.
 
-Enam flag berikut **hanya bermakna pada build Linux** dan tidak boleh diasumsikan ada di Windows.
-Yang penting untuk jendela: `--x-display` mengikat backend X11, dan `--gpu-render-server` wajib
-bila GPU dijalankan di dalam sandbox.
+The following six flags are only meaningful on the Linux build and must not be assumed to
+exist on Windows. The ones that matter for the window: `--x-display` binds the X11 backend,
+and `--gpu-render-server` is required when the GPU runs inside a sandbox.
 
-| Flag | Bentuk yang diterima | Sumber | Catatan terukur |
+| Flag | Accepted form | Source | Measured note |
 |---|---|---|---|
-| `--x-display` | `--x-display :99` | help | Nama display X11. Tanpa flag, crosvm tetap mencoba `$DISPLAY` lalu jatuh ke `DisplayBackend::Stub` (`src/crosvm/sys/linux/gpu.rs:127-130`) — **tanpa jendela dan tanpa pesan galat** |
-| `--gpu-render-server` | `--gpu-render-server path=PATH` | help, kode | "Implicit launch is not allowed when sandboxed" (`gpu.rs:122-125`); binary render server terpisah **tidak** dihasilkan oleh build ini |
-| `--disable-sandbox` | `--disable-sandbox` | help | Tanpa jail, gfxstream memuat GLES host langsung |
-| `--gpu` `displays=` | `--gpu "displays=[[mode=windowed[720,1280]]],backend=2d"` | help | Ukuran jendela host. Default `GpuDisplayParameters` = `1280x1024` (`vm_control/src/gpu.rs:19-20`) |
-| `--net` `tap-fd` | `--net tap-fd=N` | help, parser | Diuji untuk ADR-0008 (lihat ADR), bukan untuk M0 |
-| `--shared-dir` | lihat tabel §2 | help | Ada di Linux saja |
+| `--x-display` | `--x-display :99` | help | X11 display name. Without the flag, crosvm still tries `$DISPLAY` and then falls back to `DisplayBackend::Stub` (`src/crosvm/sys/linux/gpu.rs:127-130`), with no window and no error message |
+| `--gpu-render-server` | `--gpu-render-server path=PATH` | help, code | "Implicit launch is not allowed when sandboxed" (`gpu.rs:122-125`); this build does not produce a separate render server binary |
+| `--disable-sandbox` | `--disable-sandbox` | help | Without a jail, gfxstream loads the host GLES directly |
+| `--gpu` `displays=` | `--gpu "displays=[[mode=windowed[720,1280]]],backend=2d"` | help | Host window size. The `GpuDisplayParameters` default is `1280x1024` (`vm_control/src/gpu.rs:19-20`) |
+| `--net` `tap-fd` | `--net tap-fd=N` | help, parser | Tested for ADR-0008 (see the ADR), not for M0 |
+| `--shared-dir` | see the §2 table | help | Linux only |
 
 
-Uji konformitas otomatis (menjalankan binary, bukan menebak):
+Automated conformance test (running the binary, not guessing):
 
 ```bash
 SERAPIS_CROSVM_BIN=~/src/crosvm/target/release/crosvm \
   cargo test -p serapis-hypervisor --test cli_conformance -- --ignored
 ```
 
-Tes ini punya kontrol negatif di Windows: `--shared-dir` harus **ditolak** parser,
-sehingga tes tidak bisa lulus hanya karena tidak memeriksa apa pun.
+This test has a negative control on Windows: `--shared-dir` must be rejected by the parser, so
+the test cannot pass just by checking nothing.
 
-## 7. Riwayat
+## 7. History
 
-| Tanggal | Perubahan |
+| Date | Change |
 |---|---|
-| 2026-12-01 | Dibuat dari `run --help` Windows, `run --version` (tidak ada), dan uji parser tanpa hypervisor |
-| 2026-12-01 | Kolom Linux diisi dari pengukuran binary `~/src/crosvm/target/release/crosvm` di VM Ubuntu 24.04 (`serapis-m0-linux`) |
-| 2026-12-01 | Build `--features gfxstream,gfxstream_display,x` berhasil setelah `minigbm`+`gfxstream` dipasang; tabel flag khusus Linux (`--x-display`, `--gpu-render-server`, `--disable-sandbox`) ditambahkan |
-
+| 2026-12-01 | Created from Windows `run --help`, `run --version` (absent), and the parser test without a hypervisor |
+| 2026-12-01 | Linux column filled from measurements of the `~/src/crosvm/target/release/crosvm` binary in an Ubuntu 24.04 VM (`serapis-m0-linux`) |
+| 2026-12-01 | The `--features gfxstream,gfxstream_display,x` build succeeded after `minigbm`+`gfxstream` were installed; the Linux-only flag table (`--x-display`, `--gpu-render-server`, `--disable-sandbox`) was added |

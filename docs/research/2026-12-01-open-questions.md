@@ -1,141 +1,141 @@
-# Penutupan lima pertanyaan terbuka
+# Closing five open questions
 
-Status: riset selesai. Tanggal: 2026-12-01.
-Menggantikan tabel §7.1 pada dokumen desain.
+Status: research complete. Date: 2026-12-01.
+Replaces the table in §7.1 of the design document.
 
-Setiap jawaban diberi **mutu bukti**, karena "kami kira" dan "kode sumber menyatakan" tidak
-boleh terlihat sama di dokumen.
+Each answer carries an evidence quality rating, because "we think" and "the source code
+states" must not look the same in a document.
 
-| Mutu | Arti |
+| Quality | Meaning |
 |---|---|
-| **Terverifikasi** | dibaca langsung dari kode sumber atau dokumentasi resmi |
-| **Turunan** | konsekuensi aritmetika atau arsitektur dari fakta terverifikasi; tidak ada sumber yang menyebut angkanya |
-| **Perkiraan** | belum ada data; angka adalah hipotesis yang harus diukur |
-| **Belum ada bukti** | tidak ada sumber apa pun, baik yang mendukung maupun membantah |
+| Verified | read directly from the source code or official documentation |
+| Derived | an arithmetic or architectural consequence of a verified fact; no source states the number |
+| Estimate | no data yet; the number is a hypothesis to be measured |
+| No evidence yet | no source at all, either supporting or contradicting |
 
-## 1. Apakah gfxstream berjalan di crosvm + WHPX?
+## 1. Does gfxstream run on crosvm + WHPX?
 
-**Jawaban: belum ada bukti, di satu arah maupun yang lain.**
+Answer: no evidence either way.
 
-| Klaim | Mutu | Dasar |
+| Claim | Quality | Basis |
 |---|---|---|
-| Fitur `whpx`, `gfxstream`, dan `audio` ada di build crosvm; `win_audio` adalah dependensi workspace | Terverifikasi | `Cargo.toml` crosvm mendefinisikan feature `gfxstream`, `whpx`, dan `audio`, serta mendaftarkan `win_audio` sebagai path dependency |
-| WHPX belum diuji upstream | Terverifikasi | halaman hypervisor crosvm: WHPX "Tested upstream: no" |
-| Pengembangan aktif gfxstream berpusat di Linux/KVM (Cuttlefish, ARCVM) | Turunan | semua integrasi publik gfxstream yang ditemukan dirujuk ke KVM |
-| Dukungan display dan shared memory Windows tertinggal | Perkiraan | tidak ada sumber yang menyatakannya; ini inferensi dari status pengujian |
-| Boot Android dengan gfxstream di WHPX belum pernah divalidasi publik | Terverifikasi (negatif) | tidak ada dokumentasi, CI, atau laporan yang ditemukan |
+| The `whpx`, `gfxstream`, and `audio` features exist in the crosvm build; `win_audio` is a workspace dependency | Verified | the crosvm `Cargo.toml` defines the `gfxstream`, `whpx`, and `audio` features and registers `win_audio` as a path dependency |
+| WHPX has not been tested upstream | Verified | crosvm hypervisor page: WHPX "Tested upstream: no" |
+| Active gfxstream development is centered on Linux/KVM (Cuttlefish, ARCVM) | Derived | every public gfxstream integration found refers to KVM |
+| Display and shared memory support on Windows lags | Estimate | no source states it; this is an inference from the test status |
+| Booting Android with gfxstream on WHPX has never been publicly validated | Verified (negative) | no documentation, CI, or report found |
 
-**Yang berubah:** tidak ada keputusan. M0 tetap titik paling berbahaya, dan kriteria matinya
-(5 hari kerja → QEMU atau Linux-only) tetap berlaku.
+What changed: no decision. M0 is still the most dangerous point, and its kill criteria
+(5 working days → QEMU or Linux only) still apply.
 
-**Yang ditambahkan:** daftar kegagalan yang harus dibedakan M0, karena "gfxstream gagal"
-adalah diagnosis yang terlalu kasar untuk ditindaklanjuti:
+What was added: a list of failure modes M0 has to tell apart, because "gfxstream failed" is
+too coarse a diagnosis to act on:
 
-| # | Hipotesis kegagalan | Cara membedakan |
+| # | Failure hypothesis | How to tell it apart |
 |---|---|---|
-| A | crosvm tidak bisa membuat konteks rutabaga di WHPX | log inisialisasi rutabaga sebelum guest boot |
-| B | Konteks dibuat, tetapi pemetaan memori bersama gagal | `--gpu` gagal dengan error mapping, bukan error context |
-| C | Konteks dan memori berhasil, present ke jendela tidak | guest render normal, `screencap` benar, jendela host hitam |
-| D | Semua berhasil tetapi performa tidak dapat dipakai | fps terukur < 15 pada app GLES sederhana |
+| A | crosvm cannot create a rutabaga context on WHPX | rutabaga initialization log before guest boot |
+| B | The context is created, but shared memory mapping fails | `--gpu` fails with a mapping error, not a context error |
+| C | Context and memory work, present to the window does not | guest renders normally, `screencap` is correct, the host window is black |
+| D | Everything works but performance is unusable | measured fps < 15 on a simple GLES app |
 
-A, B, dan C adalah kegagalan yang berbeda dengan biaya perbaikan yang berbeda. M0 harus
-melaporkan yang mana, bukan sekadar "tidak jalan".
+A, B, and C are different failures with different repair costs. M0 has to report which one it
+hit, not just "it doesn't work".
 
-## 2. Berapa biaya snapshot image Android 15?
+## 2. What does a snapshot of an Android 15 image cost?
 
-**Jawaban: ukuran didominasi dump RAM, dan itu aritmetika, bukan pengukuran.**
+Answer: the size is dominated by the RAM dump, and that is arithmetic, not measurement.
 
-| Komponen | Perkiraan | Mutu | Dasar |
+| Component | Estimate | Quality | Basis |
 |---|---|---|---|
-| Dump RAM guest | ≈ `memory_mb` profil | Turunan | snapshot menyimpan isi RAM guest; 3 GB profil → ~3 GB, 6 GB → ~6 GB |
-| Overlay disk (userdata) | 0,5–2 GB setelah boot bersih | Perkiraan | tidak ada sumber; bergantung pada aktivitas guest |
-| Base image | 3–4 GB | Perkiraan | ukuran image AOSP x86_64 userdata/super |
-| **Total** | **≈ 4–10 GB** | Perkiraan gabungan | rentang, bukan angka |
+| Guest RAM dump | ≈ `memory_mb` of the profile | Derived | a snapshot stores the guest RAM contents; a 3 GB profile → ~3 GB, 6 GB → ~6 GB |
+| Disk overlay (userdata) | 0.5-2 GB after a clean boot | Estimate | no source; depends on guest activity |
+| Base image | 3-4 GB | Estimate | AOSP x86_64 userdata/super image size |
+| Total | ≈ 4-10 GB | Combined estimate | a range, not a number |
 
-Catatan penting: klaim "Android 15 membutuhkan penyimpanan minimal X" **tidak** mendukung
-angka snapshot. Itu persyaratan penyimpanan perangkat, bukan ukuran dump VM. Angka di atas
-diturunkan dari ukuran RAM, bukan dari sumber.
+Important note: the claim "Android 15 requires at least X storage" does not support the
+snapshot numbers. That is a device storage requirement, not the size of a VM dump. The numbers
+above are derived from RAM size, not from a source.
 
-**Yang berubah:** ambang kelayakan. Snapshot hanya dipertahankan sebagai fitur bila, saat
-diukur di M4:
+What changed: the feasibility threshold. Snapshot stays a feature only if, when measured in
+M4:
 
-1. ukuran total ≤ 1,5 × RAM profil, dan
-2. restore < 5 detik pada SSD, dan
-3. tidak memerlukan mode grafis perangkat lunak — **syarat ketiga tidak terpenuhi hari ini**
-   ([ADR-0005](../adr/0005-snapshot-as-separate-mode.md))
+1. the total size is ≤ 1.5 × profile RAM, and
+2. restore takes < 5 seconds on an SSD, and
+3. it does not require a software graphics mode (the third condition is not met today;
+   see [ADR-0005](../adr/0005-snapshot-as-separate-mode.md))
 
-Karena syarat 3 sudah gagal, snapshot tetap berada di luar jalur kritis. Angka 1 dan 2
-dicatat supaya bila crosvm kelak mendukungnya, keputusannya tidak perlu dimulai dari nol.
+Since condition 3 already fails, snapshot stays off the critical path. Conditions 1 and 2 are
+recorded so that if crosvm supports it later, the decision does not have to start from zero.
 
-## 3. Apakah artefak CI AOSP boleh didistribusikan ulang?
+## 3. May AOSP CI artifacts be redistributed?
 
-**Jawaban: jangan. Kesimpulannya benar, tetapi dasarnya harus dinyatakan dengan jujur.**
+Answer: no. The conclusion is right, but the basis has to be stated honestly.
 
-| Klaim | Mutu | Dasar |
+| Claim | Quality | Basis |
 |---|---|---|
-| Artefak build AOSP membundel biner kernel di bawah GPL-2.0-only | Terverifikasi | AOSP menyatakan patch kernel di bawah GPLv2 dengan system exception |
-| Redistribusi biner GPL mewajibkan sumber yang sesuai | Terverifikasi | syarat copyleft GPL |
-| Ketentuan layanan `ci.android.com` melarang redistribusi pihak ketiga | **Belum terverifikasi** | tidak ditemukan pernyataan eksplisit; yang ada hanya konteks "untuk pengujian pengembang" |
-| Build sendiri wajib untuk M5 | Turunan | konsekuensi dari dua baris pertama, bukan dari ToS |
+| AOSP build artifacts bundle kernel binaries under GPL-2.0-only | Verified | AOSP states that kernel patches are under GPLv2 with a system exception |
+| Redistributing GPL binaries requires the corresponding source | Verified | the GPL copyleft terms |
+| The `ci.android.com` terms of service forbid third-party redistribution | Not verified | no explicit statement found; only "for developer testing" context |
+| Building our own is required for M5 | Derived | a consequence of the first two rows, not of the terms of service |
 
-**Yang berubah:** tidak ada. D8 sudah dibatasi ke pengembangan lokal.
+What changed: nothing. D8 is already limited to local development.
 
-**Yang dikoreksi:** jangan mengutip ketentuan layanan CI sebagai dasar. Dasar yang bisa
-dipertahankan adalah kewajiban GPL atas kernel dan fakta bahwa build CI tidak menyertakan
-sumber yang sesuai. Argumen itu berdiri sendiri tanpa perlu klaim ToS yang belum terbukti.
+What was corrected: do not cite the CI terms of service as the basis. The defensible basis is
+the GPL obligation on the kernel and the fact that CI builds do not include the corresponding
+source. That argument stands on its own without an unproven claim about the terms of service.
 
-## 4. Apakah audio crosvm punya backend di Windows?
+## 4. Does crosvm audio have a Windows backend?
 
-**Jawaban: ya, dan sudah ada di dalam crosvm — tanpa daemon eksternal.**
+Answer: yes, and it is already inside crosvm, with no external daemon.
 
-Ini satu-satunya pertanyaan dari lima yang jawabannya **membatalkan asumsi yang saya tulis**,
-dan arahnya menguntungkan.
+This is the only one of the five whose answer overturns an assumption I wrote, and it goes in
+our favor.
 
-| Klaim | Mutu | Dasar |
+| Claim | Quality | Basis |
 |---|---|---|
-| crosvm punya crate `win_audio` khusus Windows | Terverifikasi | `win_audio/` di repositori crosvm, lisensi BSD-3-Clause |
-| Backend-nya Windows Core Audio, bukan CRAS/ALSA | Terverifikasi | `win_audio_impl/mod.rs` memakai `IMMDeviceEnumerator`, `IAudioClient`, `IAudioRenderClient` |
-| Audio **capture** juga diimplementasikan | Terverifikasi | `WinAudioCapturer`, `IAudioCaptureClient`, `CaptureResamplerBuffer` |
-| Perlu daemon audio terpisah di Windows | **Salah** — tidak perlu | semuanya di dalam proses crosvm |
-| Capture belum didukung | **Salah** — sudah didukung, termasuk resampler | kode di atas |
+| crosvm has a `win_audio` crate specific to Windows | Verified | `win_audio/` in the crosvm repository, BSD-3-Clause license |
+| The backend is Windows Core Audio, not CRAS/ALSA | Verified | `win_audio_impl/mod.rs` uses `IMMDeviceEnumerator`, `IAudioClient`, `IAudioRenderClient` |
+| Audio capture is implemented too | Verified | `WinAudioCapturer`, `IAudioCaptureClient`, `CaptureResamplerBuffer` |
+| A separate audio daemon is needed on Windows | Wrong: it is not needed | everything runs inside the crosvm process |
+| Capture is not supported yet | Wrong: it is supported, including the resampler | the code above |
 
-**Yang berubah:** audio Windows tidak lagi berisiko. Yang tadinya diperkirakan "mungkin
-butuh server audio sendiri" ternyata sudah selesai di upstream. Konsekuensinya:
+What changed: Windows audio is no longer a risk. What was expected to "maybe need its own
+audio server" is already done upstream. The consequences:
 
-- Item riset "apakah ada server audio Windows" ditutup, bukan dipindah ke M4.
-- Audio bisa masuk M1 di kedua OS; tidak ada pekerjaan backend audio yang perlu ditulis.
-- **Risiko baru yang lebih kecil tetapi nyata:** `win_audio/build.rs` mengunduh DLL prebuilt
-  (`r8Brain.dll`, `ucrtbased.dll`, `vcruntime140d.dll`) saat build. Ini berarti build
-  Windows butuh jaringan dan versi prebuilt yang di-pin, dan paket rilis harus membawa DLL
-  tersebut. Lisensi r8brain harus masuk matriks lisensi §9.1 sebelum distribusi M5.
+- The research item "is there a Windows audio server" is closed, not moved to M4.
+- Audio can enter M1 on both OSes; no audio backend work needs to be written.
+- A new, smaller but real risk: `win_audio/build.rs` downloads prebuilt DLLs
+  (`r8Brain.dll`, `ucrtbased.dll`, `vcruntime140d.dll`) during the build. This means the
+  Windows build needs network access and a pinned prebuilt version, and the release package
+  has to carry those DLLs. The r8brain license must go into the §9.1 license matrix before
+  M5 distribution.
 
-## 5. Berapa latensi input-ke-frame di Windows?
+## 5. What is input-to-frame latency on Windows?
 
-**Jawaban: belum diketahui. Rentang 25–60 ms adalah hipotesis, bukan hasil ukur.**
+Answer: not known yet. The 25-60 ms range is a hypothesis, not a measurement.
 
-| Klaim | Mutu | Dasar |
+| Claim | Quality | Basis |
 |---|---|---|
-| Tidak ada tolok ukur publik untuk crosvm + WHPX + Android | Terverifikasi (negatif) | tidak ditemukan |
-| gfxstream menghindari penalti encode/decode video | Terverifikasi | arsitektur gfxstream: perintah GPU diteruskan, bukan frame video |
-| Latensi didominasi sinkronisasi SurfaceFlinger ↔ DWM | Perkiraan | inferensi arsitektur |
-| 25–60 ms pada 60 Hz | Perkiraan | tidak ada pengukuran |
-| Software rendering 80–150 ms | Perkiraan | tidak ada pengukuran |
+| There is no public benchmark for crosvm + WHPX + Android | Verified (negative) | none found |
+| gfxstream avoids the video encode/decode penalty | Verified | gfxstream architecture: GPU commands are forwarded, not video frames |
+| Latency is dominated by SurfaceFlinger ↔ DWM synchronization | Estimate | architectural inference |
+| 25-60 ms at 60 Hz | Estimate | no measurement |
+| 80-150 ms with software rendering | Estimate | no measurement |
 
-**Yang berubah:** tidak ada keputusan, tetapi metodologi pengukuran ditetapkan sekarang
-supaya angkanya tidak bisa "disesuaikan" setelah terlihat:
+What changed: no decision, but the measurement methodology is fixed now so the numbers cannot
+be "adjusted" once they are visible:
 
-- Ukur di M0 dengan probe P4 (timestamp tulis guest vs present host), bukan dengan
-  stopwatch.
-- Sertakan tiga angka, bukan satu: **p50, p95, dan max** dari 1000 event.
-- Bandingkan terhadap pembanding yang sama-sama diukur: `adb shell input tap` pada emulator
-  resmi di mesin yang sama. Tanpa pembanding, angka absolut tidak bermakna.
-- Software rendering dilaporkan terpisah dan tidak pernah dipakai untuk klaim kesiapan.
+- Measure in M0 with probe P4 (guest write timestamp vs host present), not with a stopwatch.
+- Report three numbers, not one: p50, p95, and max over 1000 events.
+- Compare against a reference measured the same way: `adb shell input tap` on the official
+  emulator on the same machine. Without a reference, an absolute number means nothing.
+- Software rendering is reported separately and is never used to claim readiness.
 
-## Ringkasan perubahan dokumen
+## Summary of document changes
 
-| Dokumen | Perubahan |
+| Document | Change |
 |---|---|
-| Dokumen desain §7.1 | tabel diganti status penutupan, dengan mutu bukti |
-| Dokumen desain §5.3 (Audio) | catatan bahwa Windows memakai Core Audio di dalam crosvm |
-| Dokumen desain §9.1 | r8brain masuk daftar lisensi yang harus diaudit |
-| CHANGELOG | entri Unreleased |
+| Design document §7.1 | table replaced with closure status and evidence quality |
+| Design document §5.3 (Audio) | note that Windows uses Core Audio inside crosvm |
+| Design document §9.1 | r8brain added to the license list to audit |
+| CHANGELOG | Unreleased entry |

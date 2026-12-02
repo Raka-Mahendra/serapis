@@ -1,73 +1,73 @@
-# Rencana M4 — Backend container Linux
+# M4 plan: Linux container backend
 
-> **Status: garis besar.** M4 hanya untuk Linux. Ia memperkenalkan backend kedua, sehingga
-> angkanya baru bisa diukur setelah M3 selesai.
+> **Status: outline.** M4 is Linux only. It introduces a second backend, so its numbers can
+> only be measured after M3 is done.
 
-**Tujuan:** aplikasi yang sama berjalan di Linux dengan overhead CPU lebih rendah, memakai
-container bukan VM, **tanpa** menambah kode GPL dari Waydroid.
+**Goal:** the same apps run on Linux with lower CPU overhead, using containers instead of a
+VM, without adding GPL code from Waydroid.
 
-**Durasi perkiraan:** 4 minggu, part-time.
+**Estimated duration:** 4 weeks, part time.
 
 ---
 
-## 1. Syarat masuk
+## 1. Entry requirements
 
-| Syarat | Alasan |
+| Requirement | Reason |
 |---|---|
-| M3 selesai | antarmuka backend harus sudah terbukti di dua OS |
-| `trait Hypervisor`/`trait Backend` stabil | M4 adalah implementasi kedua, bukan desain ulang |
-| Uji penerimaan M1 bisa dijalankan otomatis | M4 harus lulus uji yang sama |
+| M3 done | the backend interface must already be proven on both OSes |
+| `trait Hypervisor`/`trait Backend` stable | M4 adds a second implementation without redesigning the interface |
+| The M1 acceptance tests can run automatically | M4 has to pass the same tests |
 
-## 2. Batas lisensi
+## 2. License limits
 
-Waydroid adalah **GPL-3.0**. Yang boleh diambil hanya **ide dan nama berkas konfigurasi**;
-kode tidak boleh disalin, ditautkan, atau diterjemahkan baris per baris. Implementasi di sini
-ditulis dari dokumentasi kernel dan container (namespaces, `binderfs`, `ashmem`/`memfd`).
+Waydroid is GPL-3.0. Only ideas and configuration file names may be taken; code must not be
+copied, linked, or translated line by line. The implementation here is written from kernel
+and container documentation (namespaces, `binderfs`, `ashmem`/`memfd`).
 
-Sebelum tugas 1 dimulai, daftar berkas yang dibaca dari Waydroid dicatat di berkas bukti,
-beserta pernyataan bahwa tidak ada kode yang disalin.
+Before task 1 starts, the list of files read from Waydroid is recorded in the evidence file,
+together with a statement that no code was copied.
 
-## 3. Yang dibangun
+## 3. What gets built
 
-| Komponen | Tanggung jawab |
+| Component | Responsibility |
 |---|---|
-| `serapis-backend-container` | implementasi `trait Backend` di atas namespaces + `binderfs` |
-| `ContainerSpec` | padanan `LaunchSpec`: mount, namespace, capability |
-| Penemuan modul kernel | periksa `binder_linux`, `ashmem_linux`/`memfd`, `binderfs` |
-| Fallback | bila modul tidak ada, laporkan dan tawarkan mode VM, jangan gagal diam-diam |
+| `serapis-backend-container` | a `trait Backend` implementation on top of namespaces and `binderfs` |
+| `ContainerSpec` | the `LaunchSpec` equivalent: mounts, namespaces, capabilities |
+| Kernel module discovery | check `binder_linux`, `ashmem_linux`/`memfd`, `binderfs` |
+| Fallback | if a module is missing, report it and offer VM mode instead of failing silently |
 
-## 4. Daftar tugas
+## 4. Task list
 
-| # | Tugas | Perkiraan | Bukti selesai |
+| # | Task | Estimate | Completion evidence |
 |---|---|---|---|
-| 1 | Deteksi prasyarat kernel | 3 hari | laporan JSON yang menyebut modul mana yang hilang |
-| 2 | `ContainerSpec` + `argv` yang setara `LaunchSpec` | 4 hari | tes: invarian yang sama dengan VM |
-| 3 | Mount image AOSP ke rootfs container | 1 mgg | shell di container menyala |
-| 4 | `binderfs` + `memfd` untuk ashmem | 1 mgg | satu app berjalan |
-| 5 | Jembatani `hvc` → soket Unix di host | 4 hari | codec yang sama dipakai tanpa perubahan |
-| 6 | Grafik: jalur yang sama dengan M1 atau software | 4 hari | jendela berisi |
-| 7 | Uji penerimaan M1 di backend container | 2 hari | tabel penerimaan terisi |
-| 8 | Ukur overhead CPU terhadap VM | 2 hari | angka p50/p95 untuk keduanya |
+| 1 | Kernel prerequisite detection | 3 days | a JSON report naming the missing modules |
+| 2 | `ContainerSpec` plus `argv` equivalent to `LaunchSpec` | 4 days | test: the same invariants as the VM |
+| 3 | Mount the AOSP image as the container rootfs | 1 wk | a shell inside the container comes up |
+| 4 | `binderfs` plus `memfd` for ashmem | 1 wk | one app runs |
+| 5 | Bridge `hvc` to a Unix socket on the host | 4 days | the same codec is used unchanged |
+| 6 | Graphics: the same path as M1, or software | 4 days | the window has content |
+| 7 | Run the M1 acceptance tests on the container backend | 2 days | the acceptance table is filled in |
+| 8 | Measure CPU overhead against the VM | 2 days | p50/p95 numbers for both |
 
-## 5. Syarat keluar
+## 5. Exit requirements
 
-| Gate | Syarat |
+| Gate | Requirement |
 |---|---|
-| Fungsional | uji penerimaan M1 lulus di backend container |
-| Lisensi | tidak ada kode GPL yang disalin; daftar berkas yang dibaca ada di bukti |
-| Overhead | CPU idle lebih rendah daripada VM pada mesin yang sama, diukur tiga kali |
-| Kegagalan jelas | mesin tanpa modul kernel mendapat pesan yang menyebut modulnya, bukan panic |
+| Functional | the M1 acceptance tests pass on the container backend |
+| License | no GPL code copied; the list of files read is in the evidence |
+| Overhead | idle CPU lower than the VM on the same machine, measured three times |
+| Clear failure | a machine without the kernel modules gets a message naming them instead of a panic |
 
-## 6. Risiko
+## 6. Risks
 
-| Risiko | Dampak | Mitigasi |
+| Risk | Impact | Mitigation |
 |---|---|---|
-| Modul `binder` tidak tersedia di distro umum | M4 hanya jalan di sebagian mesin | deteksi dini + fallback VM |
-| Polusi lisensi GPL | proyek harus ganti lisensi | catat sumber bacaan; tinjau diff sebelum merge |
-| Dua backend menyimpang | bug hanya muncul di satu | uji penerimaan yang sama untuk keduanya |
+| The `binder` module is not available on common distros | M4 only runs on some machines | early detection plus VM fallback |
+| GPL license contamination | the project would have to change license | record what was read; review the diff before merging |
+| The two backends drift apart | bugs appear in only one | the same acceptance tests for both |
 
-## 7. Riwayat revisi
+## 7. Revision history
 
-| Tanggal | Perubahan | Alasan |
+| Date | Change | Reason |
 |---|---|---|
-| 2026-12-01 | Garis besar awal | menetapkan batas lisensi sebelum eksplorasi |
+| 2026-12-01 | Initial outline | sets the license limits before exploration |

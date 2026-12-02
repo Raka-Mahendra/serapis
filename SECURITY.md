@@ -1,67 +1,67 @@
-# Kebijakan Keamanan
+# Security policy
 
-## Versi yang didukung
+## Supported versions
 
-Belum ada rilis. Proyek ini berada di tahap desain, sehingga belum ada permukaan serang
-yang dapat dieksploitasi. Kebijakan ini mulai berlaku saat M1 menghasilkan build pertama.
+There are no releases yet. The project is at the design stage, so there is no attack surface to
+exploit. This policy takes effect when M1 produces the first build.
 
-| Versi | Didukung |
+| Version | Supported |
 |---|---|
-| (belum ada rilis) | — |
+| (no releases yet) | n/a |
 
-## Melaporkan kerentanan
+## Reporting a vulnerability
 
-**Jangan** membuka issue publik untuk masalah keamanan.
+**Do not** open a public issue for a security problem.
 
-Gunakan [GitHub Security Advisory](https://github.com/Raka-Mahendra/Serapis/security/advisories/new)
-— pelaporan privat, hanya terlihat oleh maintainer. Kalau itu tidak memungkinkan, hubungi
-maintainer langsung lewat GitHub ([@Raka-Mahendra](https://github.com/Raka-Mahendra)).
+Use [GitHub Security Advisory](https://github.com/Raka-Mahendra/Serapis/security/advisories/new),
+a private report visible only to maintainers. If that is not possible, contact the maintainer
+directly on GitHub ([@Raka-Mahendra](https://github.com/Raka-Mahendra)).
 
-Sertakan bila ada:
+Include where you can:
 
-- versi build, OS host, dan GPU
-- langkah reproduksi sekecil mungkin
-- dampak yang Anda perkirakan (eskalasi dari guest ke host? DoS? kebocoran data?)
-- log atau berkas diagnostik — **tetapi jangan sertakan data pribadi atau isi file pengguna**
+- build version, host OS, and GPU
+- the smallest reproduction steps
+- the impact you expect (guest to host escalation? DoS? data leak?)
+- logs or diagnostic files, **but do not include personal data or the contents of user files**
 
-Kami akan mengonfirmasi penerimaan dalam 7 hari dan memberi perkiraan jadwal perbaikan.
-Koordinasi pengungkapan dilakukan sebelum publikasi.
+We will confirm receipt within 7 days and give an estimate for the fix schedule. Disclosure is
+coordinated before publication.
 
-## Model ancaman
+## Threat model
 
-Batas kepercayaan proyek ini:
+The project's trust boundary:
 
 ```
-APK tak dipercaya → kernel guest → virtio (fs/snd/input/net) → supervisor host → file pengguna host
+untrusted APK → guest kernel → virtio (fs/snd/input/net) → host supervisor → host user files
 ```
 
-Area yang paling diperhatikan:
+Areas we watch most closely:
 
-| Area | Risiko |
+| Area | Risk |
 |---|---|
-| **virtio-fs** | path traversal, symlink escape — guest menulis di luar folder bersama |
-| **RPC via `hvc3`** | frame rusak, frame raksasa, kebanjiran permintaan |
-| **Intent guest → host** | APK memicu `ACTION_VIEW` untuk mengeksekusi sesuatu di host |
-| **Batas memori guest** | guest OOM menekan host sampai tidak responsif |
-| **Integritas update** | image atau kernel tidak bertanda tangan |
+| **virtio-fs** | path traversal, symlink escape; the guest writes outside the shared folder |
+| **RPC over `hvc3`** | corrupt frames, giant frames, request floods |
+| **Guest → host intents** | an APK triggers `ACTION_VIEW` to execute something on the host |
+| **Guest memory limit** | a guest OOM squeezes the host until it stops responding |
+| **Update integrity** | an image or kernel is not signed |
 
-Sesuai desain, setiap permukaan di atas punya tes dan mekanisme kegagalan yang
-didefinisikan di [dokumen desain §5](docs/design/2026-12-01-serapis-design.md).
+As designed, every surface above has a test and a failure mechanism defined in
+[design document §5](docs/design/2026-12-01-serapis-design.md).
 
-## Di luar cakupan
+## Out of scope
 
-Hal-hal berikut **bukan** kerentanan dan tidak akan ditangani sebagai laporan keamanan:
+The following are **not** vulnerabilities and will not be handled as security reports:
 
-- Aplikasi yang menolak berjalan karena Play Integrity atau deteksi root/VM.
-  Ini keterbatasan yang sudah didokumentasikan di [README](README.md#batasan-yang-diterima).
-- Aplikasi VPN yang tidak berfungsi. User-mode NAT tidak mendukung TUN.
-- Aplikasi yang mendeteksi bahwa dirinya berjalan di VM.
-- Upaya menembus DRM (Widevine L1 tidak tersedia).
-- Serangan yang membutuhkan akses fisik atau hak administrator pada host.
+- An app that refuses to run because of Play Integrity or root/VM detection. This is a
+  limitation already documented in [README](README.md#batasan-yang-diterima).
+- A VPN app that does not work. User-mode NAT does not support TUN.
+- Apps that detect they are running in a VM.
+- Attempts to break DRM (Widevine L1 is not available).
+- Attacks that need physical access or administrator rights on the host.
 
-## Prinsip yang kami pegang
+## Principles we hold
 
-1. Guest tidak pernah dipercaya, termasuk sistem Android di dalamnya.
-2. File yang dibagikan ke guest dibatasi pada folder yang dipilih pengguna.
-3. Image dan kernel diperbarui dengan tanda tangan; update unsigned ditolak.
-4. Tidak ada telemetri, sehingga tidak ada data pengguna yang keluar tanpa izin.
+1. The guest is never trusted, including the Android system inside it.
+2. Files shared with the guest are limited to folders the user picks.
+3. Images and kernels are updated with signatures; unsigned updates are rejected.
+4. There is no telemetry, so no user data leaves without permission.

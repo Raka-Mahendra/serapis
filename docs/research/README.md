@@ -1,29 +1,29 @@
-# Catatan riset
+# Research notes
 
-Satu berkas per pertanyaan riset. Tujuannya bukan menyimpan pengetahuan umum, melainkan
-menyimpan **bukti** yang mengubah keputusan, beserta tautan ke sumber primernya.
+One file per research question. Each file holds the evidence that changed a decision, with
+links to the primary sources.
 
-## Aturan
+## Rules
 
-1. **Sumber primer saja.** Dokumentasi resmi, berkas sumber di repositori, spesifikasi.
-   Ringkasan blog boleh disebut sebagai petunjuk, tidak boleh menjadi dasar klaim.
-2. **Tandai yang belum terverifikasi.** Kalau sebuah klaim tidak bisa ditelusuri ke sumber,
-   tulis "belum diverifikasi" — jangan dihilangkan dan jangan dipaksakan.
-3. **Sebutkan apa yang dibatalkan.** Riset yang tidak mengubah apa pun tetap berguna bila
-   ia menutup kemungkinan; nyatakan itu.
-4. **Keputusan yang lahir dari riset masuk ADR**, bukan ke berkas riset. Berkas riset boleh
-   basi; ADR tidak.
+1. Primary sources only. Official documentation, source files in the repository,
+   specifications. A blog summary can serve as a pointer but cannot be the basis of a claim.
+2. Mark what is not verified. If a claim cannot be traced to a source, write "not verified".
+   Do not remove it and do not force it into the text.
+3. State what was ruled out. Research that changes nothing is still useful when it closes off
+   a possibility. Say so.
+4. Decisions that come out of research go into an ADR, not into the research file. A research
+   file can go stale; an ADR cannot.
 
-## Indeks
+## Index
 
-| Berkas | Pertanyaan |
+| File | Question |
 |---|---|
-| [2026-12-01-prior-art.md](2026-12-01-prior-art.md) | Apa yang bisa diambil dari sembilan proyek Android yang sudah ada? |
-| [2026-12-01-open-questions.md](2026-12-01-open-questions.md) | Jawaban atas lima pertanyaan terbuka, beserta mutu buktinya |
+| [2026-12-01-prior-art.md](2026-12-01-prior-art.md) | What can be taken from the nine existing Android projects? |
+| [2026-12-01-open-questions.md](2026-12-01-open-questions.md) | Answers to five open questions, with the quality of their evidence |
 
-## Riset yang belum dilakukan
+## Research not yet done
 
-| Topik | Kenapa penting |
+| Topic | Why it matters |
 |---|---|
-| Kinerja gfxstream di WHPX | penentu apakah Windows bisa jadi target v1; hanya bisa dijawab dengan pengukuran |
-| Latensi input-ke-frame | angka hanya berguna bila diukur dengan pembanding yang sama |
+| gfxstream performance on WHPX | decides whether Windows can be a v1 target; can only be answered by measurement |
+| Input-to-frame latency | a number is only useful when measured against the same reference |

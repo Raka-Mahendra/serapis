@@ -1,69 +1,69 @@
-# Rencana M5 — Distribusi
+# M5 plan: distribution
 
-> **Status: garis besar.** Isi M5 bergantung pada backend yang lulus M1 dan pada keputusan
-> lisensi yang belum diambil (r8brain, build image sendiri).
+> **Status: outline.** The content of M5 depends on the backend that passes M1 and on
+> license decisions that have not been made yet (r8brain, self-built image).
 
-**Tujuan:** pengguna memasang Serapis di mesin bersih tanpa Android SDK, tanpa compiler, dan
-tanpa langkah manual yang tidak tertulis — di Windows 11 x64 dan Linux x64.
+**Goal:** users install Serapis on a clean machine without an Android SDK, without a
+compiler, and without undocumented manual steps, on Windows 11 x64 and Linux x64.
 
-**Durasi perkiraan:** 3–4 minggu, part-time.
+**Estimated duration:** 3-4 weeks, part time.
 
 ---
 
-## 1. Syarat masuk
+## 1. Entry requirements
 
-| Syarat | Alasan |
+| Requirement | Reason |
 |---|---|
-| M1 lulus di OS target | tidak mendistribusikan yang belum terbukti |
-| Build image sendiri tersedia | artefak CI AOSP tidak boleh didistribusikan (GPL-2.0 kernel) |
-| Audit lisensi r8brain selesai | DLL ikut paket rilis |
-| Berkas `NOTICE` dan `ATTRIBUTION` lengkap | kewajiban Apache-2.0 dan CC BY 3.0 |
+| M1 passes on the target OS | do not distribute something unproven |
+| A self-built image is available | AOSP CI artifacts may not be distributed (GPL-2.0 kernel) |
+| The r8brain license audit is done | the DLL ships in the release package |
+| `NOTICE` and `ATTRIBUTION` are complete | Apache-2.0 and CC BY 3.0 obligations |
 
-## 2. Yang dibangun
+## 2. What gets built
 
-| Komponen | Tanggung jawab |
+| Component | Responsibility |
 |---|---|
-| Image builder | membangun image dari source, menandatangani, menerbitkan manifest SHA-256 |
-| Kanal rilis | `stable` dan `beta`, manifest JSON yang bisa diverifikasi |
-| Installer Windows | MSI atau `winget`, tanpa WebView2 (ADR-0006) |
-| Paket Linux | `.deb`, `.rpm`, Flatpak; dependensi runtime dicatat |
-| Pembaruan | cek manifest, unduh delta bila ada, verifikasi tanda tangan |
-| Diagnostik | `serapis log --bundle` yang mengumpulkan tanpa data pribadi |
+| Image builder | builds the image from source, signs it, publishes a SHA-256 manifest |
+| Release channels | `stable` and `beta`, with a verifiable JSON manifest |
+| Windows installer | MSI or `winget`, without WebView2 (ADR-0006) |
+| Linux packages | `.deb`, `.rpm`, Flatpak; runtime dependencies documented |
+| Updates | check the manifest, download a delta if there is one, verify the signature |
+| Diagnostics | `serapis log --bundle`, which collects data without personal information |
 
-## 3. Daftar tugas
+## 3. Task list
 
-| # | Tugas | Perkiraan | Bukti selesai |
+| # | Task | Estimate | Completion evidence |
 |---|---|---|---|
-| 1 | Reproducible image build | 1 mgg | dua build menghasilkan SHA-256 yang sama |
-| 2 | Manifest rilis + tanda tangan | 4 hari | manifest palsu ditolak klien |
-| 3 | Installer Windows | 4 hari | terpasang di VM Windows bersih |
-| 4 | Paket Linux (.deb/.rpm/Flatpak) | 1 mgg | terpasang di container distro bersih |
-| 5 | `serapis update check` + verifikasi | 4 hari | versi lama menolak manifest yang tidak ditandatangani |
-| 6 | `serapis log --bundle` | 3 hari | bundel tidak memuat path pengguna |
-| 7 | Uji pemasangan di 4 mesin bersih (2 OS × 2 distro/edisi) | 1 mgg | tabel bukti |
-| 8 | Penerimaan M5 dan rilis v1.0.0 | 3 hari | tag + catatan rilis |
+| 1 | Reproducible image build | 1 wk | two builds produce the same SHA-256 |
+| 2 | Release manifest plus signature | 4 days | a forged manifest is rejected by the client |
+| 3 | Windows installer | 4 days | installed on a clean Windows VM |
+| 4 | Linux packages (.deb/.rpm/Flatpak) | 1 wk | installed in a clean distro container |
+| 5 | `serapis update check` plus verification | 4 days | an old version rejects an unsigned manifest |
+| 6 | `serapis log --bundle` | 3 days | the bundle contains no user paths |
+| 7 | Install test on 4 clean machines (2 OSes × 2 distros/editions) | 1 wk | evidence table |
+| 8 | M5 acceptance and v1.0.0 release | 3 days | tag plus release notes |
 
-## 4. Syarat keluar
+## 4. Exit requirements
 
-| Gate | Syarat |
+| Gate | Requirement |
 |---|---|
-| Mesin bersih | pemasangan berhasil tanpa compiler, SDK, atau WebView tambahan |
-| Verifikasi | image dan manifest diverifikasi dengan SHA-256 sebelum dijalankan |
-| Lisensi | `NOTICE` menyebut crosvm, gfxstream, r8brain, dan Bugdroid (CC BY 3.0) |
-| Pembaruan | manifest tanpa tanda tangan sah ditolak, dengan pesan yang jelas |
-| Diagnostik | bundel log bisa dibuka di mesin lain tanpa data pribadi |
+| Clean machine | installation succeeds without a compiler, SDK, or extra WebView |
+| Verification | image and manifest are verified with SHA-256 before running |
+| License | `NOTICE` names crosvm, gfxstream, r8brain, and Bugdroid (CC BY 3.0) |
+| Updates | a manifest without a valid signature is rejected with a clear message |
+| Diagnostics | the log bundle opens on another machine without personal data |
 
-## 5. Risiko
+## 5. Risks
 
-| Risiko | Dampak | Mitigasi |
+| Risk | Impact | Mitigation |
 |---|---|---|
-| r8brain tidak boleh didistribusikan | audio Windows harus dibangun ulang | audit sebelum tugas 1; bila perlu, resampler alternatif |
-| Build image sendiri belum reproducible | manifest tidak bermakna | dibuktikan di tugas 1, bukan diasumsikan |
-| Flatpak sandbox memblokir `/dev/kvm` | paket Flatpak tidak berfungsi | uji di tugas 4; bila gagal, Flatpak tidak dirilis dan itu ditulis |
-| Ukuran unduhan besar | pengguna tidak mau memasang | delta update di tugas 5 |
+| r8brain may not be distributed | Windows audio has to be rebuilt | audit before task 1; use an alternative resampler if needed |
+| The self-built image is not reproducible yet | the manifest means nothing | proven in task 1, not assumed |
+| The Flatpak sandbox blocks `/dev/kvm` | the Flatpak package does not work | test in task 4; if it fails, Flatpak is not released and that is written down |
+| Large download size | users will not install it | delta updates in task 5 |
 
-## 6. Riwayat revisi
+## 6. Revision history
 
-| Tanggal | Perubahan | Alasan |
+| Date | Change | Reason |
 |---|---|---|
-| 2026-12-01 | Garis besar awal | menetapkan gate distribusi sebelum build pertama |
+| 2026-12-01 | Initial outline | sets the distribution gates before the first build |

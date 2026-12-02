@@ -1,94 +1,93 @@
 # Changelog
 
-Semua perubahan penting pada proyek ini dicatat di berkas ini.
+All notable changes to this project are recorded in this file.
 
-Format mengikuti [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), dan proyek ini
-mengikuti [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Selama tahap desain,
-versi `0.x` menandai bahwa belum ada API yang stabil.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). During the design stage, a
+`0.x` version means no API is stable yet.
 
 ## [Unreleased]
 
 ### Added
 
-- Rencana eksekusi di `docs/plans/`: indeks, aturan penutupan milestone, dan gate M0 yang
-  ditulis sebelum pengukuran. M0 dan M1 lengkap sampai tingkat perintah; M2–M5 sebagai garis
-  besar dengan gate.
-- Kerangka workspace Rust: `crates/serapis-hypervisor` (`LaunchSpec`, invarian argv,
-  klasifikasi hipotesis A/B/C/D, binary `serapis-m0`), `crates/serapis-agent-protocol`
-  (codec bingkai `hvc`), dan `xtask` (`docs`, `fmt`, `ci`).
-- [ADR-0006](docs/adr/0006-shell-egui.md): Shell memakai egui/`eframe`, bukan Tauri.
-- [ADR-0007](docs/adr/0007-window-ownership.md): kepemilikan jendela guest, diputuskan lewat
-  spike di M1 (status Diusulkan).
-- `docs/evidence/README.md`: aturan bukti dan format berkas bukti.
-- `.github/workflows/ci.yml`: `fmt`, `clippy -D warnings`, dan tes di Ubuntu dan Windows.
-- `rust-toolchain.toml` (Rust 1.100.0) sebagai satu-satunya sumber versi toolchain.
-- [Penutupan lima pertanyaan terbuka](docs/research/2026-12-01-open-questions.md): jawaban
-  dengan mutu bukti terpisah untuk terverifikasi, turunan, perkiraan, dan belum ada bukti.
-- Riset prior art sembilan proyek Android (`docs/research/2026-12-01-prior-art.md`):
-  Cuttlefish, Waydroid, redroid, Anbox, Android Emulator, WSA, Android-x86, scrcpy, dan
-  lisensi image AVD. Berisi daftar ambil 18 item dengan biaya, risiko, dan milestone.
-- Kontrak referensi di `docs/reference/`: properti boot dan kanal `hvc`, permukaan CLI,
-  kosakata API kontrol, serta image dan kanal distribusi.
-- Profil perangkat di `profiles/`: `phone`, `tablet`, `desktop`, `snapshot`.
-- [ADR-0004](docs/adr/0004-hvc-control-channel.md): kanal kontrol memakai virtio-console,
-  bukan vsock.
-- [ADR-0005](docs/adr/0005-snapshot-as-separate-mode.md): snapshot sebagai mode terpisah.
-- Persyaratan turunan R14–R17.
-- [ADR-0003](docs/adr/0003-developer-first.md): pengguna pertama adalah developer.
-- Dokumen desain §9.10: definisi dan tiga opsi jalur BYO-Play.
-- Keputusan: **BYO-Play tidak ada di v1** (murni bebas-Google); opsi skrip BYO-Play
-  ditinjau setelah M5.
+- Execution plans in `docs/plans/`: an index, milestone closing rules, and the M0 gate written
+  before measurement. M0 and M1 are complete down to the command level; M2-M5 are outlined with
+  gates.
+- Rust workspace skeleton: `crates/serapis-hypervisor` (`LaunchSpec`, argv invariants, A/B/C/D
+  hypothesis classification, the `serapis-m0` binary), `crates/serapis-agent-protocol` (`hvc`
+  frame codec), and `xtask` (`docs`, `fmt`, `ci`).
+- [ADR-0006](docs/adr/0006-shell-egui.md): the Shell uses egui/`eframe`, not Tauri.
+- [ADR-0007](docs/adr/0007-window-ownership.md): guest window ownership, decided through a
+  spike in M1 (status Proposed).
+- `docs/evidence/README.md`: evidence rules and the evidence file format.
+- `.github/workflows/ci.yml`: `fmt`, `clippy -D warnings`, and tests on Ubuntu and Windows.
+- `rust-toolchain.toml` (Rust 1.100.0) as the only source of the toolchain version.
+- [Closing of five open questions](docs/research/2026-12-01-open-questions.md): answers with the
+  evidence quality marked apart for verified, derived, estimated, and no evidence yet.
+- Prior art research on nine Android projects (`docs/research/2026-12-01-prior-art.md`):
+  Cuttlefish, Waydroid, redroid, Anbox, Android Emulator, WSA, Android-x86, scrcpy, and AVD
+  image licensing. Holds an 18 item takeaway list with cost, risk, and milestone.
+- Reference contracts in `docs/reference/`: boot properties and `hvc` channels, the CLI surface,
+  control API vocabulary, and images and distribution channels.
+- Device profiles in `profiles/`: `phone`, `tablet`, `desktop`, `snapshot`.
+- [ADR-0004](docs/adr/0004-hvc-control-channel.md): the control channel uses virtio-console,
+  not vsock.
+- [ADR-0005](docs/adr/0005-snapshot-as-separate-mode.md): snapshot as a separate mode.
+- Derived requirements R14-R17.
+- [ADR-0003](docs/adr/0003-developer-first.md): the first user is a developer.
+- Design document §9.10: definition and three options for the BYO-Play path.
+- Decision: **BYO-Play is not in v1** (purely Google-free); the BYO-Play script option is
+  reviewed after M5.
 
 ### Changed
 
-- Audio Windows terverifikasi tersedia di dalam crosvm (`win_audio`, Windows Core Audio,
-  termasuk capture), sehingga tidak ada backend audio yang perlu ditulis dan audio bisa
-  masuk M1 di kedua OS.
-- Dasar larangan redistribusi artefak CI AOSP dinyatakan ulang atas kewajiban GPL kernel,
-  bukan atas ketentuan layanan yang belum terbukti.
-- r8brain (DLL resampler audio) masuk matriks lisensi §9.1 untuk diaudit sebelum M5.
-- Kanal kontrol host–guest pindah dari vsock ke `hvc3`; kendali VMM memakai `crosvm_control`.
-  vsock mengandaikan `/dev/vhost-vsock` di host dan tidak tersedia di Windows.
-- Snapshot keluar dari M1 dan dari jalur startup. Target "resume < 3 detik" diganti
-  "cold boot < 15 detik" yang harus diukur.
-- D8 diperjelas: image AOSP prebuilt hanya untuk pengembangan lokal, bukan distribusi.
-- §9.9 ditetapkan — lisensi Apache-2.0, monetisasi gratis, pengguna pertama developer.
-- M2 (Google layer) keluar dari jalur kritis; urutan eksekusi menjadi M0 → M1 → M3 → M4 → M5.
-- M1 mendapat jembatan developer: `adb` lewat loopback, streaming `logcat`, reinstall cepat,
-  dan CLI install/launch/screenshot.
+- Windows audio is verified available inside crosvm (`win_audio`, Windows Core Audio, including
+  capture), so no audio backend needs writing and audio can enter M1 on both OSes.
+- The basis for banning redistribution of AOSP CI artifacts is restated as a GPL kernel
+  obligation, not an unproven terms-of-service provision.
+- r8brain (the audio resampler DLL) enters the §9.1 license matrix for audit before M5.
+- The host-guest control channel moves from vsock to `hvc3`; VMM control uses `crosvm_control`.
+  vsock assumes `/dev/vhost-vsock` on the host and is not available on Windows.
+- Snapshot leaves M1 and the startup path. The target "resume < 3 seconds" is replaced by
+  "cold boot < 15 seconds", which must be measured.
+- D8 is clarified: prebuilt AOSP images are for local development only, not distribution.
+- §9.9 is set: Apache-2.0 license, free monetization, developer as first user.
+- M2 (Google layer) leaves the critical path; the execution order becomes M0 → M1 → M3 → M4 → M5.
+- M1 gains a developer bridge: `adb` over loopback, `logcat` streaming, fast reinstall, and a
+  CLI for install/launch/screenshot.
 
 ## [0.1.0] - 2026-12-01
 
-Rilis pertama — **dokumen desain**, bukan perangkat lunak. Belum ada aplikasi yang bisa
-dijalankan; rilis ini menetapkan spesifikasi dan tata kelola proyek.
+First release: a **design document**, not software. There is no application to run yet; this
+release sets the specification and the project governance.
 
 ### Added
 
-- Spesifikasi teknis lengkap (`docs/design/2026-12-01-serapis-design.md`):
-  - arsitektur tiga proses dengan protokol sempit (Seksi 1)
-  - roadmap M0–M5 dengan kriteria mati yang ditetapkan lebih dulu (Seksi 2)
-  - state machine supervisor dan alur data (Seksi 3)
-  - penanganan error dan observability (Seksi 4)
-  - strategi tes enam lapis, tangga probe GPU, fault injection enam kategori (Seksi 5)
-  - persyaratan turunan R1–R13 (Seksi 6, 9.8)
-  - matriks lisensi, zona risiko, keputusan hukum L1–L8, distribusi, kebijakan update (Seksi 9)
-- Identitas proyek: README, logo (lockup + symbol), palet `#FFFFFF` / `#3DDC84`.
-- Atribusi CC BY 3.0 untuk kepala robot Android pada logo.
-- Lisensi Apache-2.0 dan berkas NOTICE.
-- Tata letak repositori standar: templat issue dan pull request, CODE_OF_CONDUCT,
-  SECURITY, CONTRIBUTING, dan CHANGELOG.
-- Catatan keputusan arsitektur (ADR) beserta indeksnya.
-- `tools/check_docs` — memvalidasi tautan relatif, keberadaan aset, validitas SVG, dan
-  encoding berkas. Dijalankan di CI pada setiap push dan pull request.
+- Full technical specification (`docs/design/2026-12-01-serapis-design.md`):
+  - three-process architecture with a narrow protocol (Section 1)
+  - M0-M5 roadmap with kill criteria set in advance (Section 2)
+  - supervisor state machine and data flow (Section 3)
+  - error handling and observability (Section 4)
+  - six-layer test strategy, GPU probe ladder, six-category fault injection (Section 5)
+  - derived requirements R1-R13 (Section 6, 9.8)
+  - license matrix, risk zones, legal decisions L1-L8, distribution, update policy (Section 9)
+- Project identity: README, logo (lockup + symbol), palette `#FFFFFF` / `#3DDC84`.
+- CC BY 3.0 attribution for the Android robot head in the logo.
+- Apache-2.0 license and NOTICE file.
+- Standard repository layout: issue and pull request templates, CODE_OF_CONDUCT, SECURITY,
+  CONTRIBUTING, and CHANGELOG.
+- Architecture decision records (ADR) with their index.
+- `tools/check_docs` validates relative links, asset presence, SVG validity, and file encoding.
+  Runs in CI on every push and pull request.
 
 ### Decisions
 
-- Pendekatan C dipilih: satu VM ringan (crosvm + gfxstream) untuk Windows dan Linux,
-  bukan reimplementasi framework.
-- Lisensi Apache-2.0 dipilih di atas MIT dan GPL-3.0
+- Approach C chosen: one lightweight VM (crosvm + gfxstream) for Windows and Linux, not a
+  framework reimplementation.
+- Apache-2.0 chosen over MIT and GPL-3.0
   ([ADR-0002](docs/adr/0002-license-apache-2.0.md)).
-- Logo memakai kepala robot Android di bawah CC BY 3.0, dengan atribusi dan batasan
-  merek dagang yang dinyatakan eksplisit.
+- The logo uses the Android robot head under CC BY 3.0, with attribution and trademark limits
+  stated explicitly.
 
 [Unreleased]: https://github.com/Raka-Mahendra/Serapis/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/Raka-Mahendra/Serapis/releases/tag/v0.1.0

@@ -1,69 +1,74 @@
-# 0005 — Snapshot sebagai mode terpisah, bukan fitur default
+# 0005 - Snapshot as a separate mode, not a default feature
 
-- **Tanggal:** 2026-12-01
-- **Status:** Diterima
-- **Mengubah:** dokumen desain §1, §2 (M1), §3.1, §4, dan R6
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Changes:** design document §1, §2 (M1), §3.1, §4, and R6
 
-## Konteks
+## Context
 
-Desain awal menjadikan snapshot/restore sebagai mekanisme startup: "Startup =
-snapshot/restore", target "resume < 3 detik", dan snapshot diambil otomatis setelah boot
-pertama. Snapshot juga disebut sebagai bagian dari alur iterasi developer (ADR-0003).
+The initial design made snapshot/restore the startup mechanism: "Startup =
+snapshot/restore", target "resume < 3 seconds", and a snapshot taken automatically
+after the first boot. Snapshot was also named as part of the developer iteration flow
+(ADR-0003).
 
-Tiga sumber membatalkan asumsi bahwa snapshot bisa menjadi jalur default.
+Three sources cancel the assumption that snapshot can be the default path.
 
-1. Dokumentasi Cuttlefish menyatakan snapshot hanya didukung di x86_64, **virtio-fs harus
-   dimatikan** saat mengambil snapshot, dan **hanya mode GPU `guest_swiftshader`** yang
-   didukung. Mode grafis akselerasi tidak didukung.
-2. Dokumentasi crosvm menyebut snapshot "highly experimental", "100% not supported",
-   hanya mendukung perangkat yang sangat terbatas, dan formatnya "not stable" — direktori
-   berisi berkas CBOR per komponen.
-3. crosvm menyatakan restore ke VM yang sedang berjalan "not supported, and may never be";
-   pendekatan yang didukung adalah membuat VM baru dari snapshot.
+1. The Cuttlefish documentation states that snapshot is supported only on x86_64,
+   **virtio-fs must be disabled** while taking a snapshot, and **only the
+   `guest_swiftshader` GPU mode** is supported. Accelerated graphics modes are not
+   supported.
+2. The crosvm documentation calls snapshot "highly experimental", "100% not supported",
+   supports only a very limited set of devices, and calls the format "not stable": a
+   directory holding CBOR files per component.
+3. crosvm states that restore into a running VM is "not supported, and may never be";
+   the supported approach is to create a new VM from the snapshot.
 
-Kombinasi yang sudah dikunci Serapis — gfxstream + virtio-fs + snapshot — belum bisa hidup
-di satu konfigurasi yang sama hari ini. Menjanjikannya sebagai startup default berarti
-menjanjikan sesuatu yang tidak bisa dikirim.
+The combination Serapis has already locked in (gfxstream + virtio-fs + snapshot)
+cannot live in one configuration today. Promising it as the default startup means
+promising something that cannot be shipped.
 
-## Keputusan
+## Decision
 
-Snapshot diperlakukan sebagai **mode kompatibilitas terpisah**, bukan fitur yang selalu aktif.
+Snapshot is treated as a **separate compatibility mode**, not an always-on feature.
 
-| Mode | Grafis | virtio-fs | Snapshot | Dipakai untuk |
+| Mode | Graphics | virtio-fs | Snapshot | Used for |
 |---|---|---|---|---|
-| **Akselerasi** (default) | gfxstream | ya | tidak | pemakaian normal, performa |
-| **Snapshot** (khusus) | `guest_swiftshader` | tidak | ya | tes otomatis, demo, kondisi awal bersih |
+| **Accelerated** (default) | gfxstream | yes | no | normal use, performance |
+| **Snapshot** (special) | `guest_swiftshader` | no | yes | automated tests, demos, clean initial state |
 
-Aturan yang mengikat:
+Binding rules:
 
-1. **Cold boot adalah jalur default.** Tidak ada janji waktu boot dari snapshot.
-2. **Snapshot hanya ditawarkan bila mode grafis dan virtio-fs kompatibel**, dan UI
-   menyatakan bahwa mengaktifkannya akan mematikan akselerasi grafis serta berbagi berkas.
-3. **Snapshot diberi versi oleh Serapis sendiri** (nomor skema + hash image + hash kernel +
-   hash konfigurasi). Snapshot dari versi lain ditolak, bukan dicoba.
-4. **Tidak ada janji portabilitas** snapshot antar rilis Serapis.
-5. **Iterasi developer tidak bergantung pada snapshot.** Jalur cepatnya adalah
-   `adb install -r` tanpa reboot guest, bukan restore VM.
+1. **Cold boot is the default path.** There is no boot-time promise from a snapshot.
+2. **Snapshot is offered only when the graphics mode and virtio-fs are compatible**,
+   and the UI states that enabling it disables graphics acceleration and file sharing.
+3. **The snapshot is versioned by Serapis itself** (schema number + image hash + kernel
+   hash + configuration hash). A snapshot from another version is rejected, not tried.
+4. **No portability promise** for snapshots between Serapis releases.
+5. **Developer iteration does not depend on snapshot.** The fast path is
+   `adb install -r` without rebooting the guest, not VM restore.
 
-## Alternatif yang ditolak
+## Rejected alternatives
 
-**Tetap menjadikan snapshot jalur default dan mengorbankan gfxstream.** Ini membalik
-prioritas proyek: grafis akselerasi adalah alasan produk ini ada, sedangkan waktu boot 3
-detik adalah kenyamanan. Menukar yang pertama untuk yang kedua adalah kesalahan urutan.
+**Keep snapshot as the default path and sacrifice gfxstream.** That reverses the
+project priority: accelerated graphics is the reason this product exists, while a 3
+second boot time is a convenience. Trading the first for the second is a sequencing
+error.
 
-**Menunda seluruh fitur sampai crosvm mendukungnya.** Snapshot tetap berguna untuk tes
-otomatis dan demo, yang justru tidak butuh grafis akselerasi. Menahannya sampai sempurna
-berarti kehilangan alat yang sudah bisa dipakai sekarang.
+**Delay the entire feature until crosvm supports it.** Snapshot is still useful for
+automated tests and demos, which do not need accelerated graphics. Holding it back
+until it is perfect means losing a tool that can be used now.
 
-## Konsekuensi
+## Consequences
 
-- Target waktu boot berubah dari "resume < 3 detik" menjadi **cold boot < 15 detik sampai
-  layar pertama tampil** pada mesin target, diukur di M0 dan dijadikan angka di M1.
-- Metrik "RAM idle < 3 GB" tetap, tetapi diukur setelah cold boot, bukan setelah restore.
-- Doze (idle 3 menit) tetap ada, tetapi doze bukan snapshot: ia hanya mem-pause vCPU dan
-  membekukan tampilan. Ini tidak terhalang batasan di atas.
-- Alur tes L4 yang memakai snapshot harus menyatakan mode grafisnya secara eksplisit.
-- R6 diubah: dari "snapshot terikat hash image" menjadi "snapshot hanya pada mode
-  kompatibel, terikat skema versi dan hash".
-- Bila crosvm kelak mendukung snapshot pada rutabaga/gfxstream, keputusan ini ditinjau lewat
-  ADR baru — bukan dengan mengubah berkas ini.
+- The boot time target changes from "resume < 3 seconds" to **cold boot < 15 seconds
+  until the first screen appears** on the target machine, measured in M0 and turned
+  into a number in M1.
+- The "idle RAM < 3 GB" metric stays, but is measured after cold boot, not after
+  restore.
+- Doze (3 minutes idle) stays, but doze is not snapshot: it only pauses the vCPU and
+  freezes the display. It is not blocked by the limitations above.
+- The L4 test flow that uses snapshot must state its graphics mode explicitly.
+- R6 changes: from "snapshot bound to image hash" to "snapshot only in a compatible
+  mode, bound to schema version and hashes".
+- If crosvm later supports snapshot on rutabaga/gfxstream, this decision is reviewed
+  through a new ADR, not by editing this file.

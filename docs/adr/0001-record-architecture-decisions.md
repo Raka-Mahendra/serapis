@@ -1,36 +1,36 @@
-# 0001 — Mencatat keputusan arsitektur
+# 0001 - Recording architecture decisions
 
-- **Tanggal:** 2026-12-01
-- **Status:** Diterima
+- **Date:** 2026-12-01
+- **Status:** Accepted
 
-## Konteks
+## Context
 
-Proyek ini akan menghadapi keputusan yang mahal untuk dibalik: memilih hypervisor,
-menentukan batas antara host dan guest, memilih cara distribusi, dan menetapkan postur
-lisensi. Tanpa catatan, alasan di balik keputusan itu hilang dalam beberapa bulan, dan
-diskusi yang sama diulang oleh kontributor baru — atau lebih buruk, keputusan lama
-dibalik tanpa menyadari konsekuensinya.
+This project will face decisions that are expensive to reverse: choosing a hypervisor,
+defining the boundary between host and guest, choosing a distribution method, and setting
+the license posture. Without a record, the reasoning behind those decisions is lost within
+months, and the same discussion is repeated by new contributors, or worse, an old decision
+is reversed without anyone realizing its consequences.
 
-Dokumen desain (`docs/design/`) menjelaskan sistem sebagaimana adanya. Ia tidak dirancang
-untuk menampung riwayat alternatif yang sudah ditolak.
+The design document (`docs/design/`) explains the system as it is. It is not designed to
+hold the history of alternatives that were already rejected.
 
-## Keputusan
+## Decision
 
-Setiap keputusan arsitektural, legal, atau proses yang signifikan dicatat sebagai satu
-berkas ADR di `docs/adr/`, bernomor urut, dengan tiga bagian: **Konteks**, **Keputusan**,
-**Konsekuensi**.
+Every significant architectural, legal, or process decision is recorded as one ADR file in
+`docs/adr/`, numbered in sequence, with three sections: **Context**, **Decision**,
+**Consequences**.
 
-ADR tidak pernah dihapus. Keputusan yang berubah menghasilkan ADR baru berstatus
-`Menggantikan 000N`, dan ADR lama berubah status menjadi `Digantikan oleh 000M`.
+ADRs are never deleted. A decision that changes produces a new ADR with status
+`Supersedes 000N`, and the old ADR changes status to `Superseded by 000M`.
 
-ADR ditulis dalam bahasa yang sama dengan dokumen desain (Indonesia), singkat, dan
-menyebutkan alternatif yang ditolak beserta alasannya.
+ADRs are written in the same language as the design document (English), are short, and
+name the rejected alternatives with their reasons.
 
-## Konsekuensi
+## Consequences
 
-- Riwayat "mengapa" tetap terbaca meskipun kode berubah total.
-- Kontributor baru dapat memahami batasan tanpa harus mewawancarai maintainer.
-- Menambah beban kecil pada setiap keputusan besar — itu memang tujuannya: memaksa
-  keputusan diambil secara sadar, bukan sebagai efek samping.
-- Sebagian keputusan yang sudah tertuang di dokumen desain (D1–D8, L1–L8) tidak
-  diduplikasi di sini. ADR dibuat ketika ada pertimbangan yang tidak tertampung di sana.
+- The history of "why" stays readable even if the code changes completely.
+- New contributors can understand the constraints without having to interview the maintainer.
+- It adds a small burden to every major decision. That is the intent: it forces decisions
+  to be made consciously, not as a side effect.
+- Some decisions already stated in the design document (D1-D8, L1-L8) are not duplicated
+  here. An ADR is written when there is a consideration that does not fit there.

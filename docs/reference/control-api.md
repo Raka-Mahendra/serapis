@@ -1,120 +1,120 @@
-# API kontrol
+# Control API
 
-API ini adalah batas antara Shell, VM Supervisor, dan Guest Agent. Ia harus stabil sebelum
-kode ditulis, karena setiap perubahan setelahnya memaksa perubahan di tiga proses sekaligus.
+This API is the boundary between the Shell, the VM Supervisor, and the Guest Agent. It must be
+stable before code is written, because any later change forces a change in all three processes
+at once.
 
-Kosakata metode diambil dari `android.emulation.control.EmulatorController` pada Android
-Emulator, yang sudah terbukti cukup untuk mengotomasi perangkat Android dari host. Nama
-dipertahankan sedekat mungkin agar pengguna yang pernah memakai emulator tidak perlu
-mempelajari ulang.
+The method vocabulary comes from `android.emulation.control.EmulatorController` in the Android
+Emulator, which is proven sufficient for automating an Android device from the host. Names are
+kept as close as possible so users who have used the emulator do not have to learn them again.
 
-## 1. Transport dan otorisasi
+## 1. Transport and authorization
 
-| Aspek | Keputusan |
+| Aspect | Decision |
 |---|---|
-| Transport | gRPC/HTTP2 di atas kanal `hvc3` (host ↔ guest), `crosvm_control` (host ↔ VMM) |
-| Bind | hanya loopback; tidak ada mode yang mendengarkan di antarmuka jaringan |
-| Otorisasi | token acak per sesi, dikirim host saat handshake; ditolak setelah 1 kegagalan |
-| Versi | `major.minor`; penambahan metode = minor, perubahan semantik = major |
-| Batas | setiap panggilan punya tenggat; default 5 detik, `launch` 30 detik, `install` tanpa batas dengan progres |
+| Transport | gRPC/HTTP2 over the `hvc3` channel (host ↔ guest), `crosvm_control` (host ↔ VMM) |
+| Bind | loopback only; no mode listens on a network interface |
+| Authorization | random token per session, sent by the host during the handshake; rejected after 1 failure |
+| Version | `major.minor`; adding a method is a minor change, a semantic change is major |
+| Timeout | every call has a deadline; default 5 seconds, `launch` 30 seconds, `install` unlimited with progress |
 
-Aturan yang tidak bisa dinegosiasikan: **tidak ada panggilan tanpa tenggat**. VM yang hang
-tidak boleh membuat UI host ikut menggantung.
+One rule is not negotiable: no call without a deadline. A hung VM must not make the host UI
+hang with it.
 
-### Transport VMM (`crosvm_control`)
+### VMM transport (`crosvm_control`)
 
-Simbol C-ABI yang diverifikasi pada `crosvm_control/src/lib.rs` (commit
-`80376d9fc557e3d6a43de84f43a93e49e535d5dd`; simbol seperti `crosvm_pause_vm` tidak ada):
+C-ABI symbols verified in `crosvm_control/src/lib.rs` (commit
+`80376d9fc557e3d6a43de84f43a93e49e535d5dd`; symbols such as `crosvm_pause_vm` do not exist):
 
-| Simbol C-ABI | Tanda tangan | Permintaan VMM | Catatan |
+| C-ABI symbol | Signature | VMM request | Note |
 |---|---|---|---|
-| `crosvm_client_stop_vm` | `pub unsafe extern "C" fn crosvm_client_stop_vm(socket_path: *const c_char) -> bool` | `VmRequest::Exit` | menghentikan VM |
-| `crosvm_client_suspend_vm` | `pub unsafe extern "C" fn crosvm_client_suspend_vm(socket_path: *const c_char) -> bool` | `VmRequest::SuspendVcpus` | menangguhkan vCPU |
-| `crosvm_client_resume_vm` | `pub unsafe extern "C" fn crosvm_client_resume_vm(socket_path: *const c_char) -> bool` | `VmRequest::ResumeVcpus` | melanjutkan vCPU saja |
-| `crosvm_client_resume_vm_full` | `pub unsafe extern "C" fn crosvm_client_resume_vm_full(socket_path: *const c_char) -> bool` | `VmRequest::ResumeVm` | melanjutkan vCPU dan perangkat |
-| `crosvm_client_make_rt_vm` | `pub unsafe extern "C" fn crosvm_client_make_rt_vm(socket_path: *const c_char) -> bool` | `VmRequest::MakeRT` | membuat vCPU real-time |
-| `crosvm_client_balloon_vms` | `pub unsafe extern "C" fn crosvm_client_balloon_vms(socket_path: *const c_char, num_bytes: u64) -> bool` | `VmRequest::BalloonCommand` | menyesuaikan ukuran balloon |
+| `crosvm_client_stop_vm` | `pub unsafe extern "C" fn crosvm_client_stop_vm(socket_path: *const c_char) -> bool` | `VmRequest::Exit` | stops the VM |
+| `crosvm_client_suspend_vm` | `pub unsafe extern "C" fn crosvm_client_suspend_vm(socket_path: *const c_char) -> bool` | `VmRequest::SuspendVcpus` | suspends the vCPUs |
+| `crosvm_client_resume_vm` | `pub unsafe extern "C" fn crosvm_client_resume_vm(socket_path: *const c_char) -> bool` | `VmRequest::ResumeVcpus` | resumes the vCPUs only |
+| `crosvm_client_resume_vm_full` | `pub unsafe extern "C" fn crosvm_client_resume_vm_full(socket_path: *const c_char) -> bool` | `VmRequest::ResumeVm` | resumes the vCPUs and devices |
+| `crosvm_client_make_rt_vm` | `pub unsafe extern "C" fn crosvm_client_make_rt_vm(socket_path: *const c_char) -> bool` | `VmRequest::MakeRT` | makes the vCPUs real-time |
+| `crosvm_client_balloon_vms` | `pub unsafe extern "C" fn crosvm_client_balloon_vms(socket_path: *const c_char, num_bytes: u64) -> bool` | `VmRequest::BalloonCommand` | adjusts the balloon size |
 
-Status pengujian langsung pada soket `--socket` VM aktif (`~/serapis/run/m0/crosvm.sock` pada Linux KVM,
-`libcrosvm_control.so` commit `80376d9`): **terverifikasi** — `crosvm_client_suspend_vm`,
-`crosvm_client_resume_vm`, `crosvm_client_resume_vm_full`, dan `crosvm_client_stop_vm` semuanya
-mengembalikan `True`, pertumbuhan log guest `hvc0.log` berhenti total (`delta=0` byte selama
-6–8 detik) saat ditangguhkan, dan kembali bertambah (`+3536` byte dalam 8 detik) setelah
-dilanjutkan (lihat [bukti M0 Linux](../evidence/2026-12-01-m0-linux.md)).
+Direct test status on the `--socket` socket of a live VM (`~/serapis/run/m0/crosvm.sock` on
+Linux KVM, `libcrosvm_control.so` commit `80376d9`): verified. `crosvm_client_suspend_vm`,
+`crosvm_client_resume_vm`, `crosvm_client_resume_vm_full`, and `crosvm_client_stop_vm` all
+return `True`, guest log growth in `hvc0.log` stops completely (`delta=0` bytes for 6-8
+seconds) while suspended, and resumes (`+3536` bytes in 8 seconds) after resuming (see the
+[M0 Linux evidence](../evidence/2026-12-01-m0-linux.md)).
 
-## 2. Metode
+## 2. Methods
 
-### Status dan siklus hidup
+### Status and lifecycle
 
-| Metode | Masukan | Keluaran |
+| Method | Input | Output |
 |---|---|---|
-| `getStatus` | — | `boot_state`, `uptime_ms`, `gpu_mode`, `profile`, `agent_version` |
-| `getProperties` | daftar kunci | peta nilai `androidboot.serapis_*` yang aktif |
+| `getStatus` | none | `boot_state`, `uptime_ms`, `gpu_mode`, `profile`, `agent_version` |
+| `getProperties` | list of keys | map of active `androidboot.serapis_*` values |
 | `shutdown` | `force: bool` | `ok` |
-| `reboot` | — | `ok` |
+| `reboot` | none | `ok` |
 
-### Aplikasi
+### Applications
 
-| Metode | Masukan | Keluaran |
+| Method | Input | Output |
 |---|---|---|
-| `listPackages` | `include_system: bool` | daftar `package_name`, `label`, `version_name`, `icon_png` |
+| `listPackages` | `include_system: bool` | list of `package_name`, `label`, `version_name`, `icon_png` |
 | `installPackage` | stream `apk`, `replace: bool` | `package_name`, `success`, `failure_reason` |
 | `uninstallPackage` | `package_name` | `ok` |
 | `launchApp` | `package_name`, `activity?` | `task_id`, `surface_id` |
 | `stopApp` | `package_name` | `ok` |
-| `listTasks` | — | daftar `task_id`, `package_name`, `surface_id`, `state` |
+| `listTasks` | none | list of `task_id`, `package_name`, `surface_id`, `state` |
 | `resizeTask` | `task_id`, `width`, `height`, `dpi` | `surface_id` |
 
-### Tampilan
+### Display
 
-| Metode | Masukan | Keluaran |
+| Method | Input | Output |
 |---|---|---|
 | `getScreenshot` | `task_id?` | PNG |
 | `setDisplayPower` | `on: bool` | `ok` |
 | `setRotation` | `rotation: 0\|90\|180\|270` | `ok` |
 | `setDisplayMode` | `width`, `height`, `dpi`, `refresh` | `ok` |
 
-`getScreenshot` wajib ada sejak M1: ia satu-satunya cara memverifikasi hasil di CI tanpa
-mata manusia.
+`getScreenshot` is required from M1: it is the only way to verify results in CI without human
+eyes.
 
 ### Input
 
-| Metode | Masukan | Keluaran |
+| Method | Input | Output |
 |---|---|---|
 | `sendTouch` | `action`, `pointer_id`, `x`, `y`, `pressure` | `ok` |
 | `sendScroll` | `x`, `y`, `hscroll`, `vscroll` | `ok` |
 | `sendKey` | `keycode`, `meta_state`, `action` | `ok` |
 | `sendText` | `text` | `ok` |
 
-Struktur `sendTouch` mengikuti `control_msg.h` scrcpy: `action`, `action_button`, `buttons`,
-`pointer_id`, `position`, `pressure`. Itu cukup untuk multi-touch penuh dengan pointer id
-terpisah per jari.
+The `sendTouch` structure follows scrcpy's `control_msg.h`: `action`, `action_button`,
+`buttons`, `pointer_id`, `position`, `pressure`. That is enough for full multi-touch with a
+separate pointer id per finger.
 
-### Clipboard dan berkas
+### Clipboard and files
 
-| Metode | Masukan | Keluaran |
+| Method | Input | Output |
 |---|---|---|
-| `getClipboard` | — | `text` atau `uri` |
-| `setClipboard` | `text` atau `uri` | `ok` |
+| `getClipboard` | none | `text` or `uri` |
+| `setClipboard` | `text` or `uri` | `ok` |
 | `setClipboardSync` | `enabled: bool` | `ok` |
-| `openFile` | `uri` (dari guest) | `granted_path` atau `denied` |
+| `openFile` | `uri` (from the guest) | `granted_path` or `denied` |
 | `shareFolder` | `host_path`, `mode: ro\|rw` | `tag` |
 
-`setClipboardSync` ada karena sinkronisasi otomatis dua arah bukan keinginan semua orang;
-scrcpy menyediakan `--no-clipboard-autosync` untuk alasan yang sama.
+`setClipboardSync` exists because automatic two-way sync is not what everyone wants; scrcpy
+provides `--no-clipboard-autosync` for the same reason.
 
-### Diagnostik
+### Diagnostics
 
-| Metode | Masukan | Keluaran |
+| Method | Input | Output |
 |---|---|---|
-| `streamLogcat` | `filter?`, `min_level?` | stream baris |
-| `streamAudio` | `format: pcm` | stream PCM |
-| `getDiagnostics` | — | versi komponen, hash image, profil, log terakhir |
+| `streamLogcat` | `filter?`, `min_level?` | line stream |
+| `streamAudio` | `format: pcm` | PCM stream |
+| `getDiagnostics` | none | component versions, image hash, profile, last log |
 
-## 3. Padanan CLI
+## 3. CLI counterparts
 
-Setiap metode harus punya padanan perintah, dan sebaliknya. Tanpa aturan ini, API dan CLI
-akan menyimpang dan hanya satu yang diuji.
+Every method must have a command counterpart, and the reverse. Without this rule the API and
+CLI drift apart and only one of them gets tested.
 
 | CLI | RPC |
 |---|---|
@@ -126,20 +126,20 @@ akan menyimpang dan hanya satu yang diuji.
 | `serapis log` | `streamLogcat` |
 | `serapis prop` | `getProperties` |
 
-## 4. Yang sengaja tidak ada
+## 4. Deliberately absent
 
-| Tidak ada | Sebab |
+| Not present | Reason |
 |---|---|
-| `setGps`, `sendFingerprint`, `setBattery`, `setPosture` | milik emulator; tidak relevan untuk menjalankan APK di desktop |
-| Protokol teks gaya Telnet | tidak terenkripsi, tidak punya skema, dan sudah usang |
-| Metode yang membuka adb ke jaringan | bertentangan dengan `serapis_adb` |
-| `exec` bebas di guest | menambah permukaan serangan tanpa kebutuhan produk |
+| `setGps`, `sendFingerprint`, `setBattery`, `setPosture` | these belong to the emulator; not relevant for running APKs on a desktop |
+| Telnet-style text protocol | unencrypted, has no schema, and is obsolete |
+| Methods that open adb to the network | they conflict with `serapis_adb` |
+| Free `exec` in the guest | adds attack surface without a product need |
 
-## 5. Sumber
+## 5. Sources
 
-- Android Emulator, `EmulatorController` dan pemetaan konsol ke gRPC —
+- Android Emulator, `EmulatorController` and the console to gRPC mapping:
   <https://developer.android.com/studio/run/emulator-console>
-- scrcpy, `app/src/control_msg.h` —
+- scrcpy, `app/src/control_msg.h`:
   <https://github.com/Genymobile/scrcpy/blob/master/app/src/control_msg.h>
-- scrcpy, `doc/control.md` —
+- scrcpy, `doc/control.md`:
   <https://github.com/Genymobile/scrcpy/blob/master/doc/control.md>

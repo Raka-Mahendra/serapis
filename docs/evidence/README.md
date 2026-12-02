@@ -1,60 +1,59 @@
-# Bukti
+# Evidence
 
-Satu berkas per milestone atau per keputusan. Berkas di sini memuat **angka mentah** dan
-perintah yang menghasilkannya — bukan ringkasan yang menyenangkan.
+One file per milestone or per decision. Files here hold **raw numbers** and the commands
+that produced them, not a comfortable summary.
 
-## Aturan
+## Rules
 
-1. **Setiap angka disertai perintah.** “fps 42” bukan bukti; “42 fps dari
-   `dumpsys SurfaceFlinger --latency`, perintah di blok berikutnya” adalah bukti.
-2. **Tiga kali pengukuran.** Laporkan p50, p95, dan max. Satu angka adalah anekdot.
-3. **Catat mesinnya.** CPU, RAM, GPU, versi driver, dan versi OS. Angka dari mesin lain tidak
-   boleh ditulis sebagai angka proyek.
-4. **Tulis hasil yang gagal.** Berkas bukti yang hanya memuat keberhasilan bukan bukti, ia
-   brosur.
-5. **Berkas besar tidak masuk git.** Artefak mentah (log, PNG, rekaman) masuk `run/`, yang
-   di-ignore. Yang di-commit hanya berkas markdown dan skrip pengolah.
-6. **Tidak ada angka yang diubah setelah gate diputuskan.** Revisi ditandai di tabel riwayat
-   berkas bukti, dengan tanggal dan alasan.
+1. **Every number comes with its command.** "fps 42" is not evidence; "42 fps from
+   `dumpsys SurfaceFlinger --latency`, command in the block below" is evidence.
+2. **Measure three times.** Report p50, p95, and max. A single number is an anecdote.
+3. **Record the machine.** CPU, RAM, GPU, driver version, and OS version. Numbers from
+   another machine must not be written as project numbers.
+4. **Write down the failures.** An evidence file that holds only successes is a brochure.
+5. **Large files stay out of git.** Raw artifacts (logs, PNGs, recordings) go to `run/`,
+   which is ignored. Only markdown files and processing scripts are committed.
+6. **No number changes after a gate is decided.** Revisions are marked in the history table
+   of the evidence file, with date and reason.
 
-## Tabel berkas
+## File table
 
-| Berkas | Milestone | Isi |
+| File | Milestone | Contents |
 |---|---|---|
-| `2026-12-01-m0-linux.md` | M0 | baseline Cuttlefish, replay argv, `adb`, `hvc`, gfxstream, latensi |
-| `2026-12-01-m0-windows.md` | M0 | build crosvm, boot WHPX, klasifikasi gfxstream A/B/C/D |
-| `2026-12-01-m0-decision.md` | M0 | putusan gate dan konsekuensinya |
-| `2026-12-01-m1-window-spike.md` | M1 | prototipe kepemilikan jendela (ADR-0007) |
-| `2026-12-01-m1-ci.md` | M1 | bukti PR merah saat kontrak berubah |
-| `2026-12-01-m1-acceptance.md` | M1 | tabel penerimaan dua OS |
+| `2026-12-01-m0-linux.md` | M0 | Cuttlefish baseline, argv replay, `adb`, `hvc`, gfxstream, latency |
+| `2026-12-01-m0-windows.md` | M0 | crosvm build, WHPX boot, gfxstream A/B/C/D classification |
+| `2026-12-01-m0-decision.md` | M0 | gate verdict and its consequences |
+| `2026-12-01-m1-window-spike.md` | M1 | window ownership prototype (ADR-0007) |
+| `2026-12-01-m1-ci.md` | M1 | evidence of a red PR when the contract changes |
+| `2026-12-01-m1-acceptance.md` | M1 | two-OS acceptance table |
 
-Berkas dibuat saat milestone yang bersangkutan dimulai, bukan sebelum. Berkas kosong yang
-menunggu diisi lebih buruk daripada tidak ada berkas: ia terlihat seperti kemajuan.
+Files are created when the milestone starts, not before. An empty file waiting to be filled
+in is worse than no file: it looks like progress.
 
-## Format minimum
+## Minimum format
 
-Berkas bukti dibuka dengan tabel identitas, lalu satu bagian per pengukuran:
+An evidence file opens with an identity table, then one section per measurement:
 
-    # <milestone> — <topik>
+    # <milestone>: <topic>
 
-    | Butir | Nilai |
+    | Item | Value |
     |---|---|
-    | tanggal | |
-    | OS / versi | |
+    | date | |
+    | OS / version | |
     | CPU / RAM / GPU | |
-    | versi driver | |
-    | commit crosvm | |
-    | build ID image | |
+    | driver version | |
+    | crosvm commit | |
+    | image build ID | |
 
-    ## <pengukuran>
+    ## <measurement>
 
-    Perintah: <perintah persis dalam blok kode>
+    Command: <exact command in a code block>
 
-    Keluaran: <keluaran persis, dipotong hanya pada bagian yang tidak relevan>
+    Output: <exact output, cut only where it is irrelevant>
 
-    | Metrik | p50 | p95 | max |
+    | Metric | p50 | p95 | max |
     |---|---|---|---|
     | | | | |
 
-Blok di atas ditulis dengan indentasi empat spasi, bukan pagar kode, supaya berkas ini tidak
-memuat pagar bersarang yang membingungkan parser markdown.
+The block above uses four-space indentation rather than a code fence, so this file does not
+contain nested fences that confuse markdown parsers.

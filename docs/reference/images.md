@@ -1,42 +1,43 @@
-# Image dan kanal distribusi
+# Images and distribution channels
 
-Berkas ini menetapkan bagaimana image guest diperoleh, diverifikasi, dan diperbarui.
-Ia juga menetapkan bagaimana pengguna bisa membawa image sendiri — jalur yang sama yang
-dibutuhkan untuk varian BYO-Play tanpa proyek mendistribusikan apa pun milik Google.
+This file defines how guest images are obtained, verified, and updated. It also defines how
+users can bring their own image, the same path needed for a BYO-Play variant without the
+project distributing anything that belongs to Google.
 
-## 1. Tiga sumber image
+## 1. Three image sources
 
-| Sumber | Kapan dipakai | Siapa yang bertanggung jawab atas isinya |
+| Source | When it is used | Who is responsible for its contents |
 |---|---|---|
-| **Kanal resmi** | default, pengguna biasa | proyek; hanya image hasil build AOSP sendiri |
-| **Folder pra-instal** | pengguna membawa image sendiri, offline, atau varian komunitas | pengguna |
-| **Build lokal** | kontributor, audit lisensi, BYO-Play | pengguna |
+| Official channel | default, ordinary users | the project; only images built from AOSP in-house |
+| Pre-installed folder | the user brings their own image, offline, or a community variant | the user |
+| Local build | contributors, license audit, BYO-Play | the user |
 
-Urutan pencarian saat `serapis init`:
+Search order during `serapis init`:
 
 ```
-1. --image <path>            → pakai, verifikasi hash
-2. folder pra-instal          → pakai, verifikasi hash bila manifest tersedia
-3. kanal resmi                → unduh bila tidak ada, verifikasi hash
-4. gagal                      → kode keluar 3, dengan pesan yang menyebut ketiga opsi
+1. --image <path>            → use, verify hash
+2. pre-installed folder       → use, verify hash when a manifest is available
+3. official channel           → download if missing, verify hash
+4. fail                       → exit code 3, with a message naming the three options
 ```
 
-Folder pra-instal diperiksa pada lokasi berikut, berurutan. Pola ini diambil dari Waydroid
-(`preinstalled_images_paths`), yang memungkinkan paket distro atau pengguna menyediakan image
-tanpa server distribusi.
+The pre-installed folder is checked at the following locations, in order. The pattern comes
+from Waydroid (`preinstalled_images_paths`), which lets a distro package or a user provide an
+image without a distribution server.
 
-| OS | Lokasi |
+| OS | Location |
 |---|---|
 | Linux | `$XDG_DATA_HOME/serapis/extra/images`, `/usr/share/serapis/extra/images` |
 | Windows | `%LOCALAPPDATA%\Serapis\extra\images`, `%PROGRAMDATA%\Serapis\extra\images` |
 
-Bila image ditemukan di folder pra-instal, unduhan dilewati dan kanal disetel `null`.
-Proyek tidak pernah menyentuh isi image yang dibawa pengguna.
+If an image is found in the pre-installed folder, the download is skipped and the channel is
+set to `null`. The project never touches the contents of an image the user brings.
 
-## 2. Format kanal
+## 2. Channel format
 
-Dua kanal terpisah, seperti Waydroid memisahkan sistem dan vendor. Pemisahan ini penting
-karena image sistem (Android) dan vendor (driver, HAL) punya siklus rilis berbeda.
+Two separate channels, the way Waydroid separates system and vendor. The separation matters
+because the system image (Android) and the vendor image (drivers, HAL) have different release
+cycles.
 
 ```json
 {
@@ -51,33 +52,34 @@ karena image sistem (Android) dan vendor (driver, HAL) punya siklus rilis berbed
 }
 ```
 
-| Kunci | Aturan |
+| Key | Rule |
 |---|---|
-| `response` | larik; entri dengan `datetime` terbesar adalah kandidat |
-| `datetime` | detik epoch; **bukan** tanggal yang bisa dibaca manusia |
-| `id` | SHA-256 dari berkas `url`; wajib, bukan opsional |
-| `url` | HTTPS saja |
-| `size` | byte; dipakai untuk menolak unduhan terpotong sebelum hashing |
+| `response` | array; the entry with the largest `datetime` is the candidate |
+| `datetime` | epoch seconds; not a date a human can read |
+| `id` | SHA-256 of the `url` file; required, not optional |
+| `url` | HTTPS only |
+| `size` | bytes; used to reject a truncated download before hashing |
 
-Aturan pemilihan: unduh entri dengan `datetime` **lebih baru** dari yang tersimpan. Jika
-`datetime` sama, tidak ada unduhan. Ini mencegah unduhan berulang pada setiap `init`.
+Selection rule: download the entry whose `datetime` is newer than the stored one. If the
+`datetime` is the same, there is no download. This prevents repeated downloads on every
+`init`.
 
-## 3. Verifikasi
+## 3. Verification
 
-| Tahap | Pemeriksaan | Kegagalan |
+| Stage | Check | Failure |
 |---|---|---|
-| sebelum unduh | skema JSON valid, `url` HTTPS | tolak kanal, pakai image lokal |
-| setelah unduh | ukuran = `size` | hapus berkas, ulangi sekali |
-| setelah unduh | SHA-256 = `id` | **hapus berkas, jangan pernah ekstrak** |
-| setelah ekstrak | struktur direktori sesuai manifest | hapus, laporkan |
-| saat boot | hash image + kernel + konfigurasi cocok dengan manifest | tolak boot, minta `init` |
+| before download | valid JSON schema, `url` is HTTPS | reject the channel, use the local image |
+| after download | size = `size` | delete the file, retry once |
+| after download | SHA-256 = `id` | delete the file, never extract |
+| after extraction | directory structure matches the manifest | delete, report |
+| at boot | image + kernel + configuration hashes match the manifest | refuse to boot, ask for `init` |
 
-Berkas yang gagal verifikasi dihapus, bukan disimpan dengan nama `.bad`. Menyimpan berkas
-gagal berarti cepat atau lambat ada yang memakainya.
+A file that fails verification is deleted, not kept under a `.bad` name. Keeping a failed file
+means someone will use it sooner or later.
 
-## 4. Kompatibilitas
+## 4. Compatibility
 
-Image membawa manifest yang menyatakan:
+The image carries a manifest that states:
 
 ```json
 {
@@ -90,25 +92,25 @@ Image membawa manifest yang menyatakan:
 }
 ```
 
-Supervisor menolak image bila `schema` lebih besar dari yang dikenalnya, atau bila
-`supervisor_min` lebih tinggi dari versinya sendiri. Penolakan terjadi **sebelum** VM
-dijalankan, dengan pesan yang menyebut kedua versi.
+The supervisor rejects an image when `schema` is larger than the one it knows, or when
+`supervisor_min` is higher than its own version. The rejection happens before the VM starts,
+with a message naming both versions.
 
-## 5. Lisensi image
+## 5. Image licenses
 
-- Image di kanal resmi hanya boleh berasal dari build AOSP sendiri, dengan kewajiban lisensi
-  komponen (termasuk GPL-2.0 kernel) dipenuhi lewat publikasi sumber dan skrip build.
-- Artefak CI AOSP pihak ketiga **tidak** dipakai untuk distribusi. Status redistribusinya
-  belum dinyatakan secara eksplisit; sampai itu jelas, ia hanya boleh dipakai untuk
-  pengembangan lokal.
-- Image yang ditandatangani Google (varian `google_apis`, `google_apis_playstore`) tidak
-  pernah masuk kanal resmi.
-- GApps tidak pernah didistribusikan dalam bentuk apa pun, termasuk sebagai "contoh".
+- Images in the official channel may only come from AOSP builds made in-house, with the
+  component license obligations (including the GPL-2.0 kernel) met through published sources
+  and build scripts.
+- Third-party AOSP CI artifacts are not used for distribution. Their redistribution status is
+  not stated explicitly; until that is clear, they may only be used for local development.
+- Google-signed images (`google_apis`, `google_apis_playstore` variants) never enter the
+  official channel.
+- GApps are never distributed in any form, including as a "sample".
 
-## 6. Sumber
+## 6. Sources
 
-- Waydroid, `tools/helpers/images.py` dan `tools/config/__init__.py` — skema `response`,
-  verifikasi `id` sebagai SHA-256, dua kanal, `preinstalled_images_paths` —
+- Waydroid, `tools/helpers/images.py` and `tools/config/__init__.py`: the `response` schema,
+  `id` verification as SHA-256, two channels, `preinstalled_images_paths`:
   <https://github.com/waydroid/waydroid/blob/main/tools/helpers/images.py>
-- AOSP, lisensi dan header —
+- AOSP, licenses and headers:
   <https://source.android.com/docs/setup/about/licenses>

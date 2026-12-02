@@ -1,70 +1,84 @@
-# 0008 — Mekanisme jaringan user-mode v1 dan jembatan developer
+# 0008 - User-mode network mechanism for v1 and the developer bridge
 
-- **Tanggal:** 2026-12-01
-- **Status:** **Diusulkan** — menunggu tinjauan sebelum mengubah `LaunchSpec` (Tugas 4 M0)
-- **Memperjelas:** keputusan D5 pada [dokumen desain §0](../design/2026-12-01-serapis-design.md) dan Tugas 4 pada [rencana M0](../plans/2026-12-01-m0-feasibility.md)
-- **Terkait:** [ADR-0003](0003-developer-first.md), [ADR-0004](0004-hvc-control-channel.md), [referensi flag crosvm](../reference/crosvm-flags.md)
+- **Date:** 2026-12-01
+- **Status:** **Proposed**, awaiting review before changing `LaunchSpec` (M0 Task 4)
+- **Clarifies:** decision D5 in the [design document §0](../design/2026-12-01-serapis-design.md) and Task 4 in the [M0 plan](../plans/2026-12-01-m0-feasibility.md)
+- **Related:** [ADR-0003](0003-developer-first.md), [ADR-0004](0004-hvc-control-channel.md), [crosvm flag reference](../reference/crosvm-flags.md)
 
-## Konteks
+## Context
 
-Keputusan D5 mewajibkan jaringan *user-mode NAT (slirp)* tanpa hak admin/UAC dan tanpa driver TAP sistem, sementara [ADR-0003](0003-developer-first.md) dan Tugas 4 M0 mewajibkan jembatan `adb` dari host ke guest.
+Decision D5 requires a *user-mode NAT (slirp)* network with no admin/UAC rights and no
+system TAP driver, while [ADR-0003](0003-developer-first.md) and M0 Task 4 require an
+`adb` bridge from host to guest.
 
-Pada binary `crosvm` pin `80376d9fc557e3d6a43de84f43a93e49e535d5dd`, asumsi awal `--net slirp` tidak ada di kedua OS. Fakta yang diverifikasi langsung dari kode sumber, bantuan CLI, dan uji coba di `serapis-m0-linux`:
+On the pinned `crosvm` binary `80376d9fc557e3d6a43de84f43a93e49e535d5dd`, the initial
+assumption of `--net slirp` does not exist on either OS. Facts verified directly from the
+source code, the CLI help, and tests on `serapis-m0-linux`:
 
-| Platform / sumber | Temuan terukur | Sumber / bukti |
+| Platform / source | Measured finding | Source / evidence |
 |---|---|---|
-| `--net` di `crosvm` | `#[cfg(all(unix, feature = "net"))]`; hanya menerima `tap-name=...`, `tap-fd=...`, atau `host-ip=...,netmask=...,mac=...` | `src/crosvm/cmdline.rs:1483-1528`, `crosvm run --help` |
-| `slirp` di luar Windows | Ditolak saat kompilasi: `compile_error!("Unsupported platform (slirp supported only on Windows)")` | `net_util/src/slirp/sys.rs:8-10` |
-| `--vhost-user` di Linux | Tersedia (`type=net,socket=...`), tetapi paket `passt` Ubuntu 24.04 (`0.0~git20240220.1e6f92b-1`) **tidak** memiliki `--vhost-user` | `crosvm run --help` baris 771–778; `passt --help` |
-| `unshare -Urn` + `slirp4netns` + `--net tap-fd` di Linux | User biasa tanpa root membuka `tap0` + `br0` + `slirp4netns --api-socket=...`; `add_hostfwd` (`127.0.0.1:16520` → `10.0.2.15:5555`) melayani TCP `serapis-tapfd-ok` dan `ping 10.0.2.2` `0%` loss (`1,046 ms`) | Uji langsung pada `crosvm 80376d9` + GKI `6.12.74` di `serapis-vm` |
-| Windows `run-mp` + `run-slirp` | `crosvm run-mp` meluncurkan proses anak `run-slirp` dan `device net` (`10.0.2.0/24`, DNS `10.0.2.3`, DHCP `10.0.2.4`) secara otomatis tanpa admin | `src/crosvm/sys/windows/broker.rs:639-650, 1437-1539`, `net_util/src/slirp/sys/windows/handler.rs:697-736` |
-| Batas `run-slirp` Windows | `SlirpStartupConfig` tidak memuat konfigurasi `hostfwd`, dan `create_slirp_context` tidak memanggil `add_hostfwd` | `net_util/src/slirp/sys/windows.rs:342-347`, `handler.rs:631-739` |
-| Cuttlefish (Tugas 2) | Memakai 2× `--net=tap-name=cvd-{m,e}tap-01` milik grup `cvdnetwork` plus `--vsock=cid=3` + `socket_vsock_proxy` (`6520` ↔ `5555`) | [bukti M0 Linux](../evidence/2026-12-01-m0-linux.md) |
+| `--net` in `crosvm` | `#[cfg(all(unix, feature = "net"))]`; accepts only `tap-name=...`, `tap-fd=...`, or `host-ip=...,netmask=...,mac=...` | `src/crosvm/cmdline.rs:1483-1528`, `crosvm run --help` |
+| `slirp` outside Windows | Rejected at compile time: `compile_error!("Unsupported platform (slirp supported only on Windows)")` | `net_util/src/slirp/sys.rs:8-10` |
+| `--vhost-user` on Linux | Available (`type=net,socket=...`), but the Ubuntu 24.04 `passt` package (`0.0~git20240220.1e6f92b-1`) does **not** have `--vhost-user` | `crosvm run --help` lines 771-778; `passt --help` |
+| `unshare -Urn` + `slirp4netns` + `--net tap-fd` on Linux | An ordinary user without root opens `tap0` + `br0` + `slirp4netns --api-socket=...`; `add_hostfwd` (`127.0.0.1:16520` to `10.0.2.15:5555`) serves TCP `serapis-tapfd-ok` and `ping 10.0.2.2` reports `0%` loss (`1,046 ms`) | Direct test on `crosvm 80376d9` + GKI `6.12.74` on `serapis-vm` |
+| Windows `run-mp` + `run-slirp` | `crosvm run-mp` launches the child processes `run-slirp` and `device net` (`10.0.2.0/24`, DNS `10.0.2.3`, DHCP `10.0.2.4`) automatically, without admin | `src/crosvm/sys/windows/broker.rs:639-650, 1437-1539`, `net_util/src/slirp/sys/windows/handler.rs:697-736` |
+| Windows `run-slirp` limit | `SlirpStartupConfig` does not contain `hostfwd` configuration, and `create_slirp_context` does not call `add_hostfwd` | `net_util/src/slirp/sys/windows.rs:342-347`, `handler.rs:631-739` |
+| Cuttlefish (Task 2) | Uses 2x `--net=tap-name=cvd-{m,e}tap-01` owned by the `cvdnetwork` group plus `--vsock=cid=3` + `socket_vsock_proxy` (`6520` to `5555`) | [M0 Linux evidence](../evidence/2026-12-01-m0-linux.md) |
 
-## Keputusan yang diusulkan
+## Proposed decision
 
-Memisahkan dua fungsi jaringan — **NAT keluar guest** dan **jembatan developer (`adb`)** — dengan mekanisme per OS yang memanfaatkan kemampuan bawaan tanpa hak admin:
+Separate the two network functions, **guest outbound NAT** and the **developer bridge
+(`adb`)**, with a per-OS mechanism that uses built-in capability without admin rights:
 
-| Kebutuhan | Linux (KVM) | Windows (WHPX) | Catatan |
+| Requirement | Linux (KVM) | Windows (WHPX) | Note |
 |---|---|---|---|
-| NAT keluar guest (internet/LAN) | Supervisor membuat namespace `unshare -Urn` (`tap0` + `br0`), menjalankan `slirp4netns --configure --api-socket=...`, lalu mewariskan FD ke `crosvm run --net tap-fd=<fd>` | Supervisor menjalankan `crosvm run-mp` agar broker internal menyalakan `run-slirp` + `device net` (`10.0.2.0/24`) | Kedua jalur tidak memerlukan hak root/UAC atau driver TAP sistem |
-| Jembatan developer (`adb` host→guest) | `slirp4netns` API `add_hostfwd` pada `127.0.0.1:<port>` → `10.0.2.15:5555` | M1: terowongan TCP loopback di atas kanal `hvc3` / `Guest Agent` ([ADR-0004](0004-hvc-control-channel.md)), **atau** (bila diperlukan di M0 sebelum `Guest Agent` ada) patch kecil pada `SlirpStartupConfig` untuk memanggil `slirp_add_hostfwd` | `adb` hanya diikat ke `127.0.0.1`, bukan `0.0.0.0` |
-| Prasyarat host | `kernel.apparmor_restrict_unprivileged_userns=0` pada Ubuntu 24.04+ (sama seperti Cuttlefish) | `crosvm.exe` dibangun dengan fitur default (`net` + `slirp`) dan `libslirp-0.dll` tersedia di samping biner | — |
+| Guest outbound NAT (internet/LAN) | The Supervisor creates the namespace `unshare -Urn` (`tap0` + `br0`), runs `slirp4netns --configure --api-socket=...`, then passes the FD to `crosvm run --net tap-fd=<fd>` | The Supervisor runs `crosvm run-mp` so the internal broker starts `run-slirp` + `device net` (`10.0.2.0/24`) | Neither path needs root/UAC or a system TAP driver |
+| Developer bridge (`adb` host to guest) | `slirp4netns` API `add_hostfwd` on `127.0.0.1:<port>` to `10.0.2.15:5555` | M1: a loopback TCP tunnel over the `hvc3` channel / `Guest Agent` ([ADR-0004](0004-hvc-control-channel.md)), **or** (if needed in M0 before the `Guest Agent` exists) a small patch to `SlirpStartupConfig` to call `slirp_add_hostfwd` | `adb` is bound to `127.0.0.1` only, not `0.0.0.0` |
+| Host prerequisites | `kernel.apparmor_restrict_unprivileged_userns=0` on Ubuntu 24.04+ (same as Cuttlefish) | `crosvm.exe` built with default features (`net` + `slirp`) and `libslirp-0.dll` available next to the binary | - |
 
-Aturan pelengkap:
+Supplementary rules:
 
-1. **Tidak ada listener di antarmuka jaringan eksternal.** Baik `add_hostfwd` (`slirp4netns`) maupun proksi `adb` selalu terikat ke `127.0.0.1`.
-2. **Validasi prasyarat userns di Linux.** Bila user namespace tidak diizinkan oleh kernel/AppArmor, supervisor gagal cepat dengan pesan diagnostik yang jelas daripada jatuh ke mode tanpa jaringan secara diam-diam.
-3. **Kontrak `LaunchSpec` menunggu persetujuan ADR ini.** Selama status masih *Diusulkan*, `LaunchSpec::argv()` tetap tidak memancarkan `--net`.
+1. **No listener on an external network interface.** Both `add_hostfwd` (`slirp4netns`)
+   and the `adb` proxy always bind to `127.0.0.1`.
+2. **Validate the userns prerequisite on Linux.** If the kernel or AppArmor does not
+   allow a user namespace, the Supervisor fails fast with a clear diagnostic message
+   instead of falling back silently to a networkless mode.
+3. **The `LaunchSpec` contract waits for approval of this ADR.** While the status is
+   *Proposed*, `LaunchSpec::argv()` still does not emit `--net`.
 
-## Alternatif yang ditolak
+## Rejected alternatives
 
-| Alternatif | Alasan ditolak |
+| Alternative | Reason for rejection |
 |---|---|
-| **Backend `vhost-user-net` eksternal** (`--vhost-user type=net,socket=...` atau `passt --vhost-user`) | Paket `passt` Ubuntu 24.04 tidak menyediakan `--vhost-user`; membangun atau membundel daemon `vhost-user-net` sendiri menggandakan kerumitan protokol virtio-net + stack TCP/IP di kedua OS padahal `slirp4netns --api-socket` + `--net tap-fd` (Linux) dan `run-slirp` (Windows) sudah ada |
-| **Perangkat TAP persisten + NAT di host** (`ip tuntap` host / `cuttlefish-base` / driver TAP Windows) | Memerlukan root/`CAP_NET_ADMIN` atau installer berhak administrator (UAC), melanggar keputusan D5 |
-| **`vsock` + `socket_vsock_proxy`** (pola Cuttlefish) | Melanggar [ADR-0004](0004-hvc-control-channel.md) karena `/dev/vhost-vsock` tidak tersedia di Windows |
+| **External `vhost-user-net` backend** (`--vhost-user type=net,socket=...` or `passt --vhost-user`) | The Ubuntu 24.04 `passt` package does not provide `--vhost-user`; building or bundling a `vhost-user-net` daemon yourself doubles the complexity of the virtio-net protocol + TCP/IP stack on both OSes, when `slirp4netns --api-socket` + `--net tap-fd` (Linux) and `run-slirp` (Windows) already exist |
+| **Persistent TAP device + NAT on the host** (host `ip tuntap` / `cuttlefish-base` / Windows TAP driver) | Requires root/`CAP_NET_ADMIN` or an administrator-privileged installer (UAC), violating decision D5 |
+| **`vsock` + `socket_vsock_proxy`** (the Cuttlefish pattern) | Violates [ADR-0004](0004-hvc-control-channel.md) because `/dev/vhost-vsock` is not available on Windows |
 
-## Konsekuensi
+## Consequences
 
-- **Sebelum disetujui:** `crates/serapis-hypervisor/src/lib.rs` dan tes `argv_never_emits_net_because_crosvm_needs_a_tap` tidak diubah.
-- **Setelah disetujui:**
-  - `LaunchSpec` di Linux menerima descriptor `tap-fd` dari supervisor ketika `NetMode::Slirp` aktif dan memancarkan `--net tap-fd=<fd>`.
-  - `LaunchSpec` di Windows menggunakan subperintah `run-mp` untuk profil non-headless yang membutuhkan jaringan (`slirp`).
-  - Tugas 4 M0 dapat dilanjutkan untuk menguji `adb connect 127.0.0.1:<port>` ke guest AOSP penuh pada `serapis-vm`, sekaligus menentukan apakah `Windows` pada M0 memakai `hvc0` + jendela untuk verifikasi awal atau menambah dukungan `hostfwd` di `run-slirp`.
+- **Before approval:** `crates/serapis-hypervisor/src/lib.rs` and the test
+  `argv_never_emits_net_because_crosvm_needs_a_tap` are not changed.
+- **After approval:**
+  - `LaunchSpec` on Linux accepts the `tap-fd` descriptor from the Supervisor when
+    `NetMode::Slirp` is active and emits `--net tap-fd=<fd>`.
+  - `LaunchSpec` on Windows uses the `run-mp` subcommand for non-headless profiles that
+    need networking (`slirp`).
+  - M0 Task 4 can continue to test `adb connect 127.0.0.1:<port>` against a full AOSP
+    guest on `serapis-vm`, and at the same time decide whether the M0 Windows path uses
+    `hvc0` + a window for initial verification or adds `hostfwd` support to `run-slirp`.
 
-## Pertanyaan untuk peninjau
+## Questions for the reviewer
 
-Poin-poin ini menentukan isi `LaunchSpec`, jadi keputusannya diambil sebelum kode ditulis.
+These points determine the contents of `LaunchSpec`, so the decision is taken before the
+code is written.
 
-| # | Pertanyaan | Pilihan | Rekomendasi |
+| # | Question | Options | Recommendation |
 |---|---|---|---|
-| Q1 | Apakah jalur Linux `unshare -Urn` + `slirp4netns` + `--net tap-fd` disetujui? | (a) ya; (b) tidak, cari jalur lain | **(a)** — satu-satunya jalur yang terbukti bekerja tanpa root pada binary pin |
-| Q2 | Untuk `adb` di Windows pada M0, pakai terowongan `hvc3`/`Guest Agent` atau patch `hostfwd` di `run-slirp`? | (a) `hvc3` (konsisten ADR-0004, tidak mengubah crosvm); (b) patch `run-slirp` (lebih cepat dipakai, membawa patch pin) | **(a)** — menghindari fork crosvm, dan `adb` tetap satu jalur di kedua OS |
-| Q3 | Bila userns diblokir AppArmor, supervisor gagal cepat atau jatuh ke mode tanpa jaringan? | (a) gagal cepat dengan diagnostik; (b) fallback diam-diam | **(a)** — butir 2 aturan pelengkap; jaringan yang hilang tanpa pesan menghasilkan bug yang sulit dilacak |
-| Q4 | Apakah `net_util` `slirp` di Windows boleh dianggap prasyarat rilis (`libslirp-0.dll` dibundel)? | (a) ya, dibundel; (b) tanpa slirp di Windows v1 | **(a)** — NAT keluar wajib untuk v1, dan `run-slirp` sudah membutuhkannya |
-| Q5 | Apakah Tugas 4 (kode `LaunchSpec`) boleh dimulai segera setelah Q1–Q4 dijawab? | (a) ya; (b) tunggu setelah Tugas 8 lulus | **(a)** — ADR ini dan Tugas 8 tidak saling bergantung; Tugas 8 terhalang oleh boot guest, bukan oleh jaringan |
+| Q1 | Is the Linux path `unshare -Urn` + `slirp4netns` + `--net tap-fd` approved? | (a) yes; (b) no, find another path | **(a)**, the only path proven to work without root on the pinned binary |
+| Q2 | For `adb` on Windows in M0, use an `hvc3`/`Guest Agent` tunnel or patch `hostfwd` in `run-slirp`? | (a) `hvc3` (consistent with ADR-0004, does not change crosvm); (b) patch `run-slirp` (usable sooner, carries a pin patch) | **(a)**, avoids a crosvm fork, and `adb` stays one path on both OSes |
+| Q3 | If the userns is blocked by AppArmor, should the Supervisor fail fast or fall back to a networkless mode? | (a) fail fast with diagnostics; (b) silent fallback | **(a)**, rule 2 above; a missing network with no message produces a bug that is hard to trace |
+| Q4 | May the Windows `net_util` `slirp` be treated as a release prerequisite (`libslirp-0.dll` bundled)? | (a) yes, bundled; (b) no slirp on Windows v1 | **(a)**, outbound NAT is required for v1, and `run-slirp` already needs it |
+| Q5 | May Task 4 (the `LaunchSpec` code) start as soon as Q1-Q4 are answered? | (a) yes; (b) wait until Task 8 passes | **(a)**, this ADR and Task 8 do not depend on each other; Task 8 is blocked by the guest boot, not by networking |
 
-Sampai Q1–Q5 dijawab, `LaunchSpec::argv()` tetap tidak memancarkan `--net`, dan tes
-`argv_never_emits_net_because_crosvm_needs_a_tap` tetap dipertahankan sebagai pengunci.
-
+Until Q1-Q5 are answered, `LaunchSpec::argv()` still does not emit `--net`, and the test
+`argv_never_emits_net_because_crosvm_needs_a_tap` stays in place as a lock.

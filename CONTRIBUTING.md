@@ -1,101 +1,97 @@
-# Berkontribusi di Serapis
+# Contributing to Serapis
 
-Terima kasih sudah tertarik. Proyek ini masih di **tahap desain** — belum ada kode yang
-bisa dijalankan. Itu mengubah bentuk kontribusi yang berguna, jadi baca dulu bagian
-[Di mana kontribusi paling berguna](#di-mana-kontribusi-paling-berguna).
+Thanks for your interest. The project is still at the **design stage**, with no runnable code
+yet. That changes which contributions are useful, so read
+[Where contributions help most](#where-contributions-help-most) first.
 
-## Kode Etik
+## Code of conduct
 
-Semua partisipasi — issue, diskusi, pull request, review — tunduk pada
-[Code of Conduct](CODE_OF_CONDUCT.md). Pelanggaran dilaporkan sesuai prosedur di sana.
+All participation (issues, discussions, pull requests, reviews) is subject to the
+[Code of Conduct](CODE_OF_CONDUCT.md). Violations are reported under the procedure there.
 
-## Di mana kontribusi paling berguna
+## Where contributions help most
 
-| Prioritas | Bentuk | Contoh |
+| Priority | Form | Example |
 |---|---|---|
-| **Tinggi** | Kritik teknis atas spesifikasi | "gfxstream tidak mendukung X di Windows, rencana ini akan gagal di sini" |
-| **Tinggi** | Koreksi legal | "asumsi lisensi di §9.1 salah untuk komponen Y" |
-| **Sedang** | Pengalaman lapangan | laporan dari orang yang pernah menjalankan crosvm/Waydroid |
-| **Sedang** | Perbaikan dokumentasi | tautan mati, salah ketik, kalimat ambigu |
-| **Rendah** | Fitur baru | tunggu sampai M1 punya batas yang jelas |
+| **High** | technical criticism of the specification | "gfxstream does not support X on Windows, this plan will fail here" |
+| **High** | legal correction | "the license assumption in §9.1 is wrong for component Y" |
+| **Medium** | field experience | reports from people who have run crosvm/Waydroid |
+| **Medium** | documentation fixes | dead links, typos, ambiguous sentences |
+| **Low** | new features | wait until M1 has clear boundaries |
 
-Kritik yang membatalkan rencana **lebih berharga** daripada pujian. Kalau Anda bisa
-menunjukkan bahwa M0 akan gagal, itu kontribusi terbaik yang bisa diberikan sekarang.
+Criticism that kills the plan is **worth more** than praise. If you can show that M0 will fail,
+that is the best contribution you can make right now.
 
-## Sebelum membuka pull request
+## Before opening a pull request
 
-1. **Buka issue lebih dulu** untuk perubahan yang menyentuh keputusan arsitektur atau
-   legal. Jangan menulis kode untuk perubahan besar yang belum disepakati.
-2. Untuk perbaikan kecil (tautan, salah ketik), pull request langsung boleh.
-3. Satu pull request = satu perubahan logis. Jangan gabungkan perbaikan dokumen dengan
-   perubahan keputusan.
+1. **Open an issue first** for changes that touch architecture or legal decisions. Do not write
+   code for a large change that has not been agreed.
+2. Small fixes (links, typos) can go straight to a pull request.
+3. One pull request = one logical change. Do not mix a documentation fix with a decision change.
 
-## Alur pull request
+## Pull request flow
 
-1. Fork, buat branch dari `main` dengan nama deskriptif (`fix/license-matrix`,
-   `docs/adr-0003`).
-2. Buat perubahan. Untuk dokumentasi, jalankan pemeriksa:
+1. Fork, branch from `main` with a descriptive name (`fix/license-matrix`, `docs/adr-0003`).
+2. Make the change. For documentation, run the checker:
 
    ```bash
    python -m tools.check_docs
    ```
 
-   Perintah ini memeriksa tautan relatif, keberadaan aset, dan validitas SVG.
-   CI menjalankan perintah yang sama, jadi kegagalan lokal = kegagalan CI.
+   This command checks relative links, asset presence, and SVG validity. CI runs the same
+   command, so a local failure means a CI failure.
 
-3. Tulis pesan commit mengikuti [Conventional Commits](https://www.conventionalcommits.org/):
+3. Write the commit message following [Conventional Commits](https://www.conventionalcommits.org/):
    `docs:`, `feat:`, `fix:`, `chore:`, `refactor:`.
-4. Tandatangani commit (DCO, lihat bawah).
-5. Buka pull request dan isi templatnya.
+4. Sign the commit (DCO, see below).
+5. Open the pull request and fill in the template.
 
 ## Developer Certificate of Origin
 
-Proyek ini memakai **DCO**, bukan CLA. Dengan menandatangani commit, Anda menyatakan
-berhak mengirimkan kontribusi tersebut dan menyetujuinya dirilis di bawah lisensi
-proyek.
+The project uses **DCO**, not a CLA. By signing a commit you state that you have the right to
+send the contribution and agree it is released under the project license.
 
 ```bash
-git commit -s -m "docs: perbaiki matriks lisensi"
+git commit -s -m "docs: fix the license matrix"
 ```
 
-Baris `Signed-off-by:` akan ditambahkan otomatis. Pull request tanpa sign-off tidak
-digabung.
+The `Signed-off-by:` line is added automatically. Pull requests without a sign-off are not
+merged.
 
-## Konvensi dokumentasi
+## Documentation conventions
 
-Repositori ini masih didominasi dokumen, jadi konvensinya ketat:
+The repository is still mostly documents, so the conventions are strict:
 
-- **Markdown**, satu kalimat per baris logis — jangan memotong kalimat di tengah untuk
-  memenuhi lebar kolom.
-- **Akhir baris LF**, tanpa tab. Diatur oleh `.gitattributes` dan `.editorconfig`.
-- **Klaim teknis butuh sumber.** Untuk format berkas atau perilaku API, sertakan tautan
-  dokumentasi resmi. Tanpa itu, tulis sebagai asumsi eksplisit.
-- **Keputusan baru butuh ADR** di [`docs/adr/`](docs/adr/), bukan suntingan diam-diam pada
-  dokumen desain. Formatnya ada di [ADR-0001](docs/adr/0001-record-architecture-decisions.md).
-- **Kontrak di [`docs/reference/`](docs/reference/) dan profil di [`profiles/`](profiles/)
-  adalah antarmuka publik.** Mengubahnya butuh ADR, karena perubahan di sana memaksa
-  perubahan di host dan guest sekaligus.
-- **Tabel lebih baik daripada paragraf** untuk perbandingan, angka, dan kriteria.
+- **Markdown**, one sentence per logical line. Do not break a sentence to fit a column width.
+- **LF line endings**, no tabs. Set by `.gitattributes` and `.editorconfig`.
+- **Technical claims need a source.** For file formats or API behavior, link the official
+  documentation. Without one, write it as an explicit assumption.
+- **New decisions need an ADR** in [`docs/adr/`](docs/adr/), not a quiet edit to the design
+  document. The format is in [ADR-0001](docs/adr/0001-record-architecture-decisions.md).
+- **Contracts in [`docs/reference/`](docs/reference/) and profiles in [`profiles/`](profiles/)
+  are public interfaces.** Changing them needs an ADR, because a change there forces a change
+  on both host and guest.
+- **Tables beat paragraphs** for comparisons, numbers, and criteria.
 
-## Yang tidak akan diterima
+## What will not be accepted
 
-| Ditolak | Sebab |
+| Rejected | Reason |
 |---|---|
-| Distribusi ulang GApps, Play Store, atau image Google | pelanggaran hak cipta — lihat dokumen desain §9.1 |
-| Menyertakan blob proprietary (libhoudini, Widevine) | lisensi tidak mengizinkan |
-| Tautan ke APK bajakan atau situs mirror ilegal | risiko hukum bagi proyek |
-| Permintaan melewati Play Integrity / anti-cheat | itu memang di luar cakupan, bukan bug |
-| Telemetri atau analytics SDK | bertentangan dengan prinsip 5 |
+| Redistribution of GApps, Play Store, or Google images | copyright infringement, see design document §9.1 |
+| Bundling proprietary blobs (libhoudini, Widevine) | the license does not allow it |
+| Links to pirated APKs or illegal mirror sites | legal risk for the project |
+| Requests to bypass Play Integrity / anti-cheat | that is out of scope, not a bug |
+| Telemetry or analytics SDKs | conflicts with principle 5 |
 
-## Menjalankan pemeriksaan secara lokal
+## Running the checks locally
 
-Prasyarat: Python 3.12 atau lebih baru. Tidak ada dependensi eksternal.
+Prerequisite: Python 3.12 or newer. No external dependencies.
 
 ```bash
 python -m tools.check_docs
 ```
 
-## Pertanyaan
+## Questions
 
-Buka [Discussion](https://github.com/Raka-Mahendra/Serapis/discussions) untuk pertanyaan
-terbuka, atau issue untuk hal yang bisa ditindaklanjuti.
+Open a [Discussion](https://github.com/Raka-Mahendra/Serapis/discussions) for open questions, or
+an issue for something actionable.

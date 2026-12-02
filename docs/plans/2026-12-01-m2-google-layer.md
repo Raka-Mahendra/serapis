@@ -1,63 +1,63 @@
-# Rencana M2 — Google layer (opsional)
+# Plan M2: Google layer (optional)
 
-> **Status: garis besar.** M2 tidak berada di jalur kritis (ADR-0003, D9). Rencana ini
-> ditulis supaya batas legal dan teknisnya tidak ditemukan ulang saat ada permintaan nyata.
-> Angka dan perintah di sini **belum diverifikasi** dan harus diperiksa saat M2 dimulai.
+> **Status: outline.** M2 is not on the critical path (ADR-0003, D9). This plan is written so
+> the legal and technical limits are not rediscovered when a real request arrives. The numbers
+> and commands here are **not verified** and must be checked when M2 starts.
 
-**Tujuan:** pengguna yang membutuhkan Play Store bisa memasangnya sendiri, tanpa Serapis
-mendistribusikan satu byte pun milik Google.
+**Goal:** users who need the Play Store can install it themselves, without Serapis distributing
+a single byte owned by Google.
 
-**Durasi perkiraan:** 2–3 minggu, part-time.
+**Estimated duration:** 2-3 weeks, part-time.
 
 ---
 
-## 1. Syarat masuk
+## 1. Entry requirements
 
-| Syarat | Alasan |
+| Requirement | Reason |
 |---|---|
-| M5 selesai **atau** ada permintaan pengguna yang tercatat di issue | M2 bukan jalur kritis |
-| Auditor hukum sudah membaca §9.10 dokumen desain | risiko utama M2 legal, bukan teknis |
-| Image AOSP bisa di-boot dari build sendiri | tanpa itu, M2 menumpang artefak yang tidak boleh didistribusikan |
+| M5 is complete **or** there is a user request recorded in an issue | M2 is not on the critical path |
+| A legal auditor has read §9.10 of the design document | the main risk of M2 is legal, not technical |
+| The AOSP image can boot from an own build | without it, M2 rides on artifacts that may not be distributed |
 
-## 2. Batas yang tidak boleh dilanggar
+## 2. Limits that must not be violated
 
-| Batas | Konsekuensi bila dilanggar |
+| Limit | Consequence if violated |
 |---|---|
-| Tidak ada GApps, Play Services, atau Play Store di artefak rilis Serapis | proyek menjadi distributor materi berhak cipta |
-| Tidak ada tautan ke APK proprietary di repo, dokumentasi, atau installer | proyek ikut mendistribusikan |
-| Tidak ada `ro.build.fingerprint` palsu untuk lolos Play Integrity | klaim keamanan palsu; bukan fitur, melainkan penyamaran |
-| Dukungan berbentuk **panduan BYO** (bawa sendiri), bukan unduhan | menjaga jarak legal tetap jelas |
+| No GApps, Play Services, or Play Store in Serapis release artifacts | the project becomes a distributor of copyrighted material |
+| No links to proprietary APKs in the repo, documentation, or installer | the project distributes them too |
+| No fake `ro.build.fingerprint` to pass Play Integrity | a false security claim; not a feature, a disguise |
+| Support in the form of a **BYO guide** (bring your own), not a download | keeps the legal distance clear |
 
-## 3. Daftar tugas
+## 3. Task list
 
-| # | Tugas | Perkiraan | Bukti selesai |
+| # | Task | Estimate | Completion evidence |
 |---|---|---|---|
-| 1 | Jalur build image sendiri (AOSP 15, target `serapis_x86_64`) | 1 mgg | image buatan sendiri boot di M1 |
-| 2 | `serapis image import <zip>` dengan verifikasi tanda tangan | 3 hari | zip yang tidak ditandatangani ditolak |
-| 3 | Profil `google` yang mengaktifkan satu partisi tambahan | 3 hari | profil lain tidak terpengaruh |
-| 4 | Panduan BYO: dokumen yang menjelaskan cara pengguna membuat/menyediakan sendiri | 3 hari | panduan diuji oleh satu orang di luar proyek |
-| 5 | Pemeriksaan `ro.build.fingerprint` tidak dipalsukan | 1 hari | tes membaca properti guest dan menolak nilai yang diubah |
-| 6 | Uji satu app yang butuh Play Services | 2 hari | hasil dicatat, termasuk bila gagal |
+| 1 | Own image build path (AOSP 15, target `serapis_x86_64`) | 1 wk | own-built image boots in M1 |
+| 2 | `serapis image import <zip>` with signature verification | 3 days | an unsigned zip is rejected |
+| 3 | A `google` profile that enables one additional partition | 3 days | other profiles are unaffected |
+| 4 | BYO guide: a document explaining how users build/provide it themselves | 3 days | the guide is tested by one person outside the project |
+| 5 | A check that `ro.build.fingerprint` is not faked | 1 day | a test reads the guest property and rejects a changed value |
+| 6 | Test one app that needs Play Services | 2 days | the result is recorded, including if it fails |
 
-## 4. Syarat keluar
+## 4. Exit requirements
 
-| Gate | Syarat |
+| Gate | Requirement |
 |---|---|
-| Legal | tidak ada berkas Google di artefak rilis; diperiksa dengan daftar isi arsip |
-| Teknis | Play Store bisa memasang satu aplikasi di profil `google` |
-| Isolasi | profil `phone` dan `tablet` tidak berubah perilakunya |
-| Dokumentasi | panduan BYO ada dan tidak menautkan unduhan pihak ketiga |
+| Legal | no Google files in release artifacts; checked with the archive table of contents |
+| Technical | the Play Store can install one application in the `google` profile |
+| Isolation | the `phone` and `tablet` profiles do not change behavior |
+| Documentation | the BYO guide exists and does not link third-party downloads |
 
-## 5. Risiko
+## 5. Risk
 
-| Risiko | Dampak | Mitigasi |
+| Risk | Impact | Mitigation |
 |---|---|---|
-| Audit hukum menyimpulkan BYO tetap berisiko | M2 dibatalkan | keputusan diambil sebelum tugas 1, bukan sesudah |
-| Play Integrity menolak semua perangkat non-bersertifikat | app banking tetap tidak jalan | sudah diterima di dokumen desain §2; tidak ada mitigasi |
-| Image build sendiri belum stabil | M2 tertunda | M2 menunggu sampai build sendiri layak |
+| The legal audit concludes BYO is still risky | M2 is cancelled | the decision is made before task 1, not after |
+| Play Integrity rejects all non-certified devices | banking apps still do not run | already accepted in design document §2; there is no mitigation |
+| The own image build is not stable yet | M2 is delayed | M2 waits until the own build is adequate |
 
-## 6. Riwayat revisi
+## 6. Revision history
 
-| Tanggal | Perubahan | Alasan |
+| Date | Change | Reason |
 |---|---|---|
-| 2026-12-01 | Garis besar awal | mencatat batas legal sebelum ada permintaan |
+| 2026-12-01 | Initial outline | records the legal limits before any request |

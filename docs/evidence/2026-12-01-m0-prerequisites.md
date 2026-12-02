@@ -1,96 +1,96 @@
-# M0 — prasyarat lingkungan
+# M0: environment prerequisites
 
-**Tanggal:** 2026-12-01
-**Tujuan:** memutuskan apakah mesin yang tersedia memenuhi §0 rencana M0 **sebelum** tugas 1
-dijalankan. Berkas ini ada karena §0 tidak menyebut berkas keluarannya; tanpa catatan,
-pemeriksaan prasyarat menjadi percakapan, bukan bukti.
+**Date:** 2026-12-01
+**Purpose:** decide whether the available machine meets §0 of the M0 plan **before** task 1
+runs. This file exists because §0 does not name its output file; without a record, the
+prerequisite check becomes a conversation instead of evidence.
 
-## 1. Identitas mesin Windows
+## 1. Windows machine identity
 
-| Butir | Nilai | Perintah |
+| Item | Value | Command |
 |---|---|---|
-| OS | Microsoft Windows 10 Pro, versi 22H2, build 19045.2965 | `Get-CimInstance Win32_OperatingSystem` |
-| CPU | Intel Core i5-8350U, 4 inti / 8 thread, 1,70 GHz | `Get-CimInstance Win32_Processor` |
-| RAM | 7,8 GB | idem |
-| GPU | Intel UHD Graphics 620 (terintegrasi) | `Get-CimInstance Win32_VideoController` |
-| Versi driver GPU | 31.0.101.2141, tertanggal 2026-03-30 | idem |
-| Disk C: | 85,2 GB bebas dari 237,8 GB | `Get-PSDrive C` |
-| Layar | 1536×864, satu monitor | `[System.Windows.Forms.Screen]::AllScreens` |
+| OS | Microsoft Windows 10 Pro, version 22H2, build 19045.2965 | `Get-CimInstance Win32_OperatingSystem` |
+| CPU | Intel Core i5-8350U, 4 cores / 8 threads, 1.70 GHz | `Get-CimInstance Win32_Processor` |
+| RAM | 7.8 GB | same |
+| GPU | Intel UHD Graphics 620 (integrated) | `Get-CimInstance Win32_VideoController` |
+| GPU driver version | 31.0.101.2141, dated 2026-03-30 | same |
+| Disk C: | 85.2 GB free of 237.8 GB | `Get-PSDrive C` |
+| Display | 1536×864, one monitor | `[System.Windows.Forms.Screen]::AllScreens` |
 
-## 2. Tabel §0.2 — mesin Windows
+## 2. §0.2 table: the Windows machine
 
-| Syarat | Yang diukur | Status |
+| Requirement | Measured | Status |
 |---|---|---|
-| Windows 11 22H2+ | Windows 10 Pro 22H2, build 19045.2965 | **GAGAL** — ini Windows 10, bukan Windows 11 |
-| Windows Hypervisor Platform aktif | `HypervisorPresent = False`; layanan `HvHost` berstatus `Stopped`; `Get-WindowsOptionalFeature` menolak tanpa elevasi | **GAGAL** — belum aktif |
-| Virtualisasi aktif di BIOS | `VirtualizationFirmwareEnabled = True`, `VMMonitorModeExtensions = True` | Lulus |
-| Visual Studio Build Tools 2022 + beban C++ | Visual Studio 2022 Community dengan komponen `VC.Tools.x86.x64` | Lulus |
-| LLVM (libclang) untuk `bindgen` | `clang` tidak ada di PATH; tidak ada di tiga lokasi pemasangan umum; `LIBCLANG_PATH` kosong | **GAGAL** |
-| Ruang disk ≥ 40 GB | 85,2 GB bebas | Lulus |
+| Windows 11 22H2+ | Windows 10 Pro 22H2, build 19045.2965 | **FAILED**: this is Windows 10, not Windows 11 |
+| Windows Hypervisor Platform enabled | `HypervisorPresent = False`; service `HvHost` is `Stopped`; `Get-WindowsOptionalFeature` refuses without elevation | **FAILED**: not enabled yet |
+| Virtualization enabled in BIOS | `VirtualizationFirmwareEnabled = True`, `VMMonitorModeExtensions = True` | Passed |
+| Visual Studio Build Tools 2022 + C++ workload | Visual Studio 2022 Community with the `VC.Tools.x86.x64` component | Passed |
+| LLVM (libclang) for `bindgen` | `clang` is not on PATH; not in the three usual install locations; `LIBCLANG_PATH` is empty | **FAILED** |
+| Disk space ≥ 40 GB | 85.2 GB free | Passed |
 
-Tambahan yang diukur karena dibutuhkan tugas berikutnya:
+Also measured because later tasks need them:
 
-| Butir | Nilai | Status |
+| Item | Value | Status |
 |---|---|---|
-| `rustc` / `cargo` | 1.100.0 | Lulus |
-| `python` | 3.15.2 | Lulus |
-| `git` | 2.56.0.windows.4 | Lulus |
-| `adb` | 1.0.41 | Lulus |
-| Hak akses shell | bukan Administrator | Menghalangi aktivasi fitur dan pemasangan LLVM |
+| `rustc` / `cargo` | 1.100.0 | Passed |
+| `python` | 3.15.2 | Passed |
+| `git` | 2.56.0.windows.4 | Passed |
+| `adb` | 1.0.41 | Passed |
+| Shell privileges | not Administrator | Blocks feature activation and LLVM installation |
 
-## 3. Tabel §0.1 — mesin Linux
+## 3. §0.1 table: the Linux machine
 
-Pada pemeriksaan awal, tidak ada host Linux maupun WSL yang terpasang. Setelah itu,
-disiapkan VM Linux lokal `serapis-m0-linux` di VirtualBox 7.2.22r175245 dengan nested
-virtualization (`--nested-hw-virt on`, `--paravirtprovider kvm`, NAT SSH `127.0.0.1:2222`).
+At the first check there was no Linux host and no WSL installed. After that, a local Linux VM
+`serapis-m0-linux` was prepared in VirtualBox 7.2.22r175245 with nested virtualization
+(`--nested-hw-virt on`, `--paravirtprovider kvm`, NAT SSH `127.0.0.1:2222`).
 
-| Syarat | Yang diukur | Status |
+| Requirement | Measured | Status |
 |---|---|---|
-| OS & kernel | Ubuntu 24.04.5 LTS (`6.8.0-147-generic` `x86_64`) | Lulus |
-| CPU | Intel Core i5-8350U, 4 vCPU, `vmx` aktif di dalam VM | Lulus |
-| `/dev/kvm` | `crw-rw---- root kvm`; `test -r /dev/kvm && test -w /dev/kvm` -> `ok` | Lulus |
-| RAM | 3,8 GiB terlihat (`4096 MB` dialokasikan) + 4,0 GiB `/swapfile` | **Catatan** — < 16 GB; `--mem` guest diturunkan ke `2048` |
-| Ruang disk | 65 GB bebas di `/home/serapis/serapis` (VDI 80 GB) | Lulus |
-| Perkakas | `git 2.43.0`, `curl 8.5.0`, `python3 3.12.3`, `cargo 1.100.0`, `adb 1.0.41`, `socat`, `xdotool`, `import`, `clang 18` | Lulus |
-| GPU / Display di VM | `InnoTek Systemberatung GmbH VirtualBox Graphics Adapter`; `/dev/dri/card0` saja (tanpa `renderD128`) | **Terbatas** — tidak ada passthrough Vulkan Intel UHD 620 untuk Tugas 8 |
+| OS & kernel | Ubuntu 24.04.5 LTS (`6.8.0-147-generic` `x86_64`) | Passed |
+| CPU | Intel Core i5-8350U, 4 vCPU, `vmx` enabled inside the VM | Passed |
+| `/dev/kvm` | `crw-rw---- root kvm`; `test -r /dev/kvm && test -w /dev/kvm` -> `ok` | Passed |
+| RAM | 3.8 GiB visible (`4096 MB` allocated) + 4.0 GiB `/swapfile` | **Note**: < 16 GB; guest `--mem` lowered to `2048` |
+| Disk space | 65 GB free in `/home/serapis/serapis` (VDI 80 GB) | Passed |
+| Tools | `git 2.43.0`, `curl 8.5.0`, `python3 3.12.3`, `cargo 1.100.0`, `adb 1.0.41`, `socat`, `xdotool`, `import`, `clang 18` | Passed |
+| GPU / Display in the VM | `InnoTek Systemberatung GmbH VirtualBox Graphics Adapter`; only `/dev/dri/card0` (no `renderD128`) | **Limited**: no Vulkan passthrough for Intel UHD 620 for Task 8 |
 
-Bukti: `bash ./tools/m0/preflight-linux.sh` keluar `0` ("Host siap untuk M0 Tugas 1") dan
-`cargo xtask ci` keluar `0` di dalam VM `serapis-m0-linux`.
+Evidence: `bash ./tools/m0/preflight-linux.sh` exits `0` ("Host siap untuk M0 Tugas 1", the
+script's own wording) and `cargo xtask ci` exits `0` inside the VM `serapis-m0-linux`.
 
-## 4. Putusan prasyarat
+## 4. Prerequisite verdict
 
-| Kolom | Putusan | Dasar |
+| Column | Verdict | Basis |
 |---|---|---|
-| Linux | **Lulus bersyarat (Tugas 1–7 siap; Tugas 8 terbatas)** | VM `serapis-m0-linux` memenuhi `/dev/kvm`, disk, dan perkakas; RAM dibatasi `--mem 2048` dan tidak ada passthrough GPU untuk Vulkan `gfxstream` |
-| Windows | **Tidak bisa dimulai (eksekusi WHPX)** | build dasar `crosvm.exe` sudah ada, tetapi WHPX belum aktif dan shell tidak berhak mengaktifkannya |
+| Linux | **Conditional pass (Tasks 1-7 ready; Task 8 limited)** | the VM `serapis-m0-linux` meets `/dev/kvm`, disk, and tools; RAM is capped at `--mem 2048` and there is no GPU passthrough for Vulkan `gfxstream` |
+| Windows | **Cannot start (WHPX execution)** | the base `crosvm.exe` build exists, but WHPX is not enabled and the shell has no right to enable it |
 
-M0 Linux sudah dimulai melalui VM `serapis-m0-linux`. Untuk eksekusi Windows WHPX (Tugas 10–11)
-dan pengukuran GPU host Linux penuh (Tugas 8), dua syarat berikut tetap terbuka:
+M0 Linux has started through the `serapis-m0-linux` VM. These requirements remain open for
+Windows WHPX execution (Tasks 10-11) and a full Linux host GPU measurement (Task 8):
 
-1. **Aktifkan Windows Hypervisor Platform.** Butuh shell Administrator dan satu kali reboot.
-   Perintahnya `Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All`.
-2. **Pasang LLVM** bila kelak membangun crate ber-`bindgen` di Windows (`LIBCLANG_PATH` ke folder `bin`-nya).
-3. **Host Linux dengan GPU Vulkan (untuk Tugas 8 penuh)** apabila VM VirtualBox tidak meneruskan
-   akselerasi GPU host ke `/dev/dri/renderD128`.
+1. **Enable Windows Hypervisor Platform.** Needs an Administrator shell and one reboot.
+   The command is `Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All`.
+2. **Install LLVM** if a crate with `bindgen` is ever built on Windows (`LIBCLANG_PATH` to its `bin` folder).
+3. **A Linux host with a Vulkan GPU (for a full Task 8)** if the VirtualBox VM does not pass
+   host GPU acceleration through to `/dev/dri/renderD128`.
 
-## 5. Catatan tentang Windows 10
+## 5. Note on Windows 10
 
-Rencana §0.2 menuntut Windows 11 22H2+. Mesin ini Windows 10 22H2. Perbedaan itu bukan
-detail administratif:
+The §0.2 plan requires Windows 11 22H2+. This machine is Windows 10 22H2. The difference
+affects M0:
 
-| Aspek | Dampak pada M0 |
+| Aspect | Impact on M0 |
 |---|---|
-| Windows Hypervisor Platform | API-nya ada di Windows 10 1803+, tetapi jalur yang diuji crosvm lebih sering di Windows 11 |
-| Model driver grafis | driver Intel UHD 620 untuk Windows 10 sudah berhenti menerima fitur baru |
-| Target rilis | dokumen desain menargetkan Windows 11; angka dari Windows 10 bukan angka target |
+| Windows Hypervisor Platform | the API exists in Windows 10 1803+, but the path crosvm is tested on is more often Windows 11 |
+| Graphics driver model | the Intel UHD 620 driver for Windows 10 no longer receives new features |
+| Release target | the design document targets Windows 11; numbers from Windows 10 are not target numbers |
 
-Karena itu, bila M0 Windows dijalankan di mesin ini, hasilnya harus ditandai **"diukur di
-Windows 10, build 19045"** dan tidak boleh dipakai sebagai angka gate untuk Windows 11.
-Mesin ini layak dipakai sebagai tempat mencoba lebih dulu, bukan sebagai dasar putusan.
+So if M0 Windows runs on this machine, the result must be marked **"measured on Windows 10,
+build 19045"** and must not be used as the gate numbers for Windows 11. This machine works as
+a place to try things first, not as the basis for a decision.
 
-## 6. Klon crosvm: URL mati, mirror, dan pin
+## 6. crosvm clone: dead URL, mirror, and pin
 
-### 6.1 Kegagalan pertama
+### 6.1 First failure
 
 ```text
 error: 24048 bytes of body are still expected
@@ -99,61 +99,61 @@ fatal: early EOF
 fatal: fetch-pack: invalid index-pack output
 ```
 
-Git menghapus direktori tujuan setelah gagal. Kegagalan ini bukan konfigurasi, melainkan
-koneksi yang terputus di akhir unduhan.
+Git removed the destination directory after the failure. The connection dropped at the end of
+the download; configuration played no part in it.
 
-### 6.2 URL di rencana menunjuk mirror yang sudah mati
+### 6.2 The URL in the plan points to a mirror that is already dead
 
-Pemeriksaan ref remote menjelaskan mengapa klon berikutnya menghasilkan pohon yang salah:
+Checking the remote refs explains why the next clone produced the wrong tree:
 
-| Ref di `chromium.googlesource.com/chromiumos/platform/crosvm` | Nilai | Keterangan |
+| Ref in `chromium.googlesource.com/chromiumos/platform/crosvm` | Value | Note |
 |---|---|---|
-| `HEAD` (symref) | `refs/heads/chromeos` | bukan `main` |
-| `refs/heads/chromeos` | `01cfef9141d94c35d2d529386242ab2f5638cccf` | masih diperbarui |
-| `refs/heads/main` | `ed7d455a4364671d8dfaf2d3e65d25128861f650` | **beku 2022-07-14**, "Switch main crosvm repo" |
+| `HEAD` (symref) | `refs/heads/chromeos` | not `main` |
+| `refs/heads/chromeos` | `01cfef9141d94c35d2d529386242ab2f5638cccf` | still updated |
+| `refs/heads/main` | `ed7d455a4364671d8dfaf2d3e65d25128861f650` | **frozen 2022-07-14**, "Switch main crosvm repo" |
 
-`git clone --branch main` dari URL itu karena itu menghasilkan pohon 2022 tanpa `gfxstream`
-maupun `whpx`. URL yang benar adalah `chromium.googlesource.com/crosvm/crosvm`, yang
-`HEAD`-nya menunjuk `refs/heads/main` dan sama dengan `github.com/google/crosvm`.
+`git clone --branch main` from that URL therefore produces a 2022 tree without `gfxstream` or
+`whpx`. The correct URL is `chromium.googlesource.com/crosvm/crosvm`, whose `HEAD` points at
+`refs/heads/main` and matches `github.com/google/crosvm`.
 
-### 6.3 Klon yang berhasil
+### 6.3 The clone that worked
 
-| Butir | Nilai |
+| Item | Value |
 |---|---|
-| Perintah | `git -c http.version=HTTP/1.1 clone --depth 1 --single-branch --branch main https://github.com/google/crosvm C:\Users\rakamhndra\src\crosvm` |
+| Command | `git -c http.version=HTTP/1.1 clone --depth 1 --single-branch --branch main https://github.com/google/crosvm C:\Users\rakamhndra\src\crosvm` |
 | Commit | `80376d9fc557e3d6a43de84f43a93e49e535d5dd` |
-| Tanggal commit | 2026-11-30 18:25:39 -0800 |
-| Ukuran | 19,4 MB (shallow) |
+| Commit date | 2026-11-30 18:25:39 -0800 |
+| Size | 19.4 MB (shallow) |
 | `rust-toolchain` | 1.88.0 |
-| Status pin | **pin kerja** — berlaku setelah binary berhasil dibangun dari pohon ini |
+| Pin status | **working pin**: valid once the binary builds from this tree |
 
-Tiga perubahan dari percobaan pertama: URL yang benar, `--depth 1` agar unduhan pendek, dan
-`http.version=HTTP/1.1` untuk menghindari gangguan HTTP/2 di jalur ini.
+Three changes from the first attempt: the correct URL, `--depth 1` to keep the download
+short, and `http.version=HTTP/1.1` to avoid HTTP/2 trouble on this link.
 
-### 6.4 LLVM tidak dibutuhkan untuk binary crosvm
+### 6.4 The crosvm binary does not need LLVM
 
-Catatan prasyarat sebelumnya menyebut LLVM untuk `bindgen`. Pemeriksaan pohon menunjukkan:
+An earlier prerequisites note named LLVM for `bindgen`. Checking the tree shows:
 
-| Bukti | Arti |
+| Evidence | Meaning |
 |---|---|
-| `crosvm_control/build.rs` memakai `cbindgen`, bukan `bindgen` | tidak perlu libclang untuk crate itu |
-| `bindgen` hanya muncul di `crosvm_control/Cargo.toml` dan `media/ffmpeg/Cargo.toml` | keduanya bukan dependensi binary `crosvm` |
-| `crosvm_control` ada di `[workspace.dependencies]`, tidak dipakai `src/` | `cargo build --bin crosvm` tidak menariknya |
+| `crosvm_control/build.rs` uses `cbindgen`, not `bindgen` | that crate does not need libclang |
+| `bindgen` appears only in `crosvm_control/Cargo.toml` and `media/ffmpeg/Cargo.toml` | neither is a dependency of the `crosvm` binary |
+| `crosvm_control` is in `[workspace.dependencies]` and unused by `src/` | `cargo build --bin crosvm` does not pull it in |
 
-Karena itu `--features whpx` bisa dicoba tanpa LLVM. Bila kelak `crosvm_control` dibangun,
-libclang tersedia tanpa Administrator lewat `pip install --user libclang`
-(`...\site-packages\clang\native\libclang.dll`), lalu setel `LIBCLANG_PATH` ke folder itu.
+So `--features whpx` can be tried without LLVM. If `crosvm_control` is built later, libclang
+is available without Administrator through `pip install --user libclang`
+(`...\site-packages\clang\native\libclang.dll`), then set `LIBCLANG_PATH` to that folder.
 
-### 6.5 Konsekuensi untuk Tugas 2
+### 6.5 Consequence for Task 2
 
-Image AOSP berukuran beberapa gigabyte. Unduhan yang tidak tahan putus akan gagal dengan cara
-yang sama seperti klon pertama. Unduh dengan alat yang bisa melanjutkan (`curl -C -` atau
-`wget -c`), dan catat build ID hanya setelah unduhan selesai utuh.
+AOSP images are several gigabytes. A download that cannot survive a drop fails the same way
+as the first clone. Use a tool that can resume (`curl -C -` or `wget -c`), and record the
+build ID only after the download finishes whole.
 
-## 7. Riwayat
+## 7. History
 
-| Tanggal | Perubahan |
+| Date | Change |
 |---|---|
-| 2026-12-01 | Pemeriksaan awal; tiga prasyarat gagal, M0 belum dimulai |
-| 2026-12-01 | Klon crosvm terputus; SHA kandidat dicatat lewat `git ls-remote`, pin menunggu host Linux |
-| 2026-12-01 | URL lama terbukti mirror mati; klon ulang dari `crosvm/crosvm` berhasil di `80376d9`; LLVM tidak diperlukan untuk binary crosvm |
+| 2026-12-01 | First check; three prerequisites fail, M0 has not started |
+| 2026-12-01 | crosvm clone dropped; candidate SHA recorded via `git ls-remote`, pin waits for the Linux host |
+| 2026-12-01 | old URL proven a dead mirror; re-clone from `crosvm/crosvm` succeeded at `80376d9`; LLVM not needed for the crosvm binary |

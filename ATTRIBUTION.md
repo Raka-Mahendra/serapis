@@ -1,52 +1,50 @@
-# Atribusi & Notis Merek Dagang
+# Attribution and trademark notice
 
-## Robot Android ("Bugdroid")
+## The Android robot ("Bugdroid")
 
-Simbol Serapis memuat kepala robot Android. Karya tersebut direproduksi dan dimodifikasi
-dari karya yang dibuat dan dibagikan oleh **Google**, serta digunakan menurut ketentuan
-**Creative Commons Attribution 3.0 License (CC BY 3.0)**.
+The Serapis symbol contains the Android robot head. That work is reproduced and modified from
+work created and shared by **Google**, and used under the terms of the **Creative Commons
+Attribution 3.0 License (CC BY 3.0)**.
 
 | | |
 |---|---|
-| **Karya asal** | Android robot — <https://source.android.com/docs/setup/about/logo> |
-| **Lisensi** | CC BY 3.0 — <https://creativecommons.org/licenses/by/3.0/> |
-| **Pemegang hak** | Google LLC |
-| **Digunakan pada** | [`assets/brand/serapis-lockup.svg`](assets/brand/serapis-lockup.svg), [`assets/brand/serapis-symbol.svg`](assets/brand/serapis-symbol.svg) |
+| **Original work** | Android robot, <https://source.android.com/docs/setup/about/logo> |
+| **License** | CC BY 3.0, <https://creativecommons.org/licenses/by/3.0/> |
+| **Copyright holder** | Google LLC |
+| **Used in** | [`assets/brand/serapis-lockup.svg`](assets/brand/serapis-lockup.svg), [`assets/brand/serapis-symbol.svg`](assets/brand/serapis-symbol.svg) |
 
-### Perubahan yang dilakukan
+### Changes made
 
-CC BY 3.0 mewajibkan penandaan perubahan (Section 4(b)). Perubahan berikut dilakukan
-terhadap karya asal:
+CC BY 3.0 requires that changes be indicated (Section 4(b)). These changes were made to the
+original work:
 
-1. Kepala robot dipisahkan dari badannya dan dipakai sebagai elemen tunggal.
-2. Digabungkan dengan motif tanduk Apis (dua busur melingkar berlawanan arah) menjadi
-   satu mark tunggal.
-3. Diwarnai ulang menjadi `#3DDC84` dan putih, mengikuti palet proyek.
-4. Disusun ulang secara geometris agar tetap terbaca pada ukuran 16–256 px.
-5. Ditempatkan sebagai path SVG di dalam berkas logo Serapis.
+1. The robot head was separated from its body and used as a single element.
+2. Combined with the Apis horn motif (two circular arcs curving in opposite directions) into one mark.
+3. Recolored to `#3DDC84` and white, following the project palette.
+4. Recomposed geometrically so it stays legible at 16 to 256 px.
+5. Placed as an SVG path inside the Serapis logo files.
 
-Tidak ada bagian lain dari karya asal yang digunakan.
+No other part of the original work is used.
 
-### Batasan
+### Limits
 
-Lisensi CC BY 3.0 mencakup **karya seni** robot tersebut, bukan merek dagang.
-"Android", robot Android, "Google", dan "Google Play" adalah merek dagang Google LLC.
+The CC BY 3.0 license covers the robot **artwork**, not any trademark. "Android", the Android
+robot, "Google", and "Google Play" are trademarks of Google LLC.
 
-Atribusi ini **tidak** menyatakan persetujuan, sponsor, atau afiliasi dengan Google.
-Serapis bukan produk Google, tidak disponsori Google, dan tidak berafiliasi dengannya.
-Logo Serapis tidak boleh ditafsirkan sebagai penanda bahwa Serapis adalah produk resmi
-Android.
+This attribution **does not** state endorsement, sponsorship, or affiliation with Google.
+Serapis is not a Google product, is not sponsored by Google, and is not affiliated with it. The
+Serapis logo must not be read as a sign that Serapis is an official Android product.
 
-## Aset lain
+## Other assets
 
-| Aset | Status |
+| Asset | Status |
 |---|---|
-| Wordmark & komposisi "Serapis" pada lockup | karya asli proyek ini |
-| Nama "Serapis" | nama dewa dari tradisi Yunani–Mesir. Tidak diklaim sebagai merek dagang pihak lain, tetapi penggunaannya sebagai merek produk tetap perlu ditinjau sebelum rilis publik — lihat dokumen desain §9.7 |
-| Palet `#FFFFFF` / `#3DDC84` | tidak dapat diklaim sebagai milik eksklusif |
+| Wordmark and the "Serapis" composition in the lockup | original work of this project |
+| The name "Serapis" | a deity's name from the Greco-Egyptian tradition. No other party's trademark is claimed, but using it as a product mark still needs review before a public release; see design document §9.7 |
+| Palette `#FFFFFF` / `#3DDC84` | cannot be claimed as exclusive property |
 
-## Komponen perangkat lunak
+## Software components
 
-Komponen pihak ketiga yang akan dipakai proyek tunduk pada lisensinya masing-masing.
-Daftar lengkap ada di dokumen desain §9.1 — ringkasnya: crosvm (BSD-3-Clause),
-gfxstream (Apache-2.0), AOSP (per-berkas), kernel Linux (GPL-2.0-only).
+Third-party components the project will use are governed by their own licenses. The full list
+is in design document §9.1; in short: crosvm (BSD-3-Clause), gfxstream (Apache-2.0), AOSP (per
+file), Linux kernel (GPL-2.0-only).

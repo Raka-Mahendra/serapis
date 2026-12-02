@@ -1,45 +1,45 @@
-# 0007 — Kepemilikan jendela guest di M1
+# 0007 - Guest window ownership in M1
 
-- **Tanggal:** 2026-12-01
-- **Status:** **Diusulkan** — diputuskan pada Tugas 10 M1, dengan hasil pengukuran
-- **Terkait:** [ADR-0006](0006-shell-egui.md)
+- **Date:** 2026-12-01
+- **Status:** **Proposed**, decided in M1 Task 10, with measurement results
+- **Related:** [ADR-0006](0006-shell-egui.md)
 
-## Konteks
+## Context
 
-Dokumen desain menetapkan "satu jendela host berisi surface guest", tetapi tidak menetapkan
-siapa yang memiliki jendela itu. Perbedaan ini bukan detail: ia menentukan berapa kali frame
-disalin, bagaimana IME bekerja, dan apakah kode yang sama bisa jalan di X11, Wayland, dan
+The design document states "one host window containing the guest surface", but does not
+state who owns that window. The difference is not a detail: it determines how many times
+a frame is copied, how IME works, and whether the same code can run on X11, Wayland, and
 Windows.
 
-Yang tersedia hari ini:
+What is available today:
 
-| Jalur | Mekanisme | Biaya |
+| Path | Mechanism | Cost |
 |---|---|---|
-| A. Reparenting | crosvm membuat jendela sendiri; Shell memanggil `SetParent` (Win32) atau `XReparentWindow` (X11) | nol salinan; rapuh pada fokus, z-order, dan IME |
-| B. Wayland | crosvm menjadi klien Wayland; Shell menjadi kompositor minimal (`smithay`) | nol salinan; Shell harus menjadi kompositor |
-| C. Tekstur | crosvm merender ke buffer bersama; Shell mengunggahnya sebagai tekstur `egui` | satu salinan per frame; paling portabel |
+| A. Reparenting | crosvm creates its own window; the Shell calls `SetParent` (Win32) or `XReparentWindow` (X11) | zero copies; fragile on focus, z-order, and IME |
+| B. Wayland | crosvm becomes a Wayland client; the Shell becomes a minimal compositor (`smithay`) | zero copies; the Shell must become a compositor |
+| C. Texture | crosvm renders to a shared buffer; the Shell uploads it as an `egui` texture | one copy per frame; most portable |
 
-Jalur B bergantung pada backend display crosvm yang tersedia untuk fitur `gfxstream` — itu
-**belum diverifikasi** dan harus diperiksa dari `crosvm run --help` sebelum dipertimbangkan
-serius.
+Path B depends on the crosvm display backend available for the `gfxstream` feature. That
+is **not verified** and must be checked from `crosvm run --help` before it is considered
+seriously.
 
-## Keputusan yang akan diambil
+## Decision to be taken
 
-Diputuskan di Tugas 10 M1 setelah spike 3 hari pada jalur A dan C, dengan bukti:
+Decided in M1 Task 10 after a 3 day spike on paths A and C, with evidence:
 
-1. latensi tambahan p95 (target: ≤ 8 ms di atas jalur langsung),
-2. apakah jendela menempel benar pada resize dan multi-monitor,
-3. apakah keyboard dan IME sampai ke guest tanpa kehilangan event,
-4. jumlah kode platform-specific yang dibutuhkan.
+1. additional p95 latency (target: less than or equal to 8 ms above the direct path),
+2. whether the window attaches correctly on resize and multi-monitor,
+3. whether keyboard and IME reach the guest without losing events,
+4. the amount of platform-specific code required.
 
-Aturan pemilihan: **A dipakai bila menempel tanpa kehilangan event keyboard**; bila tidak,
-C. B hanya dipertimbangkan bila backend Wayland crosvm terbukti ada dan A gagal.
+Selection rule: **A is used if it attaches without losing keyboard events**; if not, C.
+B is considered only if the crosvm Wayland backend is proven to exist and A fails.
 
-## Konsekuensi sampai keputusan diambil
+## Consequences until the decision is made
 
-- `serapis-shell` tidak boleh mengimpor API jendela platform-specific sebelum ADR ini
-  berstatus Diterima.
-- Jalur frame di dokumen desain §3.3 tetap berlaku; yang belum diputuskan hanya titik akhir
-  present, bukan jalur render.
-- Bila hasilnya C, angka latensi M0 (sisi guest) tidak lagi menjadi gambaran penuh dan harus
-  ditambah biaya salinan yang terukur.
+- `serapis-shell` must not import platform-specific window APIs before this ADR has
+  status Accepted.
+- The frame path in design document §3.3 still applies; what is undecided is only the
+  present endpoint, not the render path.
+- If the result is C, the M0 latency number (guest side) is no longer the full picture
+  and must add the measured copy cost.

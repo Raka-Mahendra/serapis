@@ -8,69 +8,67 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-  <img alt="Status: M0 siap" src="https://img.shields.io/badge/status-M0%20siap-blueviolet">
+  <img alt="Status: M0 in progress" src="https://img.shields.io/badge/status-M0%20in%20progress-blueviolet">
   <img alt="Platforms: Windows, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey">
 </p>
 
-<p align="center">Menjalankan aplikasi Android sebagai jendela native di Windows 11 dan Linux x64, dengan satu basis kode.</p>
+<p align="center">Runs Android apps as native windows on Windows 11 and Linux x64, from one codebase.</p>
 
 > [!IMPORTANT]
-> **Tahap proyek: siap masuk M0.** Spesifikasi selesai, kontrak referensi ditulis, dan
-> kerangka workspace sudah ada — belum ada aplikasi yang bisa dijalankan. Langkah berikutnya
-> adalah feasibility spike M0, yang bisa membatalkan asumsi grafis di Windows. Rencana per
-> milestone ada di [docs/plans/](docs/plans/).
+> **Project stage: M0 in progress.** The specification and the reference contracts are
+> written, and the Rust workspace builds, but no user-facing application runs yet. M0 is a
+> feasibility spike and it can still cancel the graphics assumptions on Windows. Task
+> status and open gates are tracked in [docs/plans/](docs/plans/).
 
-## Daftar isi
+## Contents
 
-- [Apa itu Serapis](#apa-itu-serapis)
-- [Kenapa bukan "Wine untuk Android"](#kenapa-bukan-wine-untuk-android)
-- [Arsitektur](#arsitektur)
-- [Prinsip](#prinsip)
+- [What Serapis is](#what-serapis-is)
+- [Why not "Wine for Android"](#why-not-wine-for-android)
+- [Architecture](#architecture)
+- [Principles](#principles)
 - [Roadmap](#roadmap)
-- [Yang tidak dibangun](#yang-tidak-dibangun)
-- [Batasan yang diterima](#batasan-yang-diterima)
-- [Struktur repositori](#struktur-repositori)
-- [Dokumentasi](#dokumentasi)
-- [Berkontribusi](#berkontribusi)
-- [Keamanan](#keamanan)
-- [Lisensi](#lisensi)
-- [Atribusi](#atribusi)
+- [What we do not build](#what-we-do-not-build)
+- [Accepted limitations](#accepted-limitations)
+- [Repository layout](#repository-layout)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
+- [Attribution](#attribution)
 
-## Apa itu Serapis
+## What Serapis is
 
-Serapis menjalankan APK sebagai aplikasi desktop: satu jendela, ikon di taskbar, input
-mouse dan keyboard, audio, clipboard, dan akses file — tanpa perlu membuka emulator
-Android penuh.
+Serapis runs an APK as a desktop application: one window, a taskbar icon, mouse and
+keyboard input, audio, clipboard, and file access, without opening a full Android emulator.
 
-Audiens pertama adalah **developer** yang ingin menguji APK-nya di luar emulator, lalu
-pengguna biasa setelah v1 stabil ([ADR-0003](docs/adr/0003-developer-first.md)).
+The first audience is **developers** who want to test their APK outside an emulator.
+Ordinary users follow once v1 is stable ([ADR-0003](docs/adr/0003-developer-first.md)).
 
-Guest-nya adalah **AOSP asli** di dalam VM ringan, bukan tiruan. Alasannya ada di bagian
-berikutnya.
+The guest is **real AOSP** inside a lightweight VM, not a reimplementation. The next
+section explains why.
 
-## Kenapa bukan "Wine untuk Android"
+## Why not "Wine for Android"
 
-Wine bisa ada karena Win32 adalah kontrak API yang sempit, stabil, dan terdokumentasi.
-Aplikasi Windows berbicara ke sekumpulan DLL dengan permukaan yang terbatas.
+Wine exists because Win32 is a narrow, stable, documented API contract. A Windows
+application talks to a limited set of DLLs.
 
-Android tidak punya kontrak seperti itu. Aplikasi berbicara ke seluruh OS:
+Android has no contract like that. An application talks to the whole OS:
 
-| Lapisan | Isi |
+| Layer | What it covers |
 |---|---|
-| Java/Kotlin (DEX) | framework `android.*`, ribuan kelas, berubah tiap versi |
-| IPC | Binder + puluhan system service |
-| Native | `.so` yang di-link ke **bionic libc**, bukan glibc |
-| Grafis/audio | SurfaceFlinger, gralloc, EGL/GLES, AAudio |
-| Layanan | Google Play Services, FCM, Play Integrity |
+| Java/Kotlin (DEX) | the `android.*` framework, thousands of classes, different in every release |
+| IPC | Binder plus dozens of system services |
+| Native | `.so` files linked against **bionic libc**, not glibc |
+| Graphics/audio | SurfaceFlinger, gralloc, EGL/GLES, AAudio |
+| Services | Google Play Services, FCM, Play Integrity |
 
-Mereimplementasi semuanya setara membangun ulang Android — dan hasilnya tetap tidak bisa
-menjalankan aplikasi komersial, karena Play Services tidak bisa ditiru.
+Reimplementing all of it amounts to rebuilding Android, and the result still could not run
+commercial apps, because Play Services cannot be imitated.
 
-Karena itu Serapis memilih jalan yang terbukti: **jalankan Android yang sebenarnya,
-secepat mungkin.** Yang dibangun adalah lapisan integrasi — jendela, input, audio, file,
-jaringan, dan manajemen siklus hidup.
+So Serapis takes the proven route: **run real Android, as fast as possible.** What we build
+is the integration layer: windows, input, audio, files, network, and lifecycle management.
 
-## Arsitektur
+## Architecture
 
 ```
         HOST (Windows 11 / Linux)                    GUEST (AOSP 15 x86_64)
@@ -85,157 +83,158 @@ jaringan, dan manajemen siklus hidup.
         host GPU ◀──────────── shared memory ──────────────────┘
 ```
 
-| Komponen | Peran |
+| Component | Role |
 |---|---|
-| **Shell** | daftar aplikasi, launcher, pengaturan, manajemen jendela |
-| **VM Supervisor** | membungkus crosvm; backend hypervisor bisa ditukar (KVM / WHPX / QEMU) |
-| **Guest Agent** | system app di dalam AOSP; launch, resize, clipboard, intent |
-| **gfxstream** | render guest langsung ke GPU host — tanpa encode video |
-| **virtio-fs / snd / input / NAT** | file (`virtio-fs` Linux saja pada pin crosvm saat ini), audio (`--virtio-snd`), input, jaringan (ADR dari M0) |
-| **hvc0–hvc4** | kanal virtio-console: kernel log, logcat, RPC, event |
+| **Shell** | app list, launcher, settings, window management |
+| **VM Supervisor** | wraps crosvm; the hypervisor backend is swappable (KVM / WHPX / QEMU) |
+| **Guest Agent** | a system app inside AOSP; launch, resize, clipboard, intents |
+| **gfxstream** | renders the guest straight to the host GPU, with no video encode |
+| **virtio-fs / snd / input / NAT** | files (`virtio-fs`, Linux only on the pinned crosvm), audio (`--virtio-snd`), input, network (decided in M0) |
+| **hvc0-hvc4** | virtio-console channels: kernel log, logcat, RPC, events |
 
-Kanal kontrol memakai virtio-console yang dimultipleks, bukan vsock — vsock di crosvm
-mengandaikan `/dev/vhost-vsock` di host, yang tidak ada di Windows
+The control channel uses a multiplexed virtio-console rather than vsock. vsock in crosvm
+assumes `/dev/vhost-vsock` on the host, and Windows does not have it
 ([ADR-0004](docs/adr/0004-hvc-control-channel.md)).
 
-Detail lengkap, termasuk state machine dan alur data, ada di
-[dokumen desain](docs/design/2026-12-01-serapis-design.md).
+The full design, including the state machine and data flow, is in the
+[design document](docs/design/2026-12-01-serapis-design.md).
 
-## Prinsip
+## Principles
 
-1. **Protokol sempit, bukan FFI berlapis.** Host dan guest berkomunikasi lewat RPC
-   berskema, sehingga mayoritas kode bisa dites tanpa VM.
-2. **VM tidak pernah boleh membekukan UI host.** Setiap panggilan punya timeout; gagal
-   berarti pesan jelas, bukan spinner abadi.
-3. **Reuse, jangan bangun ulang.** crosvm (BSD-3), gfxstream (Apache-2.0), AOSP
-   (per-berkas). Tidak ada hypervisor atau driver GPU buatan sendiri.
-4. **Risiko terbesar dikerjakan paling awal.** Grafis di Windows adalah satu-satunya hal
-   yang bisa membatalkan proyek — karena itu jadi pekerjaan pertama, bukan terakhir.
-5. **Tidak ada telemetri.**
-6. **Ukur, jangan asumsikan.** Angka seperti "resume 3 detik" hanya boleh muncul setelah
-   diukur. Kalau sumber primer menyatakan sebuah fitur belum didukung, ia tidak masuk
-   rencana sebelum ada bukti sebaliknya.
+1. **Narrow protocol over layered FFI.** Host and guest talk over schema-checked RPC, so
+   most of the code can be tested without a VM.
+2. **The VM must never freeze the host UI.** Every call has a timeout, and a failure
+   produces a clear message rather than a spinner that never ends.
+3. **Reuse rather than rebuild.** crosvm (BSD-3), gfxstream (Apache-2.0), AOSP (per file).
+   We write no hypervisor and no GPU driver.
+4. **Highest risk first.** Graphics on Windows is the one thing that can cancel the
+   project, so it is the first job rather than the last.
+5. **No telemetry.**
+6. **Measure, do not assume.** A number like "3 second resume" only appears after it has
+   been measured. If a primary source says a feature is unsupported, it stays out of the
+   plan until there is evidence otherwise.
 
 ## Roadmap
 
-| M | Nama | Bukti |
+| M | Name | Evidence |
 |---|---|---|
-| **M0** | Feasibility spike | Android home screen tampil di jendela host |
-| **M1** | Single-window MVP | APK → install → jalan → audio → tutup, di dua OS |
-| **M2** | Google layer (opsional) | Play Store bisa install satu aplikasi |
-| **M3** | Per-app windows | 3 aplikasi = 3 jendela native, bisa di-snap |
-| **M4** | Container backend Linux | aplikasi sama, overhead CPU lebih rendah |
-| **M5** | Distribusi | installer jalan di mesin bersih |
+| **M0** | Feasibility spike | the Android home screen appears in a host window |
+| **M1** | Single-window MVP | APK → install → run → audio → close, on both OSes |
+| **M2** | Google layer (optional) | the Play Store can install one app |
+| **M3** | Per-app windows | 3 apps = 3 native windows, snappable |
+| **M4** | Container backend on Linux | the same apps, lower CPU overhead |
+| **M5** | Distribution | the installer works on a clean machine |
 
-**Urutan eksekusi:** M0 → M1 → M3 → M4 → M5. M2 (Google layer) tidak berada di jalur
-kritis — developer menguji APK-nya sendiri dan tidak membutuhkan Play Store.
+**Execution order:** M0 → M1 → M3 → M4 → M5. M2 (Google layer) is off the critical path,
+because developers test their own APK and do not need the Play Store.
 
-M0 punya **kriteria mati** yang ditetapkan lebih dulu: kalau crosvm/WHPX tidak bisa boot
-dalam 5 hari kerja, backend Windows pindah ke QEMU; kalau gfxstream tidak bisa di-embed,
-v1 dirilis Linux-only. Keputusan itu diambil sebelum emosi terlibat — rinciannya di
-[dokumen desain §2](docs/design/2026-12-01-serapis-design.md).
+M0 has **kill criteria** fixed in advance: if crosvm/WHPX cannot boot within five working
+days, the Windows backend moves to QEMU; if gfxstream cannot be embedded, v1 ships
+Linux-only. Those decisions are made before emotions get involved, and the detail is in
+[design §2](docs/design/2026-12-01-serapis-design.md).
 
-Rencana yang bisa dijalankan ada di [docs/plans/](docs/plans/): M0 dan M1 ditulis sampai
-tingkat perintah, M2–M5 sebagai garis besar dengan gate yang sudah ditetapkan lebih dulu.
+Runnable plans live in [docs/plans/](docs/plans/). M0 and M1 are written down to the
+command, and M2-M5 are outlines with gates fixed in advance.
 
-## Yang tidak dibangun
+## What we do not build
 
-Hypervisor sendiri · driver GPU sendiri · translator ARM→x86 · reimplementasi framework ·
-distribusi ulang Play Store/GApps · dukungan ARM64 Windows di v1.
+Our own hypervisor · our own GPU driver · an ARM→x86 translator · a framework
+reimplementation · redistribution of the Play Store or GApps · ARM64 Windows support in v1.
 
-## Batasan yang diterima
+## Accepted limitations
 
-| Batasan | Sebab |
+| Limitation | Cause |
 |---|---|
-| v1 tidak menyertakan Play Services | GApps tidak boleh didistribusikan ulang; image v1 murni AOSP (§9.10) |
-| Aplikasi banking tidak jalan | Play Integrity butuh attestation hardware — tidak tersedia di VM mana pun, termasuk WSA resmi Microsoft |
-| Widevine L1 tidak tersedia | lisensi per-device, proprietary |
-| Aplikasi VPN tidak didukung | butuh TUN, bertentangan dengan user-mode NAT |
-| v1 hanya x86_64 | translator ARM proprietary |
-| Snapshot hanya pada mode grafis perangkat lunak | crosvm dan Cuttlefish tidak mendukung snapshot dengan grafis akselerasi ([ADR-0005](docs/adr/0005-snapshot-as-separate-mode.md)) |
+| v1 ships without Play Services | GApps cannot be redistributed; the v1 image is plain AOSP (§9.10) |
+| Banking apps do not run | Play Integrity needs hardware attestation, which no VM has, including Microsoft's official WSA |
+| Widevine L1 is unavailable | per-device licence, proprietary |
+| VPN apps are unsupported | they need TUN, which conflicts with user-mode NAT |
+| v1 is x86_64 only | the ARM translator is proprietary |
+| Snapshots only in software-graphics mode | crosvm and Cuttlefish do not support snapshots with accelerated graphics ([ADR-0005](docs/adr/0005-snapshot-as-separate-mode.md)) |
 
-Batasan ini dinyatakan di UI dan FAQ, bukan ditemukan sendiri oleh pengguna.
+These limits are stated in the UI and the FAQ, so users do not have to discover them.
 
-## Struktur repositori
+## Repository layout
 
 ```
-assets/brand/     aset identitas (SVG + PNG)
-crates/           workspace Rust: hypervisor, protokol agent, dan crate M1
-guest/            Guest Agent (Kotlin) — dibuat saat M1
-xtask/            perintah pengembangan (docs, fmt, ci, vm-test)
-docs/design/      spesifikasi teknis
-docs/plans/       rencana per milestone, M0 dan M1 sampai tingkat perintah
-docs/evidence/    angka mentah dan putusan gate
-docs/adr/         catatan keputusan arsitektur
-docs/reference/   kontrak: properti boot, CLI, API kontrol, image
-docs/research/    bukti dan prior art yang mengubah keputusan
-profiles/         profil perangkat (phone, tablet, desktop, snapshot)
-tools/            pemeriksa dokumentasi dan probe M0
+assets/brand/     identity assets (SVG + PNG)
+crates/           Rust workspace: hypervisor, agent protocol, and the M1 crates
+guest/            Guest Agent (Kotlin), created during M1
+xtask/            development commands (docs, fmt, ci, vm-test)
+docs/design/      technical specification
+docs/plans/       per-milestone plans; M0 and M1 down to the command
+docs/evidence/    raw numbers and gate verdicts
+docs/adr/         architecture decision records
+docs/reference/   contracts: boot properties, CLI, control API, images
+docs/research/    evidence and prior art that changed a decision
+profiles/         device profiles (phone, tablet, desktop, snapshot)
+tools/            documentation checks and M0 probes
 ```
 
-Crate yang ada hari ini: `serapis-hypervisor` (model `LaunchSpec` + klasifikasi hipotesis
-M0), `serapis-agent-protocol` (codec bingkai `hvc`), dan `xtask`. Crate lain ditambahkan di
-M1 sesuai [rencana M1](docs/plans/2026-12-01-m1-single-window.md).
+Crates that exist today: `serapis-hypervisor` (the `LaunchSpec` model and the M0
+hypothesis classifier), `serapis-agent-protocol` (the `hvc` frame codec), and `xtask`. The
+rest arrive in M1 as described in the [M1 plan](docs/plans/2026-12-01-m1-single-window.md).
 
-## Dokumentasi
+## Documentation
 
-| Dokumen | Isi |
+| Document | Contents |
 |---|---|
-| [Desain teknis](docs/design/2026-12-01-serapis-design.md) | arsitektur, roadmap, strategi tes, lisensi & distribusi |
-| [Rencana per milestone](docs/plans/) | langkah M0–M5, gate, dan aturan penutupan |
-| [ADR](docs/adr/) | catatan keputusan yang pernah diambil |
-| [Kontrak referensi](docs/reference/) | properti boot, CLI, API kontrol, image & kanal |
-| [Bukti](docs/evidence/) | angka mentah dan putusan gate |
-| [Profil perangkat](profiles/) | phone, tablet, desktop, snapshot |
-| [Riset prior art](docs/research/2026-12-01-prior-art.md) | apa yang diambil dari sembilan proyek Android |
-| [Atribusi](ATTRIBUTION.md) | CC BY 3.0 untuk kepala Bugdroid, batasan merek dagang |
-| [Changelog](CHANGELOG.md) | riwayat perubahan |
+| [Technical design](docs/design/2026-12-01-serapis-design.md) | architecture, roadmap, test strategy, licence and distribution |
+| [Per-milestone plans](docs/plans/) | M0-M5 steps, gates, and closing rules |
+| [ADRs](docs/adr/) | the decisions taken so far |
+| [Reference contracts](docs/reference/) | boot properties, CLI, control API, images and channels |
+| [Evidence](docs/evidence/) | raw numbers and gate verdicts |
+| [Device profiles](profiles/) | phone, tablet, desktop, snapshot |
+| [Prior-art research](docs/research/2026-12-01-prior-art.md) | what we took from nine Android projects |
+| [Attribution](ATTRIBUTION.md) | CC BY 3.0 for the Bugdroid head, trademark limits |
+| [Changelog](CHANGELOG.md) | change history |
 
-## Berkontribusi
+## Contributing
 
-Karena proyek masih di tahap desain, kontribusi paling berguna saat ini adalah **kritik
-terhadap spesifikasi** — terutama bagian yang Anda anggap keliru secara teknis atau legal.
+The project is still in design and early implementation, so the most useful contribution
+right now is **criticism of the specification**, especially any part you believe is
+technically or legally wrong.
 
-Baca [CONTRIBUTING.md](CONTRIBUTING.md) sebelum membuka issue atau pull request. Semua
-partisipasi tunduk pada [Code of Conduct](CODE_OF_CONDUCT.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull request. All
+participation falls under the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Keamanan
+## Security
 
-Serapis menjalankan kode tak dipercaya dan membagikan filesystem host ke dalamnya.
-Laporkan kerentanan lewat [SECURITY.md](SECURITY.md) — jangan lewat issue publik.
+Serapis runs untrusted code and shares the host filesystem into it. Report vulnerabilities
+through [SECURITY.md](SECURITY.md), not a public issue.
 
-## Keputusan proyek
+## Project decisions
 
-| Keputusan | Nilai |
+| Decision | Value |
 |---|---|
-| Lisensi | **Apache-2.0** — [ADR-0002](docs/adr/0002-license-apache-2.0.md) |
-| Monetisasi | **Gratis**, tanpa tier berbayar |
-| Pengguna pertama | **Developer**, lalu pengguna biasa — [ADR-0003](docs/adr/0003-developer-first.md) |
-| Jalur BYO-Play | **A untuk v1** — murni bebas-Google; opsi B ditinjau setelah M5 |
+| Licence | **Apache-2.0** ([ADR-0002](docs/adr/0002-license-apache-2.0.md)) |
+| Monetisation | **free**, with no paid tier |
+| First users | **developers**, then ordinary users ([ADR-0003](docs/adr/0003-developer-first.md)) |
+| BYO-Play route | **A for v1**, plain and Google-free; option B is reviewed after M5 |
 
-## Lisensi
+## License
 
-[Apache License 2.0](LICENSE) — lihat juga [NOTICE](NOTICE).
+[Apache License 2.0](LICENSE). See also [NOTICE](NOTICE).
 
-Alasan pemilihan, dibandingkan dua alternatif yang paling sering dipertimbangkan:
+Why we chose it, against the two alternatives that come up most often:
 
-| | Apache-2.0 (dipilih) | MIT | GPL-3.0 |
+| | Apache-2.0 (chosen) | MIT | GPL-3.0 |
 |---|---|---|---|
-| Hibah paten eksplisit | ✅ §3 | ❌ | ✅ (implisit) |
-| Klausa merek dagang | ✅ §6 | ❌ | ❌ |
-| Boleh di-embed produk komersial | ✅ | ✅ | ❌ |
-| Kompatibel dengan dependensi | ✅ BSD-3, Apache-2.0, MIT | ✅ | ✅ tetapi memaksa |
+| Explicit patent grant | ✅ §3 | ❌ | ✅ (implicit) |
+| Trademark clause | ✅ §6 | ❌ | ❌ |
+| Can be embedded in a commercial product | ✅ | ✅ | ❌ |
+| Compatible with our dependencies | ✅ BSD-3, Apache-2.0, MIT | ✅ | ✅ but it forces them |
 
-Proyek ini menyentuh grafis, codec, dan virtualisasi — wilayah dengan eksposur paten
-nyata. MIT tidak memberi hibah paten sama sekali; GPL-3.0 menghalangi distro dan produk
-komersial mengadopsinya. Apache-2.0 memberi keduanya tanpa biaya itu.
+This project touches graphics, codecs, and virtualisation, which are areas with real
+patent exposure. MIT grants no patent rights at all. GPL-3.0 stops distributions and
+commercial products from adopting it. Apache-2.0 gives both without that cost.
 
-Catatan: kewajiban copyleft kernel Linux (GPL-2.0-only) tetap berlaku terlepas dari
-lisensi proyek, dan dipenuhi lewat publikasi source + skrip build (lihat dokumen desain
-§9.3).
+One caveat: the Linux kernel's copyleft obligation (GPL-2.0-only) still applies whatever
+licence the project uses, and we meet it by publishing the source and the build scripts
+(design §9.3).
 
-## Atribusi
+## Attribution
 
-Logo Serapis memuat kepala robot Android, digunakan di bawah **CC BY 3.0**.
-Atribusi lengkap, rincian perubahan, dan batasan merek dagang ada di
+The Serapis logo contains the Android robot head, used under **CC BY 3.0**. Full
+attribution, the changes we made, and the trademark limits are in
 [ATTRIBUTION.md](ATTRIBUTION.md).

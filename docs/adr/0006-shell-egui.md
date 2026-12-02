@@ -1,66 +1,68 @@
-# 0006 — Shell memakai egui, bukan Tauri
+# 0006 - The shell uses egui, not Tauri
 
-- **Tanggal:** 2026-12-01
-- **Status:** Diterima
-- **Memutuskan:** pilihan toolkit untuk komponen 1 (Shell) pada dokumen desain §1
+- **Date:** 2026-12-01
+- **Status:** Accepted
+- **Decides:** the toolkit for component 1 (Shell) in design document §1
 
-## Konteks
+## Context
 
-Dokumen desain menyebut "Rust + egui/Tauri" tanpa memilih. Pilihan itu tidak bisa ditunda
-sampai M1 karena menentukan bagaimana jendela host dibuat, bagaimana surface gfxstream
-ditempel, dan dependensi apa yang harus dibawa installer di dua OS.
+The design document says "Rust + egui/Tauri" without choosing. That choice cannot be
+deferred until M1 because it determines how the host window is created, how the
+gfxstream surface is attached, and which dependencies the installer must carry on two
+operating systems.
 
-Kebutuhan Shell sebenarnya sempit:
+The Shell's actual needs are narrow:
 
-| Kebutuhan | Sifat |
+| Requirement | Nature |
 |---|---|
-| Satu jendela besar berisi surface guest (M1) | blit tekstur + input |
-| Daftar aplikasi, pengaturan, layar gagal | UI biasa |
-| Per-app window (M3) | banyak jendela, satu per task |
-| Tanpa server lokal, tanpa port | batasan keamanan §5 |
-| Satu binary, dua OS | distribusi M5 |
+| One large window containing the guest surface (M1) | texture blit + input |
+| App list, settings, failure screen | ordinary UI |
+| Per-app window (M3) | many windows, one per task |
+| No local server, no port | security constraint §5 |
+| One binary, two OSes | M5 distribution |
 
-## Keputusan
+## Decision
 
-Shell memakai **egui lewat `eframe`**.
+The Shell uses **egui through `eframe`**.
 
-## Alasan
+## Reasons
 
-1. **Surface guest bukan halaman web.** Jalur frame berakhir di shared memory gfxstream.
-   Shell harus bisa melakukan salah satu dari dua hal: menempelkan jendela anak milik crosvm
-   ke dalam bingkainya, atau menerima tekstur dari shared memory. `eframe` bisa melakukan
-   keduanya karena ia memegang handle jendela asli; Tauri harus melewati WebView, yang berarti
-   satu salinan dan satu konteks GPU tambahan di jalur terpanas. Mana yang dipakai diputuskan
-   di M1 ([ADR-0007](0007-window-ownership.md)).
-2. **Tidak ada runtime tambahan di OS pengguna.** Tauri membutuhkan WebView2 di Windows dan
-   `webkit2gtk` di Linux. Keduanya menambah permukaan pembaruan keamanan yang tidak dimiliki
-   proyek ini, dan `webkit2gtk` menambah beban paket di distro.
-3. **Banyak jendela native itu mudah di `eframe`.** M3 membutuhkan satu jendela host per
-   task Android; membuat jendela tambahan dengan viewport sendiri adalah API yang sudah ada.
-4. **Tidak ada lapisan JS.** Seluruh kode yang berjalan di host berbahasa Rust, sehingga
-   `unsafe` tetap terkonsentrasi di crate FFI dan tidak ada batas IPC baru yang perlu diuji.
+1. **The guest surface is not a web page.** The frame path ends in gfxstream shared
+   memory. The Shell must be able to do one of two things: embed the child window owned
+   by crosvm in its frame, or receive a texture from shared memory. `eframe` can do both
+   because it holds the native window handle; Tauri must go through WebView, which means
+   one extra copy and one extra GPU context on the hottest path. Which one is used is
+   decided in M1 ([ADR-0007](0007-window-ownership.md)).
+2. **No extra runtime on the user's OS.** Tauri needs WebView2 on Windows and
+   `webkit2gtk` on Linux. Both add a security update surface this project does not have,
+   and `webkit2gtk` adds package weight on distros.
+3. **Many native windows are easy in `eframe`.** M3 needs one host window per Android
+   task; creating additional windows with their own viewport is an existing API.
+4. **No JS layer.** All code running on the host is Rust, so `unsafe` stays concentrated
+   in FFI crates and there is no new IPC boundary to test.
 
-## Alternatif yang ditolak
+## Rejected alternatives
 
-**Tauri.** Ditolak karena dua alasan di atas, bukan karena kualitasnya: untuk aplikasi yang
-isinya formulir dan teks, WebView adalah pilihan yang baik. Serapis memblit frame 60 kali
-per detik; itu kasus yang salah untuk WebView.
+**Tauri.** Rejected for the two reasons above, not for its quality: for an app made of
+forms and text, WebView is a good choice. Serapis blits a frame 60 times per second;
+that is the wrong case for WebView.
 
-**Slint.** Layak secara teknis, tetapi menambah bahasa deklaratif dan toolchain build sendiri
-untuk UI yang jumlah layarnya kurang dari sepuluh. Biaya belajarnya tidak dibayar kembali.
+**Slint.** Technically viable, but it adds a declarative language and its own build
+toolchain for a UI with fewer than ten screens. The learning cost is not paid back.
 
-**Win32/Cocoa langsung.** Dua implementasi, dua bug set, tanpa keuntungan yang sebanding.
+**Raw Win32/Cocoa.** Two implementations, two bug sets, no comparable advantage.
 
-## Konsekuensi
+## Consequences
 
-- `eframe` menjadi dependensi crate `serapis-shell`; ia tidak masuk `serapis-supervisor` atau
-  `serapis-hypervisor`, supaya supervisor tetap bisa diuji headless di CI.
-- Kepemilikan jendela guest (anak jendela vs tekstur) belum diputuskan di sini; ia diukur dan
-  diputuskan lewat [ADR-0007](0007-window-ownership.md) pada awal M1. ADR ini hanya
-  memutuskan toolkit, bukan cara surface ditempel.
-- Tema dan tata letak ditulis manual; tidak ada stylesheet, tidak ada font web. Ini
-  konsekuensi yang diterima, bukan yang tersembunyi.
-- Aksesibilitas mengikuti apa yang disediakan `accesskit` di dalam `eframe`. Bila di M3
-  ditemukan celah yang menghalangi penggunaan keyboard penuh, itu dicatat sebagai
-  keterbatasan — bukan diselesaikan dengan mengganti toolkit di tengah jalan.
-- Distribusi M5 tidak perlu menyertakan WebView2 atau `webkit2gtk`.
+- `eframe` becomes a dependency of the `serapis-shell` crate; it does not enter
+  `serapis-supervisor` or `serapis-hypervisor`, so the supervisor stays testable
+  headless in CI.
+- Guest window ownership (child window vs texture) is not decided here; it is measured
+  and decided through [ADR-0007](0007-window-ownership.md) at the start of M1. This ADR
+  decides the toolkit only, not how the surface is attached.
+- Theme and layout are written by hand; there is no stylesheet and no web font. This is
+  an accepted consequence, not a hidden one.
+- Accessibility follows what `accesskit` provides inside `eframe`. If M3 finds a gap
+  that blocks full keyboard use, it is recorded as a limitation, not solved by swapping
+  the toolkit mid-project.
+- M5 distribution does not need to ship WebView2 or `webkit2gtk`.

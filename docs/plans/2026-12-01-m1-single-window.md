@@ -1,94 +1,94 @@
-# Rencana M1 — Single-window MVP
+# Plan M1: single-window MVP
 
-> **Untuk pelaksana:** M1 hanya boleh dimulai setelah gate M0 lulus. Bila M0 memutuskan
-> Windows pindah ke QEMU atau v1 Linux-only, rencana ini direvisi lebih dulu — jangan
-> dijalankan apa adanya.
+> **For the implementer:** M1 starts only after the M0 gate passes. If M0 decides that
+> Windows moves to QEMU, or that v1 stays Linux only, revise this plan first and do not run
+> it as written.
 
-**Tujuan:** APK dipasang dari host, muncul di daftar, dijalankan, terdengar, dan ditutup —
-di satu jendela, di Windows 11 x64 dan Linux x64.
+**Goal:** an APK installs from the host, shows up in the list, runs, makes sound, and closes,
+in one window, on Windows 11 x64 and Linux x64.
 
-**Arsitektur:** Shell (`eframe`) ↔ Supervisor (tokio) ↔ crosvm. Dua bidang kendali:
-`crosvm_control` untuk VMM, `hvc3` untuk Guest Agent. Tidak ada vsock.
+**Architecture:** Shell (`eframe`) ↔ Supervisor (tokio) ↔ crosvm. Two control planes:
+`crosvm_control` for the VMM, `hvc3` for the Guest Agent. No vsock.
 
-**Tech stack:** Rust 2024 (1.100), tokio, serde, sha2, eframe; Kotlin untuk Guest Agent;
-crosvm hasil M0.
+**Tech stack:** Rust 2024 (1.100), tokio, serde, sha2, eframe; Kotlin for the Guest Agent;
+the crosvm build from M0.
 
-**Durasi:** 8–10 minggu, part-time.
+**Duration:** 8 to 10 weeks, part-time.
 
 ---
 
-## 0. Prasyarat
+## 0. Prerequisites
 
-| Butir | Syarat |
+| Item | Requirement |
 |---|---|
-| Gate M0 | `docs/evidence/2026-12-01-m0-decision.md` menyatakan Windows v1 lulus |
-| Kanal `hvc` | lima kanal, atau satu kanal dengan id aliran (lihat temuan M0) |
-| Jaringan v1 | ADR mekanisme jaringan dari Tugas 4 M0 sudah ditetapkan (menggantikan asumsi `--net slirp`) |
-| Berbagi berkas Windows | mekanisme alternatif diputuskan atau `--shared-dir` ditangani lintas OS (pada pin `80376d9`, `--shared-dir` hanya `cfg(android, linux)`) |
-| Binary crosvm | terbukti boot di kedua OS, commit tercatat di `docs/reference/crosvm-flags.md` |
-| Image | satu image lokal yang bisa boot, build ID tercatat di berkas bukti M0 |
+| M0 gate | `docs/evidence/2026-12-01-m0-decision.md` states that Windows v1 passes |
+| `hvc` channels | five channels, or one channel with a stream id (see the M0 findings) |
+| v1 networking | the networking mechanism ADR from M0 Task 4 is settled (it replaces the `--net slirp` assumption) |
+| Windows file sharing | either an alternative mechanism is decided, or `--shared-dir` is handled on both OSes (on pin `80376d9`, `--shared-dir` is `cfg(android, linux)` only) |
+| crosvm binary | verified booting on both OSes, commit recorded in `docs/reference/crosvm-flags.md` |
+| Image | one local image that boots, build ID recorded in the M0 evidence file |
 
 ---
 
-## 1. Peta crate
+## 1. Crate map
 
-| Crate | Tanggung jawab | Boleh bergantung pada UI? |
+| Crate | Responsibility | May depend on the UI? |
 |---|---|---|
-| `serapis-core` | profil, konfigurasi, state machine, taksonomi galat, jalur data | tidak |
-| `serapis-provision` | kanal image, verifikasi SHA-256, folder pra-instal | tidak |
-| `serapis-vmm-control` | FFI `crosvm_control` (satu-satunya `unsafe`) | tidak |
-| `serapis-agent-protocol` | bingkai `hvc3` + amplop RPC | tidak |
-| `serapis-supervisor` | proses crosvm, handshake, watchdog, doze | tidak |
-| `serapis-shell` | satu jendela, blit surface, input, pengaturan | ya |
-| `serapis-cli` | binary `serapis` | tidak |
-| `guest/agent` | system app Kotlin, server `hvc3` | — |
+| `serapis-core` | profiles, configuration, state machine, error taxonomy, data paths | no |
+| `serapis-provision` | image channel, SHA-256 verification, pre-install folder | no |
+| `serapis-vmm-control` | FFI to `crosvm_control` (the only `unsafe`) | no |
+| `serapis-agent-protocol` | `hvc3` frame plus RPC envelope | no |
+| `serapis-supervisor` | crosvm process, handshake, watchdog, doze | no |
+| `serapis-shell` | one window, surface blit, input, settings | yes |
+| `serapis-cli` | the `serapis` binary | no |
+| `guest/agent` | Kotlin system app, `hvc3` server | n/a |
 
-Aturan dependensi: panah hanya ke bawah menurut tabel. `serapis-supervisor` tidak boleh
-mengimpor `serapis-shell`, dan `serapis-core` tidak boleh mengimpor apa pun milik proyek.
+Dependency rule: arrows only point down the table. `serapis-supervisor` must not import
+`serapis-shell`, and `serapis-core` must not import anything else in the project.
 
-## 2. Kebijakan dependensi
+## 2. Dependency policy
 
-1. Setiap crate pihak ketiga baru harus disebut di ADR atau di `docs/reference/`.
-2. `unsafe` dilarang di seluruh workspace kecuali `serapis-vmm-control`, yang memakai
-   `#![allow(unsafe_code)]` dengan komentar alasannya.
-3. Dependensi UI (`eframe`) hanya di `serapis-shell`.
-4. Tidak ada dependensi yang menarik arsitektur jaringan baru.
+1. Every new third-party crate has to be named in an ADR or under `docs/reference/`.
+2. `unsafe` is banned across the workspace except in `serapis-vmm-control`, which uses
+   `#![allow(unsafe_code)]` with a comment giving the reason.
+3. UI dependencies (`eframe`) live only in `serapis-shell`.
+4. No dependency may pull in a new networking stack.
 
-## 3. Daftar tugas
+## 3. Task list
 
-| # | Tugas | Perkiraan | Bukti selesai |
+| # | Task | Estimate | Done evidence |
 |---|---|---|---|
-| 1 | `serapis-core`: profil + validasi | 3 hari | tes unit |
-| 2 | `serapis-core`: state machine + timeout | 4 hari | tes properti |
-| 3 | `serapis-provision`: kanal + SHA-256 | 4 hari | tes dengan kanal palsu |
-| 4 | `serapis-vmm-control`: FFI | 3 hari | pause/resume di VM nyata |
-| 5 | Supervisor: spawn + serial + exit | 4 hari | VM mati terdeteksi < 2 s |
-| 6 | Protokol: amplop RPC | 3 hari | tes codec |
-| 7 | Guest Agent: `getStatus` + `launchApp` + `getScreenshot` | 3 mgg | APK dijalankan dari host |
-| 8 | Supervisor: handshake + watchdog + doze | 1 mgg | doze→ready < 1 s |
-| 9 | CLI: perintah inti + `--json` | 1 mgg | skrip CI memakai `--json` |
-| 10 | Shell: jendela + blit + input | 2 mgg | klik host = tap guest |
-| 11 | Audio, clipboard, file picker | 1,5 mgg | klip audio terdengar |
-| 12 | Jembatan developer | 1 mgg | `install --reinstall` tanpa reboot |
-| 13 | CI L1/L2 + nightly L3 | 1 mgg | PR merah bila kontrak berubah |
-| 14 | Uji penerimaan + bukti | 3 hari | berkas bukti M1 |
+| 1 | `serapis-core`: profile + validation | 3 days | unit tests |
+| 2 | `serapis-core`: state machine + timeout | 4 days | property tests |
+| 3 | `serapis-provision`: channel + SHA-256 | 4 days | tests with a fake channel |
+| 4 | `serapis-vmm-control`: FFI | 3 days | pause and resume on a real VM |
+| 5 | Supervisor: spawn + serial + exit | 4 days | a dead VM is detected in < 2 s |
+| 6 | Protocol: RPC envelope | 3 days | codec tests |
+| 7 | Guest Agent: `getStatus` + `launchApp` + `getScreenshot` | 3 weeks | APK launched from the host |
+| 8 | Supervisor: handshake + watchdog + doze | 1 week | doze→ready < 1 s |
+| 9 | CLI: core commands + `--json` | 1 week | the CI script uses `--json` |
+| 10 | Shell: window + blit + input | 2 weeks | host click = guest tap |
+| 11 | Audio, clipboard, file picker | 1.5 weeks | the audio clip is audible |
+| 12 | Developer bridge | 1 week | `install --reinstall` with no reboot |
+| 13 | CI L1/L2 + nightly L3 | 1 week | the PR turns red when a contract changes |
+| 14 | Acceptance test + evidence | 3 days | the M1 evidence file |
 
-Urutan pengerjaan: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12 → 13 → 14.
+Work order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12 → 13 → 14.
 
 ---
 
-## 4. Tugas
+## 4. Tasks
 
-### Tugas 1 — `serapis-core`: profil dan validasi
+### Task 1: `serapis-core`: profile and validation
 
-**Berkas:**
-- Buat: `crates/serapis-core/Cargo.toml`
-- Buat: `crates/serapis-core/src/lib.rs`
-- Buat: `crates/serapis-core/src/profile.rs`
-- Buat: `crates/serapis-core/tests/profile.rs`
-- Ubah: `Cargo.toml` (anggota workspace otomatis lewat `crates/*`)
+**Files:**
+- Create: `crates/serapis-core/Cargo.toml`
+- Create: `crates/serapis-core/src/lib.rs`
+- Create: `crates/serapis-core/src/profile.rs`
+- Create: `crates/serapis-core/tests/profile.rs`
+- Change: `Cargo.toml` (workspace members come in automatically via `crates/*`)
 
-- [ ] **Langkah 1: Tulis tes yang gagal**
+- [ ] **Step 1: Write the failing test**
 
 `crates/serapis-core/tests/profile.rs`:
 
@@ -99,7 +99,7 @@ const PHONE: &str = include_str!("../../../profiles/phone.json");
 
 #[test]
 fn the_shipped_phone_profile_parses() {
-    let profile = Profile::from_json(PHONE).expect("profil bawaan harus valid");
+    let profile = Profile::from_json(PHONE).expect("the shipped profile must be valid");
     assert_eq!(profile.name, "phone");
     assert_eq!(profile.display.width, 1080);
 }
@@ -121,15 +121,15 @@ fn snapshot_requires_guest_graphics() {
 }
 ```
 
-- [ ] **Langkah 2: Jalankan dan pastikan gagal**
+- [ ] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-core
 ```
 
-Yang diharapkan: gagal karena crate dan tipe belum ada.
+Expected: it fails because the crate and the types do not exist yet.
 
-- [ ] **Langkah 3: Tulis tipe dan pemuat**
+- [ ] **Step 3: Write the types and the loader**
 
 `crates/serapis-core/src/profile.rs`:
 
@@ -171,9 +171,9 @@ pub enum GpuMode {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProfileError {
-    #[error("JSON profil tidak valid: {0}")]
+    #[error("invalid profile JSON: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("profil bernama {name:?} tidak memenuhi aturan: {reason}")]
+    #[error("profile named {name:?} breaks a rule: {reason}")]
     Rule { name: String, reason: &'static str },
 }
 
@@ -188,40 +188,40 @@ impl Profile {
         if self.name.is_empty() || !self.name.chars().all(|c| c.is_ascii_lowercase()) {
             return Err(ProfileError::Rule {
                 name: self.name.clone(),
-                reason: "nama harus huruf kecil ASCII",
+                reason: "name must be lowercase ASCII",
             });
         }
         if self.snapshot_ok && self.gpu_mode != GpuMode::Guest {
             return Err(ProfileError::Rule {
                 name: self.name.clone(),
-                reason: "snapshot hanya sah pada gpu_mode=guest (ADR-0005)",
+                reason: "snapshot is valid only with gpu_mode=guest (ADR-0005)",
             });
         }
         if self.resources.vcpus == 0 {
             return Err(ProfileError::Rule {
                 name: self.name.clone(),
-                reason: "vcpus tidak boleh nol",
+                reason: "vcpus must not be zero",
             });
         }
         Ok(())
     }
 
-    /// Nama berkas yang sah untuk profil ini.
+    /// The legal file name for this profile.
     pub fn file_name(&self) -> String {
         format!("{}.json", self.name)
     }
 }
 ```
 
-- [ ] **Langkah 4: Jalankan tes**
+- [ ] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-core
 ```
 
-Yang diharapkan: tiga tes lulus.
+Expected: three tests pass.
 
-- [ ] **Langkah 5: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add Cargo.toml crates/serapis-core
@@ -230,13 +230,13 @@ git commit -m "feat(core): load and validate device profiles"
 
 ---
 
-### Tugas 2 — `serapis-core`: state machine dan timeout
+### Task 2: `serapis-core`: state machine and timeouts
 
-**Berkas:**
-- Buat: `crates/serapis-core/src/state.rs`
-- Buat: `crates/serapis-core/tests/state.rs`
+**Files:**
+- Create: `crates/serapis-core/src/state.rs`
+- Create: `crates/serapis-core/tests/state.rs`
 
-- [ ] **Langkah 1: Tulis tes transisi**
+- [ ] **Step 1: Write the transition tests**
 
 ```rust
 use serapis_core::state::{Event, State, Supervisor};
@@ -278,15 +278,15 @@ fn doze_returns_to_ready_without_restarting_the_vm() {
 }
 ```
 
-- [ ] **Langkah 2: Jalankan dan pastikan gagal**
+- [ ] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-core state
 ```
 
-- [ ] **Langkah 3: Tulis state machine**
+- [ ] **Step 3: Write the state machine**
 
-`crates/serapis-core/src/state.rs` — tabel transisi eksplisit, tanpa `match` bertingkat:
+`crates/serapis-core/src/state.rs`, an explicit transition table with no nested `match`:
 
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -365,9 +365,9 @@ impl Supervisor {
 }
 ```
 
-- [ ] **Langkah 4: Tambahkan tes properti**
+- [ ] **Step 4: Add the property test**
 
-Tambahkan `proptest = "1"` ke `[dev-dependencies]`, lalu di `tests/state.rs`:
+Add `proptest = "1"` to `[dev-dependencies]`, then in `tests/state.rs`:
 
 ```rust
 use proptest::prelude::*;
@@ -399,13 +399,13 @@ proptest! {
 }
 ```
 
-- [ ] **Langkah 5: Jalankan seluruh tes**
+- [ ] **Step 5: Run the whole suite**
 
 ```bash
 cargo test -p serapis-core
 ```
 
-- [ ] **Langkah 6: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add crates/serapis-core
@@ -414,16 +414,16 @@ git commit -m "feat(core): add the supervisor state machine"
 
 ---
 
-### Tugas 3 — `serapis-provision`: kanal image dan SHA-256
+### Task 3: `serapis-provision`: image channel and SHA-256
 
-**Berkas:**
-- Buat: `crates/serapis-provision/Cargo.toml`
-- Buat: `crates/serapis-provision/src/lib.rs`
-- Buat: `crates/serapis-provision/tests/channel.rs`
+**Files:**
+- Create: `crates/serapis-provision/Cargo.toml`
+- Create: `crates/serapis-provision/src/lib.rs`
+- Create: `crates/serapis-provision/tests/channel.rs`
 
-Kontrak kanal ada di [image dan kanal distribusi](../reference/images.md).
+The channel contract lives in [image and distribution channels](../reference/images.md).
 
-- [ ] **Langkah 1: Tulis tes pemilihan entri**
+- [ ] **Step 1: Write the entry selection tests**
 
 ```rust
 use serapis_provision::channel::{Channel, Entry};
@@ -458,13 +458,13 @@ fn a_non_https_url_is_rejected() {
 }
 ```
 
-- [ ] **Langkah 2: Jalankan dan pastikan gagal**
+- [ ] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-provision
 ```
 
-- [ ] **Langkah 3: Tulis kanal dan verifikasi**
+- [ ] **Step 3: Write the channel and the verification path**
 
 `crates/serapis-provision/src/lib.rs`:
 
@@ -478,16 +478,16 @@ use sha2::{Digest, Sha256};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProvisionError {
-    #[error("ukuran tidak cocok: diharapkan {expected}, diterima {actual}")]
+    #[error("size mismatch: expected {expected}, got {actual}")]
     Size { expected: u64, actual: u64 },
-    #[error("SHA-256 tidak cocok untuk {path}")]
+    #[error("SHA-256 mismatch for {path}")]
     Digest { path: String },
-    #[error("gagal membaca {path}: {source}")]
+    #[error("failed to read {path}: {source}")]
     Io { path: String, source: std::io::Error },
 }
 
-/// Menyalin `reader` ke `target` sambil menghitung SHA-256 dan ukuran.
-/// Berkas yang gagal verifikasi **dihapus**, bukan disimpan dengan nama lain.
+/// Copies `reader` into `target` while hashing SHA-256 and counting bytes.
+/// A file that fails verification is deleted; nothing is kept under another name.
 pub fn verify_to(
     mut reader: impl Read,
     target: &Path,
@@ -531,9 +531,9 @@ pub fn verify_to(
 }
 ```
 
-- [ ] **Langkah 4: Tulis tes verifikasi**
+- [ ] **Step 4: Write the verification test**
 
-Tambahkan di `tests/channel.rs`:
+Add this to `tests/channel.rs`:
 
 ```rust
 #[test]
@@ -544,17 +544,17 @@ fn a_corrupt_download_is_deleted_not_kept() {
 
     let result = serapis_provision::verify_to(&b"hello"[..], &target, 5, "deadbeef");
     assert!(result.is_err());
-    assert!(!target.exists(), "berkas gagal verifikasi harus dihapus");
+    assert!(!target.exists(), "a file that fails verification must be deleted");
 }
 ```
 
-- [ ] **Langkah 5: Jalankan tes**
+- [ ] **Step 5: Run the tests**
 
 ```bash
 cargo test -p serapis-provision
 ```
 
-- [ ] **Langkah 6: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add crates/serapis-provision
@@ -563,18 +563,18 @@ git commit -m "feat(provision): verify image channels and digests"
 
 ---
 
-### Tugas 4 — `serapis-vmm-control`: FFI ke `crosvm_control`
+### Task 4: `serapis-vmm-control`: FFI to `crosvm_control`
 
-**Berkas:**
-- Buat: `crates/serapis-vmm-control/Cargo.toml`
-- Buat: `crates/serapis-vmm-control/src/lib.rs`
-- Buat: `crates/serapis-vmm-control/tests/mock.rs`
+**Files:**
+- Create: `crates/serapis-vmm-control/Cargo.toml`
+- Create: `crates/serapis-vmm-control/src/lib.rs`
+- Create: `crates/serapis-vmm-control/tests/mock.rs`
 
-Nama simbol dan tanda tangannya diambil dari `docs/reference/control-api.md`, yang diisi di
-Tugas 7 M0 dari sumber crosvm. Blok `extern` di bawah menunjukkan **bentuknya**; yang wajib
-dipakai adalah nama yang tercatat di dokumen itu.
+Symbol names and signatures come from `docs/reference/control-api.md`, filled in during
+M0 Task 7 from the crosvm source. The `extern` block below shows the shape; the names
+recorded in that document are the ones to use.
 
-- [ ] **Langkah 1: Tulis tes dengan mock**
+- [ ] **Step 1: Write the test with a mock**
 
 ```rust
 use serapis_vmm_control::{ControlError, VmmControl};
@@ -619,18 +619,18 @@ fn a_rejected_call_names_the_operation() {
 }
 ```
 
-- [ ] **Langkah 2: Jalankan dan pastikan gagal**
+- [ ] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-vmm-control
 ```
 
-- [ ] **Langkah 3: Tulis batas FFI**
+- [ ] **Step 3: Write the FFI boundary**
 
 `crates/serapis-vmm-control/src/lib.rs`:
 
 ```rust
-//! Satu-satunya tempat `unsafe` diizinkan (kebijakan dependensi M1 §2).
+//! The only place `unsafe` is allowed (M1 dependency policy §2).
 #![allow(unsafe_code)]
 
 use std::ffi::{CString, c_char};
@@ -638,24 +638,24 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ControlError {
-    #[error("crosvm menolak operasi {0}")]
+    #[error("crosvm rejected the {0} operation")]
     Rejected(&'static str),
-    #[error("jalur soket memuat byte NUL")]
+    #[error("the socket path contains a NUL byte")]
     PathNul,
-    #[error("jalur soket bukan UTF-8")]
+    #[error("the socket path is not UTF-8")]
     PathEncoding,
 }
 
 pub trait VmmControl {
     fn pause(&self) -> Result<(), ControlError>;
     fn resume(&self) -> Result<(), ControlError>;
-    /// Menambah memori guest tanpa reboot; `bytes` dalam byte.
+    /// Adds guest memory without a reboot; `bytes` is in bytes.
     fn inflate(&self, bytes: u64) -> Result<(), ControlError>;
 }
 
 #[link(name = "crosvm_control")]
 unsafe extern "C" {
-    // Nama diambil dari docs/reference/control-api.md (hasil Tugas 7 M0).
+    // Names taken from docs/reference/control-api.md (M0 Task 7 output).
     fn crosvm_pause_vm(socket_path: *const c_char) -> bool;
     fn crosvm_resume_vm(socket_path: *const c_char) -> bool;
     fn crosvm_balloon_vm(socket_path: *const c_char, num_bytes: u64) -> bool;
@@ -680,8 +680,8 @@ impl CrosvmControl {
 impl VmmControl for CrosvmControl {
     fn pause(&self) -> Result<(), ControlError> {
         let socket = self.socket_c()?;
-        // Aman: `socket` hidup selama panggilan, dan crosvm_control tidak menyimpan
-        // pointer setelah kembali.
+        // Safe: `socket` lives for the whole call, and crosvm_control does not keep
+        // the pointer after it returns.
         if unsafe { crosvm_pause_vm(socket.as_ptr()) } {
             Ok(())
         } else {
@@ -708,24 +708,24 @@ impl VmmControl for CrosvmControl {
     }
 }
 
-/// Jalur soket yang dipakai supervisor. Satu tempat, supaya tidak ada dua kebenaran.
+/// The socket path the supervisor uses. One place, so there is no second source of truth.
 pub fn socket_path(data_dir: &Path) -> PathBuf {
     data_dir.join("crosvm.sock")
 }
 ```
 
-- [ ] **Langkah 4: Jalankan tes**
+- [ ] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-vmm-control
 ```
 
-- [ ] **Langkah 5: Uji terhadap VM nyata**
+- [ ] **Step 5: Test against a real VM**
 
-Jalankan VM M0, lalu panggil `pause` dan `resume` lewat tes manual yang memakai
-`CrosvmControl::new(socket_path)`. Yang diharapkan: `adb shell` menggantung lalu pulih.
+Start the M0 VM, then call `pause` and `resume` from a manual test that uses
+`CrosvmControl::new(socket_path)`. Expected: `adb shell` hangs and then recovers.
 
-- [ ] **Langkah 6: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add crates/serapis-vmm-control
@@ -734,14 +734,14 @@ git commit -m "feat(vmm): wrap the crosvm control ABI"
 
 ---
 
-### Tugas 5 — Supervisor: spawn, serial, dan deteksi keluar
+### Task 5: Supervisor: spawn, serial, and exit detection
 
-**Berkas:**
-- Buat: `crates/serapis-supervisor/Cargo.toml`
-- Buat: `crates/serapis-supervisor/src/process.rs`
-- Buat: `crates/serapis-supervisor/tests/process.rs`
+**Files:**
+- Create: `crates/serapis-supervisor/Cargo.toml`
+- Create: `crates/serapis-supervisor/src/process.rs`
+- Create: `crates/serapis-supervisor/tests/process.rs`
 
-- [ ] **Langkah 1: Tulis tes yang gagal**
+- [ ] **Step 1: Write the failing test**
 
 ```rust
 use serapis_supervisor::process::{ExitReason, spawn_and_wait};
@@ -767,13 +767,13 @@ fn a_non_zero_exit_is_reported_as_a_crash_with_its_code() {
 }
 ```
 
-- [ ] **Langkah 2: Jalankan dan pastikan gagal**
+- [ ] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-supervisor
 ```
 
-- [ ] **Langkah 3: Tulis spawner**
+- [ ] **Step 3: Write the spawner**
 
 `crates/serapis-supervisor/src/process.rs`:
 
@@ -782,22 +782,22 @@ use std::process::{Command, ExitStatus};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExitReason {
-    /// Guest meminta berhenti, atau supervisor yang meminta.
+    /// The guest asked to stop, or the supervisor did.
     Clean,
-    /// crosvm keluar tanpa diminta. Kode keluar disimpan untuk bundle diagnostik.
+    /// crosvm exited without being asked. The exit code is kept for the diagnostic bundle.
     Crashed(Option<i32>),
-    /// Dibunuh oleh sinyal (Unix).
+    /// Killed by a signal (Unix).
     Signalled,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum SpawnError {
-    #[error("gagal menjalankan crosvm: {0}")]
+    #[error("failed to run crosvm: {0}")]
     Io(#[from] std::io::Error),
 }
 
-/// Menjalankan proses sampai selesai. Untuk supervisor sungguhan, gunakan versi async;
-/// fungsi ini adalah inti yang dipakai tes dan alat diagnostik.
+/// Runs the process to completion. The real supervisor uses the async version; this
+/// function is the core that the tests and diagnostic tools use.
 pub fn spawn_and_wait(mut command: Command) -> Result<ExitReason, SpawnError> {
     let status = command.status()?;
     Ok(classify(status))
@@ -818,18 +818,18 @@ pub fn classify(status: ExitStatus) -> ExitReason {
 }
 ```
 
-- [ ] **Langkah 4: Jalankan tes**
+- [ ] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-supervisor
 ```
 
-- [ ] **Langkah 5: Sambungkan ke `LaunchSpec`**
+- [ ] **Step 5: Wire it to `LaunchSpec`**
 
-Tambahkan `fn command(spec: &LaunchSpec, crosvm: &Path) -> Command` yang memakai
-`spec.argv()`. Tesnya: argumen yang dihasilkan sama dengan `spec.argv_display()`.
+Add `fn command(spec: &LaunchSpec, crosvm: &Path) -> Command` that uses `spec.argv()`. The
+test: the arguments it produces match `spec.argv_display()`.
 
-- [ ] **Langkah 6: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add crates/serapis-supervisor
@@ -838,14 +838,14 @@ git commit -m "feat(supervisor): spawn crosvm and classify its exit"
 
 ---
 
-### Tugas 6 — Protokol: amplop RPC
+### Task 6: Protocol: the RPC envelope
 
-**Berkas:**
-- Ubah: `crates/serapis-agent-protocol/Cargo.toml` (tambah `serde`, `serde_json`)
-- Buat: `crates/serapis-agent-protocol/src/rpc.rs`
-- Buat: `crates/serapis-agent-protocol/tests/rpc.rs`
+**Files:**
+- Change: `crates/serapis-agent-protocol/Cargo.toml` (add `serde`, `serde_json`)
+- Create: `crates/serapis-agent-protocol/src/rpc.rs`
+- Create: `crates/serapis-agent-protocol/tests/rpc.rs`
 
-- [ ] **Langkah 1: Tulis tes**
+- [ ] **Step 1: Write the tests**
 
 ```rust
 use serapis_agent_protocol::rpc::{Method, Request, Response, decode_request, encode_request};
@@ -869,7 +869,7 @@ fn a_response_carries_the_same_id_it_answered() {
     let response = Response {
         id: 7,
         ok: false,
-        error: Some("package tidak ditemukan".to_owned()),
+        error: Some("package not found".to_owned()),
         result: None,
     };
     let bytes = serapis_agent_protocol::rpc::encode_response(&response).unwrap();
@@ -880,13 +880,13 @@ fn a_response_carries_the_same_id_it_answered() {
 }
 ```
 
-- [ ] **Langkah 2: Jalankan dan pastikan gagal**
+- [ ] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-agent-protocol rpc
 ```
 
-- [ ] **Langkah 3: Tulis amplop**
+- [ ] **Step 3: Write the envelope**
 
 `crates/serapis-agent-protocol/src/rpc.rs`:
 
@@ -916,7 +916,7 @@ pub enum Method {
 pub struct Request {
     pub id: u64,
     pub method: Method,
-    /// JSON apa adanya; protokol tidak menafsirkan bentuknya.
+    /// Raw JSON; the protocol does not interpret its shape.
     pub params: String,
     pub deadline_ms: u64,
 }
@@ -933,13 +933,13 @@ pub struct Response {
 
 #[derive(Debug, thiserror::Error)]
 pub enum RpcError {
-    #[error("frame tidak valid: {0}")]
+    #[error("invalid frame: {0}")]
     Frame(#[from] crate::DecodeError),
-    #[error("JSON tidak valid: {0}")]
+    #[error("invalid JSON: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("jenis frame salah: {0}")]
+    #[error("wrong frame kind: {0}")]
     WrongKind(Kind),
-    #[error("payload terlalu besar atau gagal dikodekan")]
+    #[error("payload too large, or it failed to encode")]
     Encode,
 }
 
@@ -970,13 +970,13 @@ pub fn decode_response(bytes: &[u8]) -> Result<Response, RpcError> {
 }
 ```
 
-- [ ] **Langkah 4: Jalankan tes**
+- [ ] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-agent-protocol
 ```
 
-- [ ] **Langkah 5: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add crates/serapis-agent-protocol
@@ -985,20 +985,20 @@ git commit -m "feat(protocol): add the RPC envelope"
 
 ---
 
-### Tugas 7 — Guest Agent: `getStatus`, `launchApp`, `getScreenshot`
+### Task 7: Guest Agent: `getStatus`, `launchApp`, `getScreenshot`
 
-**Berkas:**
-- Buat: `guest/agent/build.gradle.kts`
-- Buat: `guest/agent/src/main/AndroidManifest.xml`
-- Buat: `guest/agent/src/main/java/dev/serapis/agent/HvcServer.kt`
-- Buat: `guest/agent/src/main/java/dev/serapis/agent/Commands.kt`
+**Files:**
+- Create: `guest/agent/build.gradle.kts`
+- Create: `guest/agent/src/main/AndroidManifest.xml`
+- Create: `guest/agent/src/main/java/dev/serapis/agent/HvcServer.kt`
+- Create: `guest/agent/src/main/java/dev/serapis/agent/Commands.kt`
 
-Guest Agent adalah **system app** karena butuh `getScreenshot` dan akses task. Di M1 ia hanya
-menangani tiga metode; sisanya ditambahkan setelah alur utama terbukti.
+The Guest Agent is a system app because it needs `getScreenshot` and access to tasks. In M1
+it handles three methods; the rest come after the main flow works.
 
-- [ ] **Langkah 1: Tulis kerangka server**
+- [ ] **Step 1: Write the server skeleton**
 
-`HvcServer.kt` — loop baca yang sama dengan codec Rust:
+`HvcServer.kt`, with the same read loop as the Rust codec:
 
 ```kotlin
 package dev.serapis.agent
@@ -1015,12 +1015,12 @@ class HvcServer(private val device: File) {
             DataOutputStream(device.outputStream().buffered()).use { output ->
                 while (true) {
                     val length = try {
-                        // Java membaca big-endian; codec Rust memakai little-endian.
+                        // Java reads big-endian; the Rust codec uses little-endian.
                         Integer.reverseBytes(input.readInt())
                     } catch (_: Exception) {
                         return
                     }
-                    check(length in 1..MAX_FRAME) { "panjang frame tidak sah: $length" }
+                    check(length in 1..MAX_FRAME) { "invalid frame length: $length" }
                     val kind = input.readUnsignedByte()
                     val payload = ByteArray(length - 1).also { input.readFully(it) }
                     val reply = Commands.dispatch(kind, payload) ?: continue
@@ -1035,14 +1035,13 @@ class HvcServer(private val device: File) {
 }
 ```
 
-Catatan: `input.readInt()` di Java membaca **big-endian**, sedangkan codec Rust memakai
-little-endian. Ini jebakan nyata; di Kotlin gunakan `Integer.reverseBytes(input.readInt())`
-dan `Integer.reverseBytes(n)` saat menulis. Perbaiki itu di langkah ini, sebelum menulis
-`Commands.kt`.
+Note: `input.readInt()` in Java reads big-endian while the Rust codec uses little-endian. This
+is a real trap. In Kotlin, use `Integer.reverseBytes(input.readInt())` when reading and
+`Integer.reverseBytes(n)` when writing. Fix it in this step, before writing `Commands.kt`.
 
-- [ ] **Langkah 2: Tulis dispatcher**
+- [ ] **Step 2: Write the dispatcher**
 
-`Commands.kt` — tiga metode, tanpa refleksi:
+`Commands.kt`, three methods, no reflection:
 
 ```kotlin
 package dev.serapis.agent
@@ -1052,7 +1051,7 @@ import java.io.ByteArrayOutputStream
 
 object Commands {
     fun dispatch(kind: Int, payload: ByteArray): ByteArray? {
-        if (kind != 1) return null // hanya RpcRequest yang dilayani M1
+        if (kind != 1) return null // M1 serves RpcRequest only
         val request = Json.parse(payload) // id, method, params
         return when (request.method) {
             "get_status" -> Json.encode(mapOf(
@@ -1066,22 +1065,22 @@ object Commands {
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                 out.toByteArray()
             }
-            else -> Json.error(request.id, "metode tidak dikenal: ${request.method}")
+            else -> Json.error(request.id, "unknown method: ${request.method}")
         }
     }
 }
 ```
 
-Catatan: `Json` adalah pembungkus tipis di atas `org.json` yang sudah ada di Android. Ia
-hanya punya tiga fungsi: `parse`, `encode`, dan `error`. Buat berkas
-`guest/agent/src/main/java/dev/serapis/agent/Json.kt` berisi ketiganya sebelum menulis
-`Commands.kt`; jangan menarik dependensi JSON baru.
+Note: `Json` is a thin wrapper over `org.json`, which Android already ships. It has three
+functions: `parse`, `encode`, and `error`. Create
+`guest/agent/src/main/java/dev/serapis/agent/Json.kt` with those three before writing
+`Commands.kt`, and do not pull in a new JSON dependency.
 
-- [ ] **Langkah 3: Daftarkan sebagai system app**
+- [ ] **Step 3: Register it as a system app**
 
-Di `AndroidManifest.xml`, deklarasikan service `hvc` dan izin `android.permission.MANAGE_ACTIVITY_TASKS`. Tambahkan ke build image lewat `PRODUCT_PACKAGES += SerapisAgent` di product makefile lokal (bukan di repo ini).
+In `AndroidManifest.xml`, declare the `hvc` service and the `android.permission.MANAGE_ACTIVITY_TASKS` permission. Add it to the image build with `PRODUCT_PACKAGES += SerapisAgent` in the local product makefile (not in this repo).
 
-- [ ] **Langkah 4: Uji manual**
+- [ ] **Step 4: Test by hand**
 
 ```bash
 adb push SerapisAgent.apk /system/priv-app/SerapisAgent/
@@ -1090,11 +1089,11 @@ adb shell 'am startservice dev.serapis.agent/.AgentService'
 adb shell 'logcat -d -s SerapisAgent:*' | tail -5
 ```
 
-Yang diharapkan: baris log yang menyatakan kanal `hvc3` dibuka. Uji end-to-end dilakukan di
-Tugas 9, setelah CLI ada — bukan di sini, karena tanpa CLI balasan hanya bisa dibaca dengan
-menulis byte manual, dan itu menguji keterampilan mengetik, bukan protokol.
+Expected: a log line saying the `hvc3` channel is open. The end-to-end test happens in Task 9,
+once the CLI exists. Without the CLI, reading a reply means writing bytes by hand, which
+proves nothing about the protocol.
 
-- [ ] **Langkah 5: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add guest/agent
@@ -1103,13 +1102,13 @@ git commit -m "feat(guest): add the hvc agent skeleton"
 
 ---
 
-### Tugas 8 — Handshake, watchdog, dan doze
+### Task 8: Handshake, watchdog, and doze
 
-**Berkas:**
-- Buat: `crates/serapis-supervisor/src/watchdog.rs`
-- Buat: `crates/serapis-supervisor/tests/watchdog.rs`
+**Files:**
+- Create: `crates/serapis-supervisor/src/watchdog.rs`
+- Create: `crates/serapis-supervisor/tests/watchdog.rs`
 
-- [ ] **Langkah 1: Tulis tes dengan waktu palsu**
+- [ ] **Step 1: Write the tests with a fake clock**
 
 ```rust
 use std::time::Duration;
@@ -1141,13 +1140,13 @@ async fn a_heartbeat_resets_the_deadline() {
 }
 ```
 
-- [ ] **Langkah 2: Jalankan dan pastikan gagal**
+- [ ] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-supervisor watchdog
 ```
 
-- [ ] **Langkah 3: Tulis watchdog**
+- [ ] **Step 3: Write the watchdog**
 
 `crates/serapis-supervisor/src/watchdog.rs`:
 
@@ -1208,21 +1207,22 @@ impl WatchdogState {
 }
 ```
 
-Tes pertama memakai `advance` 3 detik lalu 2 detik: total 5 detik > 3 × 1 detik, jadi
-`Restart`. Pastikan `interval * misses_before_restart` dihitung dengan `Duration * u32`.
+The first test advances 3 seconds and then 2 seconds: 5 seconds in total > 3 × 1 second, so
+the result is `Restart`. Make sure `interval * misses_before_restart` is computed with
+`Duration * u32`.
 
-- [ ] **Langkah 4: Jalankan tes**
+- [ ] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-supervisor
 ```
 
-- [ ] **Langkah 5: Sambungkan ke supervisor**
+- [ ] **Step 5: Wire it into the supervisor**
 
-Supervisor memanggil `poll()` setiap 500 ms; `Restart` memanggil `VmmControl::resume` bila
-guest sedang doze, atau restart proses bila tidak.
+The supervisor calls `poll()` every 500 ms. `Restart` calls `VmmControl::resume` when the
+guest is dozing, and restarts the process otherwise.
 
-- [ ] **Langkah 6: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add crates/serapis-supervisor
@@ -1231,18 +1231,18 @@ git commit -m "feat(supervisor): add the guest watchdog"
 
 ---
 
-### Tugas 9 — CLI: perintah inti dan `--json`
+### Task 9: CLI: core commands and `--json`
 
-**Berkas:**
-- Buat: `crates/serapis-cli/Cargo.toml`
-- Buat: `crates/serapis-cli/src/main.rs`
-- Buat: `crates/serapis-cli/src/exit.rs`
-- Buat: `crates/serapis-cli/tests/parse.rs`
+**Files:**
+- Create: `crates/serapis-cli/Cargo.toml`
+- Create: `crates/serapis-cli/src/main.rs`
+- Create: `crates/serapis-cli/src/exit.rs`
+- Create: `crates/serapis-cli/tests/parse.rs`
 
-Permukaan perintah mengikuti [CLI](../reference/cli.md) apa adanya. Jangan menambah perintah
-yang tidak ada di sana tanpa memperbarui dokumen itu lebih dulu.
+The command surface follows [CLI](../reference/cli.md) as written. Do not add a command that
+is not in that document without updating it first.
 
-- [ ] **Langkah 1: Tulis tes pengurai**
+- [ ] **Step 1: Write the parser tests**
 
 ```rust
 use clap::Parser;
@@ -1266,18 +1266,18 @@ fn app_install_accepts_reinstall_without_a_ui() {
             assert!(cli.json);
             assert!(matches!(command, serapis_cli::cli::AppCommand::Install { .. }));
         }
-        _ => panic!("perintah yang diharapkan: app install"),
+        _ => panic!("expected command: app install"),
     }
 }
 ```
 
-- [ ] **Langkah 2: Jalankan dan pastikan gagal**
+- [ ] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-cli
 ```
 
-- [ ] **Langkah 3: Tulis permukaan CLI**
+- [ ] **Step 3: Write the CLI surface**
 
 `crates/serapis-cli/src/cli.rs`:
 
@@ -1286,7 +1286,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
-#[command(name = "serapis", version, about = "Jalankan APK sebagai aplikasi desktop")]
+#[command(name = "serapis", version, about = "Run an APK as a desktop app")]
 pub struct Cli {
     #[arg(long, global = true)]
     pub json: bool,
@@ -1369,12 +1369,12 @@ pub enum ImageCommand {
 }
 ```
 
-- [ ] **Langkah 4: Tulis pemetaan kode keluar**
+- [ ] **Step 4: Write the exit code mapping**
 
 `crates/serapis-cli/src/exit.rs`:
 
 ```rust
-/// Kode keluar yang stabil; skrip bergantung padanya (docs/reference/cli.md §5).
+/// Stable exit codes; scripts depend on them (docs/reference/cli.md §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Exit {
@@ -1406,14 +1406,14 @@ impl From<serapis_core::error::AppError> for Exit {
 }
 ```
 
-- [ ] **Langkah 5: Jalankan tes dan bantuan**
+- [ ] **Step 5: Run the tests and the help output**
 
 ```bash
 cargo test -p serapis-cli
 cargo run -p serapis-cli -- --help
 ```
 
-- [ ] **Langkah 6: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add crates/serapis-cli
@@ -1422,39 +1422,38 @@ git commit -m "feat(cli): expose the documented command surface"
 
 ---
 
-### Tugas 10 — Shell: jendela, surface, input
+### Task 10: Shell: window, surface, input
 
-**Berkas:**
-- Buat: `crates/serapis-shell/Cargo.toml`
-- Buat: `crates/serapis-shell/src/main.rs`
-- Buat: `crates/serapis-shell/src/window.rs`
-- Buat: `docs/evidence/2026-12-01-m1-window-spike.md`
-- Tulis: `docs/adr/0007-window-ownership.md` (ubah status menjadi Diterima)
+**Files:**
+- Create: `crates/serapis-shell/Cargo.toml`
+- Create: `crates/serapis-shell/src/main.rs`
+- Create: `crates/serapis-shell/src/window.rs`
+- Create: `docs/evidence/2026-12-01-m1-window-spike.md`
+- Write: `docs/adr/0007-window-ownership.md` (change the status to Accepted)
 
-- [ ] **Langkah 1: Spike kepemilikan jendela (3 hari)**
+- [ ] **Step 1: Window ownership spike (3 days)**
 
-Jalankan dua percobaan, masing-masing satu hari, lalu ukur:
+Run two experiments, one day each, then measure:
 
-| Percobaan | Yang dikerjakan | Yang diukur |
+| Experiment | What it does | What gets measured |
 |---|---|---|
-| A. Reparenting | crosvm membuka jendela; Shell memanggil `SetParent` (Win32) / `XReparentWindow` (X11) | keyboard dan IME sampai ke guest; jendela ikut resize |
-| C. Tekstur | ambil frame dari buffer bersama; unggah sebagai tekstur `egui` | latensi tambahan p95 |
+| A. Reparenting | crosvm opens the window; the Shell calls `SetParent` (Win32) / `XReparentWindow` (X11) | keyboard and IME reach the guest; the window resizes with its parent |
+| C. Texture | take the frame from the shared buffer; upload it as an `egui` texture | added p95 latency |
 
-Yang diharapkan dari A: paling sedikit satu kelas event keyboard **hilang** pada salah satu
-OS, atau jendela tidak ikut resize. Bila A lolos tanpa kehilangan, hentikan percobaan C dan
-pakai A.
+What to expect from A: at least one class of keyboard event goes missing on one of the
+OSes, or the window does not resize. If A passes with no losses, stop experiment C and use A.
 
-- [ ] **Langkah 2: Tulis bukti spike**
+- [ ] **Step 2: Write the spike evidence**
 
-`docs/evidence/2026-12-01-m1-window-spike.md` memuat: apa yang dicoba, apa yang gagal,
-latensi terukur, dan pilihan. Tanpa berkas ini, ADR-0007 tidak boleh berubah status.
+`docs/evidence/2026-12-01-m1-window-spike.md` records what was tried, what failed, the
+measured latency, and the choice. Without this file, ADR-0007 stays in its current status.
 
-- [ ] **Langkah 3: Ubah ADR-0007 menjadi Diterima**
+- [ ] **Step 3: Change ADR-0007 to Accepted**
 
-Tulis keputusan, alasan, dan konsekuensinya. Bila yang dipilih C, tambahkan biaya salinan ke
-angka latensi dan perbarui §3.3 dokumen desain.
+Write the decision, the reason, and the consequences. If C wins, add the copy cost to the
+latency figures and update §3.3 of the design document.
 
-- [ ] **Langkah 4: Tulis jendela minimum**
+- [ ] **Step 4: Write the minimum window**
 
 `crates/serapis-shell/src/main.rs`:
 
@@ -1475,21 +1474,21 @@ fn main() -> eframe::Result<()> {
 }
 ```
 
-- [ ] **Langkah 5: Petakan input**
+- [ ] **Step 5: Map input**
 
-| Input host | Event guest |
+| Host input | Guest event |
 |---|---|
-| klik kiri | `ACTION_DOWN` pointer 0 |
-| lepas | `ACTION_UP` pointer 0 |
-| gerak saat ditekan | `ACTION_MOVE` pointer 0 |
-| scroll roda | `sendScroll` vertikal |
-| ketik | `sendText` (bukan keycode per huruf) |
+| left click | `ACTION_DOWN` pointer 0 |
+| release | `ACTION_UP` pointer 0 |
+| move while pressed | `ACTION_MOVE` pointer 0 |
+| wheel scroll | vertical `sendScroll` |
+| typing | `sendText` (one text call instead of a keycode per letter) |
 
-Tes unit: fungsi murni `fn map_pointer(pos: Pos2, rect: Rect) -> (u16, u16)` mengembalikan
-koordinat dalam rentang layar guest untuk setiap sudut dan tengah. Kasus wajib: posisi di
-luar `rect` ditolak, bukan dijepit diam-diam.
+Unit test: the pure function `fn map_pointer(pos: Pos2, rect: Rect) -> (u16, u16)` returns
+guest screen coordinates for every corner and for the center. Required case: a position
+outside `rect` is rejected rather than clamped silently.
 
-- [ ] **Langkah 6: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add crates/serapis-shell docs/evidence/2026-12-01-m1-window-spike.md docs/adr/0007-window-ownership.md
@@ -1498,52 +1497,52 @@ git commit -m "feat(shell): host the guest surface and map input"
 
 ---
 
-### Tugas 11 — Audio, clipboard, dan file picker
+### Task 11: Audio, clipboard, and file picker
 
-**Berkas:**
-- Ubah: `crates/serapis-supervisor/src/process.rs` (argumen perangkat)
-- Buat: `crates/serapis-shell/src/clipboard.rs`
-- Buat: `crates/serapis-supervisor/tests/devices.rs`
+**Files:**
+- Change: `crates/serapis-supervisor/src/process.rs` (device arguments)
+- Create: `crates/serapis-shell/src/clipboard.rs`
+- Create: `crates/serapis-supervisor/tests/devices.rs`
 
-- [ ] **Langkah 1: Audio**
+- [ ] **Step 1: Audio**
 
-Backend audio sudah ada di crosvm di kedua OS (Linux: CRAS/file, Windows: `win_audio`
-lewat `--virtio-snd backend=winaudio` — bukan `--sound`, yang merupakan soket server VioS,
-dan bukan `--audio`, yang tidak ada). Yang perlu dilakukan hanya meneruskan argumen dan
-menyediakan sink `null` untuk CI.
+The audio backend already exists in crosvm on both OSes. Linux uses CRAS or a file; Windows
+uses `win_audio` through `--virtio-snd backend=winaudio`. `--sound` is the VioS server socket
+and `--audio` does not exist. All that is left is passing the argument and providing a `null`
+sink for CI.
 
-Tes: `LaunchSpec::audio(AudioMode::Null)` menghasilkan `--virtio-snd backend=null`, dan
-`AudioMode::Default` menghasilkan backend bawaan per OS (`winaudio` di Windows; opsi Linux
-diverifikasi pada Tugas 1–2 M0).
+Test: `LaunchSpec::audio(AudioMode::Null)` produces `--virtio-snd backend=null`, and
+`AudioMode::Default` produces the default backend for the OS (`winaudio` on Windows; the Linux
+options were verified in M0 tasks 1 and 2).
 
-- [ ] **Langkah 2: Sinkronisasi clipboard**
+- [ ] **Step 2: Clipboard sync**
 
-Aturan: sinkronisasi **default mati**. Pengguna menyalakannya di pengaturan. Ini mengikuti
-`--no-clipboard-autosync` scrcpy dan mencegah isi clipboard host terkirim ke aplikasi yang
-tidak diminta.
+Rule: clipboard sync is off by default. The user turns it on in settings. This follows
+scrcpy's `--no-clipboard-autosync` and keeps host clipboard contents from reaching an app that
+never asked for them.
 
-Tes: `ClipboardSync::default()` bernilai `false`; `set(true)` mengirim satu RPC
-`set_clipboard_sync`, bukan satu per perubahan.
+Test: `ClipboardSync::default()` is `false`; `set(true)` sends a single `set_clipboard_sync`
+RPC per toggle.
 
-- [ ] **Langkah 3: File picker**
+- [ ] **Step 3: File picker**
 
-File picker host memakai `rfd`. Di Linux, berkas yang dipilih dibuka lewat `virtio-fs`
-(`--shared-dir`) **read-only** kecuali pengguna memilih "izinkan tulis". Pada pin crosvm
-`80376d9`, `--shared-dir` tidak ada di Windows (`cfg(android, linux)`), sehingga jalur
-Windows memakai mekanisme alternatif sesuai keputusan prasyarat M1 (mis. transfer lewat
-`hvc`/RPC atau server 9p/MTP) sebelum langkah ini dikerjakan. Tes: jalur dengan `..`
-ditolak sebelum RPC dikirim.
+The host file picker uses `rfd`. On Linux, a picked file is opened through `virtio-fs`
+(`--shared-dir`) read-only unless the user chooses "allow write". On crosvm pin `80376d9`,
+`--shared-dir` does not exist on Windows (`cfg(android, linux)`), so the Windows path uses
+the alternative from the M1 prerequisites decision (a transfer over `hvc`/RPC, or a 9p/MTP
+server, for example) before this step is worked. Test: a path containing `..` is rejected
+before the RPC is sent.
 
-- [ ] **Langkah 4: Uji manual di dua OS**
+- [ ] **Step 4: Test by hand on both OSes**
 
-| Uji | Kriteria |
+| Test | Criterion |
 |---|---|
-| Putar klip 10 detik | suara keluar, tidak putus |
-| Cabut headphone saat memutar | tidak crash, pindah perangkat |
-| Salin teks di host | tidak masuk guest selama sinkronisasi mati |
-| Pilih berkas 1 GB | guest membacanya tanpa menyalin ke disk guest |
+| Play a 10-second clip | sound comes out with no gaps |
+| Unplug the headphones during playback | no crash, playback moves to another device |
+| Copy text on the host | it does not reach the guest while sync is off |
+| Pick a 1 GB file | the guest reads it without copying it to the guest disk |
 
-- [ ] **Langkah 5: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add crates/
@@ -1552,19 +1551,19 @@ git commit -m "feat: wire audio, clipboard and file sharing"
 
 ---
 
-### Tugas 12 — Jembatan developer
+### Task 12: Developer bridge
 
-**Berkas:**
-- Buat: `crates/serapis-supervisor/src/devbridge.rs`
-- Buat: `crates/serapis-supervisor/tests/devbridge.rs`
-- Ubah: `docs/reference/cli.md` bila ada subperintah baru (seharusnya tidak ada)
+**Files:**
+- Create: `crates/serapis-supervisor/src/devbridge.rs`
+- Create: `crates/serapis-supervisor/tests/devbridge.rs`
+- Change: `docs/reference/cli.md` if a new subcommand appears (there should be none)
 
-ADR-0003 menetapkan `adb` memakai loopback jaringan guest (diputuskan di ADR jaringan
-Tugas 4 M0 — bukan `--net slirp` karena flag itu tidak ada di `80376d9`), tanpa vsock
-dan tanpa snapshot. Yang dibangun di sini adalah **manajemen koneksi**, bukan
-protokol baru: supervisor yang membuka, memantau, dan menutup sesi `adb`.
+ADR-0003 says `adb` uses the guest network loopback. That was settled in the M0 Task 4
+networking ADR, not `--net slirp`, because that flag does not exist in `80376d9`. There is no
+vsock and no snapshot. The work here is connection management: the supervisor opens, watches,
+and closes `adb` sessions.
 
-- [ ] **Langkah 1: Tulis tes penjadwalan ulang**
+- [ ] **Step 1: Write the rescheduling tests**
 
 ```rust
 use std::time::Duration;
@@ -1592,17 +1591,17 @@ fn a_successful_connection_resets_the_counter() {
 }
 ```
 
-- [ ] **Langkah 2: Jalankan dan pastikan gagal**
+- [ ] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-supervisor devbridge
 ```
 
-- [ ] **Langkah 3: Tulis manajer koneksi**
+- [ ] **Step 3: Write the connection manager**
 
-`crates/serapis-supervisor/src/devbridge.rs` — tanpa dependensi baru; ia hanya memutuskan
-**kapan** menjalankan `adb connect`, bukan menjalankan `adb` itu sendiri. Eksekusi perintah
-ada di supervisor, di belakang `trait AdbRunner`, supaya tes tidak butuh `adb` terpasang.
+`crates/serapis-supervisor/src/devbridge.rs` has no new dependencies. It decides when to run
+`adb connect` and leaves the command itself to the supervisor, behind a `trait AdbRunner`, so
+the tests do not need `adb` installed.
 
 ```rust
 use std::time::Duration;
@@ -1648,13 +1647,13 @@ impl DevBridge {
 }
 ```
 
-- [ ] **Langkah 4: Jalankan tes**
+- [ ] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-supervisor
 ```
 
-- [ ] **Langkah 5: Uji dengan `adb` nyata**
+- [ ] **Step 5: Test with a real `adb`**
 
 ```bash
 cargo run -p serapis-cli -- session start
@@ -1663,10 +1662,10 @@ adb -s 127.0.0.1:6520 install -r app-release.apk
 cargo run -p serapis-cli -- app list --json
 ```
 
-Yang diharapkan: paket muncul di daftar tanpa me-restart sesi. Bila `adb connect` gagal,
-kembali ke temuan Tugas 4 M0 — jangan menambal jalur ini dengan vsock.
+Expected: the package shows up in the list without restarting the session. If `adb connect`
+fails, go back to the M0 Task 4 findings and do not patch this path with vsock.
 
-- [ ] **Langkah 6: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add crates/serapis-supervisor docs/reference/cli.md
@@ -1675,46 +1674,45 @@ git commit -m "feat(supervisor): manage the adb developer bridge"
 
 ---
 
-### Tugas 13 — CI L1/L2 dan nightly L3
+### Task 13: CI L1/L2 and nightly L3
 
-**Berkas:**
-- Ubah: `.github/workflows/ci.yml`
-- Buat: `.github/workflows/nightly.yml`
-- Buat: `docs/evidence/README.md` (bila belum ada)
+**Files:**
+- Change: `.github/workflows/ci.yml`
+- Create: `.github/workflows/nightly.yml`
+- Create: `docs/evidence/README.md` (if it does not exist yet)
 
-Tiga tingkat, sesuai dokumen desain §5. Yang bisa dijalankan tanpa hypervisor **wajib**
-berjalan di setiap PR; yang butuh VM berjalan malam.
+Three levels, per §5 of the design document. Anything that runs without a hypervisor has to
+run on every PR; anything that needs a VM runs at night.
 
-| Tingkat | Isi | Pemicu | Batas waktu |
+| Level | Contents | Trigger | Time limit |
 |---|---|---|---|
-| L1 | `fmt`, `clippy`, `test` untuk crate tanpa VM | setiap PR | 10 menit |
-| L2 | tes kontrak: codec, profil, CLI, state machine, parsing | setiap PR | 10 menit |
-| L3 | boot VM nyata + `launchApp` + `screencap` | nightly + label `vm-test` | 30 menit |
+| L1 | `fmt`, `clippy`, `test` for crates with no VM | every PR | 10 minutes |
+| L2 | contract tests: codec, profiles, CLI, state machine, parsing | every PR | 10 minutes |
+| L3 | real VM boot + `launchApp` + `screencap` | nightly + `vm-test` label | 30 minutes |
 
-- [ ] **Langkah 1: Tambahkan pekerjaan kontrak ke `ci.yml`**
+- [ ] **Step 1: Add the contract job to `ci.yml`**
 
-Tambahkan pekerjaan yang menjalankan tes kontrak secara eksplisit, sehingga kegagalan
-menyebut kontrak yang dilanggar:
+Add a job that runs the contract tests explicitly, so a failure names the contract that broke:
 
 ```yaml
   contract:
-    name: kontrak
+    name: contract
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
-      - name: Kontrak protokol dan profil
+      - name: Protocol and profile contract
         run: |
           cargo test -p serapis-agent-protocol
           cargo test -p serapis-core
           cargo test -p serapis-provision
           cargo test -p serapis-cli
-      - name: Dokumentasi
+      - name: Documentation
         run: python -m tools.check_docs
 ```
 
-- [ ] **Langkah 2: Tulis `nightly.yml`**
+- [ ] **Step 2: Write `nightly.yml`**
 
 ```yaml
 name: nightly
@@ -1735,9 +1733,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
-      - name: Boot dan uji
+      - name: Boot and test
         run: cargo xtask vm-test
-      - name: Unggah bukti
+      - name: Upload evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -1746,23 +1744,23 @@ jobs:
           retention-days: 7
 ```
 
-Runner `self-hosted` dengan label `kvm` sengaja dipilih: GitHub-hosted runner tidak punya
-`/dev/kvm`, dan menulis uji yang tidak pernah berjalan lebih buruk daripada tidak menulisnya.
+The `self-hosted` runner with the `kvm` label is deliberate: GitHub-hosted runners have no
+`/dev/kvm`, and a test that never runs is worse than no test.
 
-- [ ] **Langkah 3: Tambahkan `xtask vm-test`**
+- [ ] **Step 3: Add `xtask vm-test`**
 
-`xtask/src/main.rs` mendapat subperintah yang menjalankan: `serapis init --json`,
+`xtask/src/main.rs` gets a subcommand that runs: `serapis init --json`,
 `serapis session start --json`, `serapis app launch org.example --json`,
-`serapis app shot org.example --output run/evidence/shot.png`. Setiap langkah menulis JSON
-ke `run/evidence/`. Tes ini **tidak** memakai `screencap` mentah, supaya jalur CLI ikut diuji.
+`serapis app shot org.example --output run/evidence/shot.png`. Each step writes JSON into
+`run/evidence/`. This test does not use raw `screencap`, so the CLI path gets exercised too.
 
-- [ ] **Langkah 4: Buktikan PR merah saat kontrak berubah**
+- [ ] **Step 4: Prove the PR goes red when a contract changes**
 
-Ubah sementara nama metode di `Method` (misalnya `LaunchApp` menjadi `LaunchAppX`), jalankan
-PR, pastikan pekerjaan `kontrak` merah, lalu kembalikan. Catat tautan run merah itu di
-`docs/evidence/2026-12-01-m1-ci.md`. Tanpa bukti ini, CI hanya dekorasi.
+Temporarily rename a method in `Method` (say `LaunchApp` to `LaunchAppX`), run the PR, check
+that the `contract` job goes red, then revert. Record the link to that red run in
+`docs/evidence/2026-12-01-m1-ci.md`.
 
-- [ ] **Langkah 5: Commit**
+- [ ] **Step 5: Commit**
 
 ```bash
 git add .github/workflows xtask crates docs/evidence
@@ -1771,57 +1769,57 @@ git commit -m "ci: split contract tests from nightly VM tests"
 
 ---
 
-### Tugas 14 — Uji penerimaan dan penutupan M1
+### Task 14: Acceptance test and M1 close-out
 
-**Berkas:**
-- Buat: `docs/evidence/2026-12-01-m1-acceptance.md`
-- Ubah: `docs/plans/README.md` (status M1)
-- Ubah: `docs/design/2026-12-01-serapis-design.md` (status)
+**Files:**
+- Create: `docs/evidence/2026-12-01-m1-acceptance.md`
+- Change: `docs/plans/README.md` (M1 status)
+- Change: `docs/design/2026-12-01-serapis-design.md` (status)
 
-Uji penerimaan dijalankan **dua kali**, sekali per OS, pada mesin bersih tanpa Android SDK.
+Run the acceptance test twice, once per OS, on a clean machine without the Android SDK.
 
-| # | Langkah | Kriteria lulus |
+| # | Step | Pass criterion |
 |---|---|---|
-| 1 | Pasang Serapis dari arsip rilis | tidak ada langkah manual di luar menjalankan installer |
-| 2 | `serapis init` | image terunduh, SHA-256 cocok, exit 0 |
-| 3 | `serapis session start` | jendela terbuka, home screen terlihat < 15 s (definisi selesai dokumen desain §2) |
-| 4 | `serapis app install <apk>` | paket muncul di `app list --json` |
-| 5 | `serapis app launch <pkg>` | aplikasi tampil di jendela |
-| 6 | Putar audio 10 detik | suara keluar tanpa putus |
-| 7 | `serapis app shot <pkg> -o shot.png` | PNG valid, > 100 KB |
-| 8 | `serapis session stop` | proses crosvm hilang dari daftar proses |
-| 9 | Matikan host paksa saat sesi hidup | `serapis status --json` melaporkan pemulihan, bukan crash |
+| 1 | Install Serapis from the release archive | no manual step beyond running the installer |
+| 2 | `serapis init` | image downloaded, SHA-256 matches, exit 0 |
+| 3 | `serapis session start` | window opens, home screen visible in < 15 s (definition of done in design document §2) |
+| 4 | `serapis app install <apk>` | package appears in `app list --json` |
+| 5 | `serapis app launch <pkg>` | the app shows up in the window |
+| 6 | Play 10 seconds of audio | sound comes out with no gaps |
+| 7 | `serapis app shot <pkg> -o shot.png` | valid PNG, > 100 KB |
+| 8 | `serapis session stop` | the crosvm process is gone from the process list |
+| 9 | Force power-off on the host while the session is live | `serapis status --json` reports a recovery instead of a crash |
 
-- [ ] **Langkah 1: Jalankan tabel di atas di Linux dan Windows**
+- [ ] **Step 1: Run the table above on Linux and Windows**
 
-Catat hasil per baris; jangan menulis "lulus" tanpa kolom bukti.
+Record the result per row; do not write "pass" without evidence for that row.
 
-- [ ] **Langkah 2: Tulis berkas penerimaan**
+- [ ] **Step 2: Write the acceptance file**
 
 ```markdown
-# Penerimaan M1
+# M1 acceptance
 
-| # | Linux | Windows | Bukti |
+| # | Linux | Windows | Evidence |
 |---|---|---|---|
 | 1 | | | |
 | ... | | | |
 
-| Butir | Nilai |
+| Item | Value |
 |---|---|
-| commit crosvm | |
-| build ID image | |
-| waktu sampai jendela terbuka | |
-| fps saat `launchApp` | |
-| latensi p95 input→frame | |
+| crosvm commit | |
+| image build ID | |
+| time until the window opens | |
+| fps during `launchApp` | |
+| p95 input→frame latency | |
 ```
 
-- [ ] **Langkah 3: Perbarui status**
+- [ ] **Step 3: Update the status**
 
-Ubah status M1 di `docs/plans/README.md` menjadi **Selesai** atau **Gagal — <ringkas>`, dan
-naikkan versi dokumen desain bila ada keputusan yang berubah. Segala kegagalan yang diterima
-ditulis sebagai keterbatasan di dokumen desain §10, bukan dihilangkan.
+Change the M1 status in `docs/plans/README.md` to **Done** or **Failed: <summary>**, and bump
+the design document version if any decision changed. Any accepted failure is written as a
+limitation in design document §10.
 
-- [ ] **Langkah 4: Jalankan pemeriksaan penuh dan commit**
+- [ ] **Step 4: Run the full check and commit**
 
 ```bash
 cargo xtask ci
@@ -1831,26 +1829,26 @@ git commit -m "docs(m1): record the single-window acceptance run"
 
 ---
 
-## 5. Gerbang keluar M1
+## 5. M1 exit gate
 
-M1 ditutup hanya bila semua baris ini benar. Angka ditulis sebelum diukur.
+M1 closes only when every row below holds. The numbers are written before they are measured.
 
-| Gate | Syarat | Cara ukur |
+| Gate | Requirement | How to measure |
 |---|---|---|
-| Satu jendela | home screen terlihat < 15 s setelah `session start` | stopwatch + rekaman layar |
-| Instal APK | `app install` berhasil tanpa reboot | `app list --json` |
-| Peluncuran | `app launch` menampilkan aplikasi | `app shot` dibandingkan dengan tangkapan emulator |
-| Audio | klip 10 detik utuh | rekaman loopback host |
-| Input | p95 input→frame ≤ 100 ms | `tools/m0/latency.py` + pengukuran host |
-| Stabilitas | 2 jam pemakaian tanpa restart paksa | log supervisor, hitungan restart |
-| Dua OS | kedua kolom tabel penerimaan terisi | berkas penerimaan |
+| One window | home screen visible in < 15 s after `session start` | stopwatch + screen recording |
+| APK install | `app install` succeeds with no reboot | `app list --json` |
+| Launch | `app launch` shows the app | `app shot` compared against an emulator capture |
+| Audio | the 10-second clip plays whole | host loopback recording |
+| Input | p95 input→frame ≤ 100 ms | `tools/m0/latency.py` + host measurement |
+| Stability | 2 hours of use with no forced restart | supervisor log, restart count |
+| Two OSes | both columns of the acceptance table are filled in | acceptance file |
 
-## 6. Riwayat revisi rencana
+## 6. Plan revision history
 
-| Tanggal | Perubahan | Alasan |
+| Date | Change | Reason |
 |---|---|---|
-| 2026-12-01 | Versi awal | ditulis bersama scaffold workspace |
-| 2026-12-01 | Prasyarat + Tugas 11 & 12 diselaraskan dengan temuan pin crosvm `80376d9` (`--virtio-snd`, `--shared-dir` Linux-only, tanpa `--net slirp`) | hasil `run --help` Windows dan uji parser pada binary pin |
+| 2026-12-01 | Initial version | written alongside the workspace scaffold |
+| 2026-12-01 | Prerequisites + Tasks 11 and 12 aligned with the crosvm pin `80376d9` findings (`--virtio-snd`, `--shared-dir` Linux only, no `--net slirp`) | output of `run --help` on Windows and parser tests on the pinned binary |
 
-Rencana ini direvisi setelah gate M0 diputuskan. Revisi dicatat di tabel ini sebelum
-pekerjaan dimulai, bukan sesudahnya.
+This plan is revised after the M0 gate is decided. Revisions go into this table before work
+starts.

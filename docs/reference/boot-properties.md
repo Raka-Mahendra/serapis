@@ -1,88 +1,88 @@
-# Kontrak properti boot
+# Boot property contract
 
-Berkas ini menetapkan antarmuka konfigurasi antara host dan guest yang **tidak boleh
-berubah tanpa ADR baru**. Semua konfigurasi runtime masuk lewat properti boot, bukan lewat
-menyunting image atau memanggil API internal Android.
+This file defines the configuration interface between host and guest that must not change
+without a new ADR. All runtime configuration goes through boot properties, not through
+editing the image or calling internal Android APIs.
 
-Pola ini diambil dari redroid, yang menjadikan `androidboot.redroid_*` sebagai satu-satunya
-antarmuka konfigurasi dan mendokumentasikan setiap parameter beserta nilai default-nya.
+The pattern comes from redroid, which makes `androidboot.redroid_*` the only configuration
+interface and documents every parameter with its default.
 
-## 1. Properti `androidboot.serapis_*`
+## 1. `androidboot.serapis_*` properties
 
-| Properti | Tipe | Default | Arti |
+| Property | Type | Default | Meaning |
 |---|---|---|---|
-| `serapis_width` | int | 1080 | lebar permukaan logis, piksel |
-| `serapis_height` | int | 2400 | tinggi permukaan logis, piksel |
-| `serapis_dpi` | int | 440 | kerapatan logis |
-| `serapis_refresh` | int | 60 | refresh rate yang dilaporkan ke SurfaceFlinger |
+| `serapis_width` | int | 1080 | logical surface width, pixels |
+| `serapis_height` | int | 2400 | logical surface height, pixels |
+| `serapis_dpi` | int | 440 | logical density |
+| `serapis_refresh` | int | 60 | refresh rate reported to SurfaceFlinger |
 | `serapis_gpu_mode` | enum | `host` | `host` (gfxstream) · `guest` (SwiftShader) · `none` |
-| `serapis_gpu_node` | path | — | simpul DRM host, hanya untuk diagnosis |
-| `serapis_profile` | string | `phone` | nama profil dari `profiles/` |
-| `serapis_share_mode` | enum | `picker` | `picker` (folder yang dipilih) · `none` |
-| `serapis_adb` | enum | `loopback` | `loopback` · `off` — tidak ada nilai yang membuka ke jaringan |
-| `serapis_net_mode` | enum | `slirp` | hanya `slirp` di v1 |
-| `serapis_snapshot_ok` | bool | `false` | diisi host, dibaca guest untuk menolak operasi yang tidak kompatibel |
+| `serapis_gpu_node` | path | none | host DRM node, for diagnosis only |
+| `serapis_profile` | string | `phone` | profile name from `profiles/` |
+| `serapis_share_mode` | enum | `picker` | `picker` (selected folder) · `none` |
+| `serapis_adb` | enum | `loopback` | `loopback` · `off`; no value opens to the network |
+| `serapis_net_mode` | enum | `slirp` | only `slirp` in v1 |
+| `serapis_snapshot_ok` | bool | `false` | filled by the host, read by the guest to refuse incompatible operations |
 
-Aturan:
+Rules:
 
-- Properti dibaca **sekali** saat boot. Tidak ada perubahan runtime; mengubah profil berarti
-  reboot guest.
-- Nilai yang tidak dikenal diabaikan, bukan menyebabkan boot gagal.
-- `serapis_adb` tidak punya nilai `network`. Membuka adb ke jaringan adalah kesalahan
-  konfigurasi yang tidak boleh bisa dicapai lewat berkas konfigurasi.
-- `serapis_net_mode=slirp` adalah target kontrak; pada pin crosvm `80376d9`, `slirp`
-  bawaan hanya ada di Windows (`run-slirp`), sedangkan `--net` Linux hanya menerima
-  TAP/host-ip (lihat [referensi flag](crosvm-flags.md) §5). Perubahan kontrak ini jika
-  Linux memilih mekanisme lain memerlukan ADR baru.
+- Properties are read once at boot. There are no runtime changes; changing the profile means
+  rebooting the guest.
+- Unknown values are ignored and do not cause a boot failure.
+- `serapis_adb` has no `network` value. Opening adb to the network is a configuration error
+  that must not be reachable through the configuration file.
+- `serapis_net_mode=slirp` is the contract target; on the crosvm pin `80376d9`, built-in
+  `slirp` exists only on Windows (`run-slirp`), while Linux `--net` accepts only TAP/host-ip
+  (see the [flag reference](crosvm-flags.md) §5). Changing this contract if Linux picks
+  another mechanism requires a new ADR.
 
-## 2. Pemetaan grafis
+## 2. Graphics mapping
 
-Agar guest memilih jalur GLES dan composer yang benar, properti hardware berikut harus
-diisi konsisten dengan `serapis_gpu_mode`. Nilai ini berasal dari `ConfigureGraphics()` pada
-`crosvm_manager.cpp` Cuttlefish; **belum diverifikasi** untuk kombinasi crosvm + WHPX.
+For the guest to select the right GLES path and composer, the following hardware properties
+must be set consistently with `serapis_gpu_mode`. The values come from `ConfigureGraphics()`
+in Cuttlefish's `crosvm_manager.cpp`; they are not verified for the crosvm + WHPX combination.
 
-| Properti | `gpu_mode=host` | `gpu_mode=guest` |
+| Property | `gpu_mode=host` | `gpu_mode=guest` |
 |---|---|---|
 | `androidboot.hardware.gltransport` | `virtio-gpu-pci` | `virtio-gpu-pci` |
 | `androidboot.hardware.egl` | `emulation` | `swiftshader` |
 | `androidboot.hardware.hwcomposer` | `ranchu` | `ranchu` |
 | `androidboot.hardware.gralloc` | `minigbm` | `minigbm` |
 
-Bila `serapis_gpu_mode=none`, guest boot tanpa SurfaceFlinger dan hanya berguna untuk tes
-headless.
+With `serapis_gpu_mode=none`, the guest boots without SurfaceFlinger and is only useful for
+headless tests.
 
-## 3. Kanal virtio-console
+## 3. virtio-console channels
 
-Kanal kontrol memakai virtio-console yang dimultipleks, bukan vsock
-([ADR-0004](../adr/0004-hvc-control-channel.md)). Nomor kanal adalah kontrak publik.
+The control channel uses a multiplexed virtio-console, not vsock
+([ADR-0004](../adr/0004-hvc-control-channel.md)). The channel numbers are a public contract.
 
-| Perangkat guest | Nama | Isi | Framing |
+| Guest device | Name | Content | Framing |
 |---|---|---|---|
-| `hvc0` | kernel log | output `dmesg` | baris bebas |
-| `hvc1` | konsol darurat | shell serial saat init gagal | baris bebas |
-| `hvc2` | logcat | `logcat -v threadtime` | baris bebas |
-| `hvc3` | RPC agent | permintaan/balasan berskema | panjang + checksum |
-| `hvc4` | event | boot selesai, app start/stop, fokus | baris JSON |
+| `hvc0` | kernel log | `dmesg` output | free-form lines |
+| `hvc1` | emergency console | serial shell when init fails | free-form lines |
+| `hvc2` | logcat | `logcat -v threadtime` | free-form lines |
+| `hvc3` | RPC agent | schema-checked request/reply | length + checksum |
+| `hvc4` | event | boot complete, app start/stop, focus | JSON lines |
 
-Kanal `hvc0`–`hvc2` adalah stream teks tanpa jaminan batas pesan; host tidak boleh
-mengasumsikan satu baris = satu record utuh pada kanal `hvc3`.
+Channels `hvc0` through `hvc2` are text streams with no message boundary guarantee; the host
+must not assume one line is one complete record on channel `hvc3`.
 
-## 4. Urutan boot yang diharapkan host
+## 4. Boot sequence the host expects
 
 ```
-1. guest menulis "serapis: agent listening" pada hvc3
-2. host mengirim RPC `getStatus` dan menunggu balasan < 2 s
-3. host menunggu event `boot_completed` pada hvc4
-4. host menandai READY dan menampilkan jendela
+1. guest writes "serapis: agent listening" on hvc3
+2. host sends RPC `getStatus` and waits for a reply < 2 s
+3. host waits for the `boot_completed` event on hvc4
+4. host marks READY and shows the window
 ```
 
-Jika langkah 2 gagal tiga kali berturut-turut, supervisor menganggap agent tidak hidup dan
-menampilkan kegagalan, bukan menunggu tanpa batas.
+If step 2 fails three times in a row, the supervisor treats the agent as dead and reports the
+failure instead of waiting without a limit.
 
-## 5. Sumber
+## 5. Sources
 
-- redroid `README.md`, tabel parameter `androidboot.redroid_*` —
+- redroid `README.md`, `androidboot.redroid_*` parameter table:
   <https://github.com/remote-android/redroid-doc/blob/master/README.md>
-- Cuttlefish `crosvm_manager.cpp`, fungsi `ConfigureGraphics()` —
+- Cuttlefish `crosvm_manager.cpp`, function `ConfigureGraphics()`:
   <https://github.com/google/android-cuttlefish/blob/main/base/cvd/cuttlefish/host/libs/vm_manager/crosvm_manager.cpp>
-- Cuttlefish, pemetaan kanal `hvc` — dokumentasi perangkat virtual, kanal konsol
+- Cuttlefish, `hvc` channel mapping, virtual device documentation, console channels

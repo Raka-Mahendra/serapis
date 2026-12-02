@@ -1,69 +1,71 @@
-# 0003 — Pengguna pertama: developer
+# 0003 - The first user is the developer
 
-- **Tanggal:** 2026-12-01
-- **Status:** Diterima
+- **Date:** 2026-12-01
+- **Status:** Accepted
 
-## Konteks
+## Context
 
-Lapisan kompatibilitas bisa diarahkan ke dua audiens yang berbeda kebutuhan:
+A compatibility layer can be aimed at two audiences with different needs:
 
-**Pengguna biasa** membutuhkan aplikasi populer berjalan. Itu berarti Play Services, akun
-Google, notifikasi push, dan aplikasi komersial — yang membawa serta risiko hukum
-redistribusi, perang Play Integrity, dan permukaan dukungan yang sangat luas.
+**Ordinary users** need popular apps to run. That means Play Services, Google
+accounts, push notifications, and commercial apps, which bring the risk of legal
+redistribution, the Play Integrity fight, and a very broad support surface.
 
-**Developer** membutuhkan APK-nya sendiri berjalan untuk diuji. Itu berarti `adb`,
-`logcat`, iterasi cepat, dan kontrol atas guest — tanpa perlu Play Store sama sekali.
+**Developers** need their own APK to run so they can test it. That means `adb`,
+`logcat`, fast iteration, and control over the guest, with no Play Store at all.
 
-Keduanya menuntut prioritas berbeda, dan mengerjakan keduanya sekaligus tidak mungkin.
+Both demand different priorities, and doing both at once is not possible.
 
-## Keputusan
+## Decision
 
-**Developer adalah pengguna pertama. Pengguna biasa menyusul setelah v1 stabil.**
+**Developers are the first user. Ordinary users follow once v1 is stable.**
 
-Konsekuensi urutan eksekusi: M0 → M1 → M3 → M4 → M5. **M2 (Google layer) keluar dari jalur
-kritis** dan dikerjakan hanya bila ada permintaan nyata, atau setelah M5.
+Consequence for execution order: M0 -> M1 -> M3 -> M4 -> M5. **M2 (Google layer)
+leaves the critical path** and is done only if there is real demand, or after M5.
 
-## Alasan
+## Reasons
 
-1. **Risiko terbesar hilang dari jalur kritis.** Play Integrity tidak bisa dilewati, GApps
-   tidak bisa didistribusikan. Selama targetnya developer, dua masalah yang tidak punya
-   solusi teknis itu tidak perlu diselesaikan untuk merilis sesuatu yang berguna.
-2. **Developer memaafkan kekurangan yang tidak dimaafkan pengguna biasa.** Jendela tunggal,
-   audio yang belum sempurna, atau tidak ada Play Store dapat diterima oleh orang yang
-   sedang menguji APK-nya. Pengguna biasa akan menghapus aplikasi.
-3. **Umpan balik lebih tajam.** Developer melaporkan "gfxstream gagal di resize 4K" atau
-   "vsock mati setelah suspend" — laporan yang bisa langsung ditindaklanjuti. Pengguna
-   biasa melaporkan "WhatsApp tidak bisa dibuka".
-4. **Distribusi lebih mudah.** Developer mengunduh dari GitHub. Pengguna biasa menuntut
-   installer, tanda tangan kode, dan dukungan.
+1. **The biggest risk leaves the critical path.** Play Integrity cannot be bypassed,
+   GApps cannot be distributed. While the target is developers, those two problems
+   without a technical solution do not need to be solved to ship something useful.
+2. **Developers forgive shortcomings that ordinary users do not.** A single window,
+   imperfect audio, or no Play Store is acceptable to someone testing their APK.
+   Ordinary users will delete the app.
+3. **Sharper feedback.** Developers report "gfxstream fails at 4K resize" or
+   "vsock dies after suspend", reports you can act on directly. Ordinary users report
+   "WhatsApp does not open".
+4. **Easier distribution.** Developers download from GitHub. Ordinary users demand an
+   installer, code signing, and support.
 
-## Konsekuensi
+## Consequences
 
-**Yang ditambahkan ke M1:**
+**Added to M1:**
 
-- `adb connect` ke guest lewat loopback, bukan jaringan
-- streaming `logcat` ke terminal host
-- reinstall APK cepat tanpa reboot guest
-- satu perintah CLI: install + launch + screenshot
+- `adb connect` to the guest over loopback, not the network
+- `logcat` streaming to the host terminal
+- fast APK reinstall without rebooting the guest
+- one CLI command: install + launch + screenshot
 
-> **Revisi 2026-12-01.** Dua butir asli di atas tidak lagi berlaku setelah riset prior
-> art. Transport `adb` bukan vsock melainkan loopback di dalam NAT slirp, karena kanal
-> kontrol pindah ke virtio-console ([ADR-0004](0004-hvc-control-channel.md)). Butir
-> "snapshot/restore sebagai bagian dari alur iterasi" dicabut: snapshot hanya sah pada
-> mode grafis perangkat lunak dan tanpa virtio-fs, sedangkan M1 memakai keduanya
-> ([ADR-0005](0005-snapshot-as-separate-mode.md)). Iterasi cepat dicapai dengan
-> `adb install -r`, bukan restore VM.
+> **Revision 2026-12-01.** Two original items above no longer apply after the prior
+> art research. The `adb` transport is not vsock but loopback inside the slirp NAT,
+> because the control channel moved to virtio-console
+> ([ADR-0004](0004-hvc-control-channel.md)). The item "snapshot/restore as part of the
+> iteration flow" is withdrawn: snapshot is valid only in software graphics mode and
+> without virtio-fs, while M1 uses both
+> ([ADR-0005](0005-snapshot-as-separate-mode.md)). Fast iteration is achieved with
+> `adb install -r`, not VM restore.
 
-**Yang berubah:**
+**What changes:**
 
-- Pesan error harus setara developer: log lengkap, `trace_id`, bundle diagnostik — bukan
-  kalimat yang disederhanakan untuk konsumen.
-- Dokumentasi wajib memuat alur "menguji APK Anda di Serapis", bukan hanya "cara install".
-- M2 diturunkan prioritasnya, dan bila dikerjakan nanti, bentuknya mengikuti keputusan
-  BYO-Play di dokumen desain §9.10.
+- Error messages must be developer-grade: full logs, `trace_id`, diagnostic bundle,
+  not sentences simplified for consumers.
+- Documentation must contain the flow "test your APK on Serapis", not only "how to
+  install".
+- M2 is deprioritized, and if done later, its shape follows the BYO-Play decision in
+  design document §9.10.
 
-**Yang tidak berubah:**
+**What does not change:**
 
-- Arsitektur. Developer dan pengguna biasa memakai lapisan integrasi yang sama; hanya
-  prioritas fiturnya berbeda.
-- Batasan. Aplikasi banking tetap tidak akan jalan, untuk siapa pun.
+- Architecture. Developers and ordinary users use the same integration layer; only
+  feature priority differs.
+- Limits. Banking apps still will not work, for anyone.
