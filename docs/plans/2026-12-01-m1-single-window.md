@@ -748,6 +748,7 @@ git commit -m "feat(provision): verify image channels and digests"
 - Create: `crates/serapis-vmm-control/Cargo.toml`
 - Create: `crates/serapis-vmm-control/src/lib.rs`
 - Create: `crates/serapis-vmm-control/tests/mock.rs`
+- Create: `crates/serapis-vmm-control/tests/real_vm.rs`
 
 Symbol names and signatures are the ones recorded in `docs/reference/control-api.md`, read from
 the crosvm source at commit `80376d9`. The `crosvm_pause_vm` names that appear in older notes
@@ -938,13 +939,20 @@ cargo test -p serapis-vmm-control
 
 - [ ] **Step 5: Test against a real VM: blocked**
 
-Start the M0 VM, then call `pause` and `resume` from a manual test that uses
-`CrosvmControl::new(socket_path)` with `--features crosvm-control`. Expected: `adb shell` hangs
-and then recovers.
+Start the M0 VM, then run the ignored test that calls `pause` and `resume` through
+`CrosvmControl::new(socket_path)`:
 
-Blocked: there is no usable KVM host right now. The M0 Linux host lost `/dev/kvm` when Hyper-V
-was enabled on the Windows side, so this step waits for a non-nested KVM host. The M0 evidence
-already shows the suspend and resume symbols answering on a live VM
+```bash
+SERAPIS_CROSVM_SOCKET=~/serapis/run/m0/crosvm.sock \
+  cargo test -p serapis-vmm-control --features crosvm-control --test real_vm -- --ignored
+```
+
+Expected: both calls return `Ok`, `adb shell` hangs and then recovers.
+
+Blocked: no KVM host is reachable. The M0 Linux VM lost `/dev/kvm` when Hyper-V was enabled on
+the Windows side, and the `serapis-vm` SSH host refused the connection on 2026-12-03. The test is
+written and marked ignored, so the step is one command away once a non-nested KVM host exists.
+The M0 evidence already shows the suspend and resume symbols answering on a live VM
 ([M0 Linux evidence](../evidence/2026-12-01-m0-linux.md), Task 7); the balloon symbol has not
 been called against a VM yet.
 
@@ -2079,6 +2087,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 2 executed. The transition tests send `ProvisionStart` before `Provisioned`, and the property states both entries into `Ready` | the tests as written stayed in `Unprovisioned`, and the property asserted `Ready` for a `BootCompleted` that the table ignores |
 | 2026-12-03 | Task 3 executed. The plan now shows `channel.rs`, and it tests the corrupt, truncated and valid downloads | the plan listed the `Channel` tests but not the type; only the digest failure had a test |
 | 2026-12-03 | Task 4 executed, steps 1-4 and 6. The FFI uses the verified `crosvm_client_*` names behind the `crosvm-control` feature; step 5 waits for a KVM host | the plan used `crosvm_pause_vm` and friends, which do not exist in the crosvm source, and `libcrosvm_control` is absent on a machine without the crosvm build |
+| 2026-12-03 | Task 4 step 5 now runs an ignored `tests/real_vm.rs` probe, so the only missing piece is a reachable KVM host | the step described a manual call with no artifact to run; the M0 VM is down and refused SSH |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
