@@ -2072,15 +2072,13 @@ is `cargo run -p serapis-cli` rather than a bare `serapis`, so the nightly job d
 the binary being on `PATH`. `--json` is added to the `app shot` step so every step writes JSON;
 the plan listed only the image for that step.
 
-- [ ] **Step 4: Prove the PR goes red when a contract changes: local control done, hosted run blocked**
+- [x] **Step 4: Prove the PR goes red when a contract changes**
 
-Renaming `Method::LaunchApp` to `Method::LaunchAppX` makes `cargo test -p serapis-agent-protocol`
-fail with `E0599`, exit `101`; the rename is then reverted. That local control is recorded in
-[the M1 CI evidence](../evidence/2026-12-01-m1-ci.md) §3.
-
-The hosted red run waits for Task 9: the new `contract` job lists `serapis-cli`, so a hosted run
-today would fail for the wrong reason. After Task 9, open a pull request with the rename and
-paste the run URL into the evidence file.
+Renaming `Method::LaunchApp` to `Method::LaunchAppX` made `cargo test -p serapis-agent-protocol`
+fail with `E0599`, exit `101`. The same rename went to a temporary pull request: the `contract`
+job failed in 29 s, and the two `test` jobs failed at `Clippy`. The pull request was closed
+without merging and its branch was deleted. Both runs are recorded in
+[the M1 CI evidence](../evidence/2026-12-01-m1-ci.md) §3 and §4.
 
 - [x] **Step 5: Commit**
 
@@ -2183,7 +2181,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | L1 and the contract job include the English check (`tools.i18n_audit`), and `cargo xtask ci` runs it | the requirement is easy to forget; a gate enforces it instead |
 | 2026-12-03 | Task 5 executed. `serapis-hypervisor` added to the crate map as the supervisor's launch-spec dependency | the crate was missing from the map although `command(&LaunchSpec, ...)` needs it; the two unit tests pass, the `< 2 s` dead-VM gate still needs a VM |
 | 2026-12-03 | Task 6 executed. `thiserror` added to `serapis-agent-protocol`; the Files list and the code block updated | the plan listed only `serde` and `serde_json`, but `RpcError` uses `#[derive(thiserror::Error)]` and the crate had no dependencies |
-| 2026-12-03 | Task 13 partly executed. The `contract` job and `nightly.yml` are added and `vm-test` is written; `setup-python` is added to the job; the `serapis-cli` line and the hosted red run wait for Task 9 | the plan's job ran the Python checkers without setting Python up, and listed a crate that Task 9 has not created |
+| 2026-12-03 | Task 13 executed. The `contract` job and `nightly.yml` are added, `vm-test` is written, `setup-python` is added to the job, and the hosted red run is captured in the evidence | the plan's job ran the Python checkers without setting Python up, and listed a crate that Task 9 has not created; `serapis-cli` stays out until then |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
