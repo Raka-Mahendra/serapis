@@ -49,6 +49,9 @@ mod imp {
         memory_mb: u32,
         profile: String,
         token: u64,
+        handshake_timeout: u64,
+        handshake_attempts: u32,
+        boot_timeout: u64,
     }
 
     impl Args {
@@ -64,6 +67,9 @@ mod imp {
             let mut memory_mb = 2048;
             let mut profile = "phone".to_owned();
             let mut token = None;
+            let mut handshake_timeout: u64 = 2;
+            let mut handshake_attempts: u32 = 3;
+            let mut boot_timeout: u64 = 90;
 
             let mut args = std::env::args().skip(1);
             while let Some(flag) = args.next() {
@@ -83,6 +89,21 @@ mod imp {
                     }
                     "--no-usb" => no_usb = true,
                     "--no-smt" => no_smt = true,
+                    "--handshake-timeout" => {
+                        handshake_timeout = value()?
+                            .parse()
+                            .map_err(|_| "--handshake-timeout needs seconds".to_owned())?;
+                    }
+                    "--handshake-attempts" => {
+                        handshake_attempts = value()?
+                            .parse()
+                            .map_err(|_| "--handshake-attempts needs a number".to_owned())?;
+                    }
+                    "--boot-timeout" => {
+                        boot_timeout = value()?
+                            .parse()
+                            .map_err(|_| "--boot-timeout needs seconds".to_owned())?;
+                    }
                     "--mem" => {
                         memory_mb = value()?
                             .parse()
@@ -116,6 +137,9 @@ mod imp {
                 memory_mb,
                 profile,
                 token: token.unwrap_or_else(default_token),
+                handshake_timeout,
+                handshake_attempts,
+                boot_timeout,
             })
         }
     }
@@ -149,33 +173,42 @@ mod imp {
             let _ = std::fs::remove_file(path);
         }
 
-        let consoles = vec![
-            ConsolePort {
-                hvc: 0,
-                path: args.root.join("hvc0.log"),
-                kind: ConsoleKind::File,
-            },
-            ConsolePort {
-                hvc: 1,
-                path: args.root.join("hvc1.log"),
-                kind: ConsoleKind::File,
-            },
-            ConsolePort {
-                hvc: 2,
-                path: args.root.join("hvc2.log"),
-                kind: ConsoleKind::File,
-            },
-            ConsolePort {
-                hvc: 3,
-                path: rpc_path.clone(),
-                kind: ConsoleKind::UnixStreamTwoWay,
-            },
-            ConsolePort {
-                hvc: 4,
-                path: events_path.clone(),
-                kind: ConsoleKind::UnixStream,
-            },
-        ];
+        let mut consoles = Vec::with_capacity(20);
+        for hvc in 0..20u8 {
+            let port = match hvc {
+                0 => ConsolePort {
+                    hvc,
+                    path: args.root.join("hvc0.log"),
+                    kind: ConsoleKind::File,
+                    console: true,
+                },
+                2 => ConsolePort {
+                    hvc,
+                    path: args.root.join("hvc2.log"),
+                    kind: ConsoleKind::File,
+                    console: false,
+                },
+                3 => ConsolePort {
+                    hvc,
+                    path: rpc_path.clone(),
+                    kind: ConsoleKind::UnixStreamTwoWay,
+                    console: false,
+                },
+                4 => ConsolePort {
+                    hvc,
+                    path: events_path.clone(),
+                    kind: ConsoleKind::UnixStream,
+                    console: false,
+                },
+                _ => ConsolePort {
+                    hvc,
+                    path: PathBuf::new(),
+                    kind: ConsoleKind::Sink,
+                    console: false,
+                },
+            };
+            consoles.push(port);
+        }
 
         let spec = LaunchSpec {
             backend: Backend::Kvm,
@@ -185,6 +218,7 @@ mod imp {
             vsock_cid: args.vsock_cid,
             no_usb: args.no_usb,
             no_smt: args.no_smt,
+            earlycon: true,
             control_socket,
             serial: args.root.join("serial.log"),
             consoles,
@@ -229,7 +263,11 @@ mod imp {
             }
         };
 
-        let outcome = run(&mut rpc, events, NoopControl, RunConfig::new(args.token)).await;
+        let mut config = RunConfig::new(args.token);
+        config.handshake_timeout = Duration::from_secs(args.handshake_timeout);
+        config.handshake_attempts = args.handshake_attempts;
+        config.boot_timeout = Duration::from_secs(args.boot_timeout);
+        let outcome = run(&mut rpc, events, NoopControl, config).await;
 
         // The clean stop is the control socket; it arrives with the shell (Task 10).
         let _ = child.kill();

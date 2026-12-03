@@ -137,6 +137,9 @@ pub enum ConsoleKind {
     UnixStream,
     /// The host listens at `path`; crosvm uses the same socket for input as well.
     UnixStreamTwoWay,
+    /// The port exists but carries nothing. The guest still numbers it, which keeps the
+    /// virtio-console port order, and the sensor HAL's `hvc18`/`hvc19`, stable.
+    Sink,
 }
 
 /// One virtio-console port. `hvc` is the number the guest sees as `/dev/hvcN`.
@@ -145,6 +148,8 @@ pub struct ConsolePort {
     pub hvc: u8,
     pub path: PathBuf,
     pub kind: ConsoleKind,
+    /// Mark this port as the kernel console (`console=true`). Ignored by [`ConsoleKind::Sink`].
+    pub console: bool,
 }
 
 /// Network mode. No mode listens on a host interface.
@@ -203,6 +208,8 @@ pub struct LaunchSpec {
     pub no_usb: bool,
     /// `--no-smt`, as the M0 image runs per-core.
     pub no_smt: bool,
+    /// `earlycon=true` on the raw serial, so early kernel output has a destination.
+    pub earlycon: bool,
     /// The control socket read by `crosvm_control` (ADR-0004).
     pub control_socket: PathBuf,
     /// The raw serial log. The only evidence left when the kernel panics before
@@ -228,6 +235,7 @@ impl LaunchSpec {
             vsock_cid: None,
             no_usb: false,
             no_smt: false,
+            earlycon: false,
             control_socket: root.join("crosvm.sock"),
             serial: root.join("serial.log"),
             consoles: REQUIRED_CHANNELS
@@ -236,6 +244,7 @@ impl LaunchSpec {
                     hvc,
                     path: root.join(format!("hvc{hvc}.log")),
                     kind: ConsoleKind::File,
+                    console: false,
                 })
                 .collect(),
             kernel_cmdline: format!(
@@ -311,7 +320,12 @@ impl LaunchSpec {
             .blocks
             .iter()
             .chain(std::iter::once(&self.serial))
-            .chain(self.consoles.iter().map(|port| &port.path))
+            .chain(
+                self.consoles
+                    .iter()
+                    .filter(|port| port.kind != ConsoleKind::Sink)
+                    .map(|port| &port.path),
+            )
             .chain(self.consoles.iter().filter_map(|port| match &port.kind {
                 ConsoleKind::FileTwoWay { input } => Some(input),
                 _ => None,
@@ -361,7 +375,11 @@ impl LaunchSpec {
         }
 
         args.push("--serial".into());
-        args.push(format!("hardware=serial,type=file,path={}", self.serial.display()).into());
+        let mut raw_serial = format!("hardware=serial,type=file,path={}", self.serial.display());
+        if self.earlycon {
+            raw_serial.push_str(",earlycon=true");
+        }
+        args.push(raw_serial.into());
 
         push(&mut args, "--socket", &self.control_socket);
 
@@ -402,26 +420,40 @@ fn push(args: &mut Vec<OsString>, flag: &str, value: &Path) {
 ///
 /// `num` is 1-based and the guest maps it to `/dev/hvc{num-1}` (`arch/src/serial.rs`).
 fn console_serial(port: &ConsolePort) -> String {
-    let base = format!(
-        "hardware=virtio-console,num={},name=hvc{}",
-        port.hvc + 1,
-        port.hvc
-    );
-    match &port.kind {
-        ConsoleKind::File => format!("{base},type=file,path={}", port.path.display()),
+    let mut value = match &port.kind {
+        ConsoleKind::Sink => {
+            return format!("hardware=virtio-console,num={},type=sink", port.hvc + 1);
+        }
+        ConsoleKind::File => format!(
+            "hardware=virtio-console,num={},name=hvc{},type=file,path={}",
+            port.hvc + 1,
+            port.hvc,
+            port.path.display()
+        ),
         ConsoleKind::FileTwoWay { input } => format!(
-            "{base},type=file,path={},input={}",
+            "hardware=virtio-console,num={},name=hvc{},type=file,path={},input={}",
+            port.hvc + 1,
+            port.hvc,
             port.path.display(),
             input.display()
         ),
-        ConsoleKind::UnixStream => {
-            format!("{base},type=unix-stream,path={}", port.path.display())
-        }
-        ConsoleKind::UnixStreamTwoWay => format!(
-            "{base},type=unix-stream,path={},input-unix-stream",
+        ConsoleKind::UnixStream => format!(
+            "hardware=virtio-console,num={},name=hvc{},type=unix-stream,path={}",
+            port.hvc + 1,
+            port.hvc,
             port.path.display()
         ),
+        ConsoleKind::UnixStreamTwoWay => format!(
+            "hardware=virtio-console,num={},name=hvc{},type=unix-stream,path={},input-unix-stream",
+            port.hvc + 1,
+            port.hvc,
+            port.path.display()
+        ),
+    };
+    if port.console {
+        value.push_str(",console=true");
     }
+    value
 }
 
 /// `key=value` is comma-separated, so a comma inside a path breaks the list.

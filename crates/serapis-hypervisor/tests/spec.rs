@@ -150,6 +150,45 @@ fn a_two_way_file_console_emits_input_after_path() {
 }
 
 #[test]
+fn a_console_port_and_earlycon_emit_their_flags() {
+    let mut spec = spec();
+    spec.consoles
+        .iter_mut()
+        .find(|port| port.hvc == HVC_KERNEL_LOG)
+        .expect("hvc0 is present")
+        .console = true;
+    spec.earlycon = true;
+
+    let argv = spec.argv_display();
+    let console = serial_values(&argv)
+        .into_iter()
+        .find(|value| value.contains("name=hvc0"))
+        .expect("hvc0 serial");
+
+    assert!(console.contains("console=true"), "{console}");
+    assert!(
+        argv.iter().any(|arg| arg.contains("earlycon=true")),
+        "{argv:?}"
+    );
+}
+
+#[test]
+fn a_sink_port_emits_type_sink_without_a_path() {
+    let mut spec = spec();
+    spec.consoles
+        .iter_mut()
+        .find(|port| port.hvc == HVC_EVENT)
+        .expect("hvc4 is present")
+        .kind = ConsoleKind::Sink;
+
+    let value = serial_values(&spec.argv_display())
+        .into_iter()
+        .find(|value| value.contains("num=5"))
+        .expect("hvc4 serial");
+    assert_eq!(value, "hardware=virtio-console,num=5,type=sink");
+}
+
+#[test]
 fn raw_serial_log_uses_the_8250_backend() {
     let spec = spec();
     let argv = spec.argv_display();

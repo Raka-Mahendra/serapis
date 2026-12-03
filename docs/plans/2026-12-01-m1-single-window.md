@@ -1610,6 +1610,12 @@ raw disk: pass the OS overlay and the persistent composite as two `--block` entr
 `vsock_cid`, `no_usb`, and `no_smt` add `--vsock cid=N`, `--no-usb`, and `--no-smt`, which the
 M0 working boot also needs. The supervisor binary takes a repeatable `--block` for this.
 
+`ConsolePort.console` adds `console=true` to `hvc0`, and `LaunchSpec.earlycon` adds
+`earlycon=true` to the raw serial. The supervisor wires all twenty console ports, with
+`hvc5`-`hvc19` as sinks, so the sensor HAL's `hvc18`/`hvc19` exist and the port order matches the
+bootconfig. `--handshake-timeout`, `--handshake-attempts`, and `--boot-timeout` make the handshake
+budget configurable, so a run can stay up long enough to observe the boot before the agent exists.
+
 - [x] **Step 7: Commit**
 
 ```bash
@@ -2407,6 +2413,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | The supervisor ran on the guest: crosvm connected to the host-bound sockets, the handshake reported `no handshake reply after 3 attempts`, and the process exited `1` with no crosvm left | the guest agent is Task 7; this run proves the process and the transport ([evidence](../evidence/2026-12-01-m1-supervisor-transport.md)) |
 | 2026-12-03 | Task 7 executed. The agent project is written and its APK builds on the guest; the handshake answer, the `hvc4` event writer, and the base64 screenshot are added; install waits for the platform key | the plan's dispatcher ignored the handshake, the envelope's `result` is a string, and no file wrote the `hvc4` channel the supervisor waits on |
 | 2026-12-03 | The composite boot is modelled: `LaunchSpec.blocks` is a list, plus `vsock_cid`, `no_usb`, `no_smt`; the supervisor takes a repeatable `--block` | the M0 working boot passes two composite disks and vsock, not one raw disk; the single-disk launch booted recovery |
+| 2026-12-03 | The supervisor wires twenty consoles, `console=true` on `hvc0`, `earlycon=true` on the raw serial, and configurable handshake timeouts | the M0 boot needs those flags and the 20-port order; the fixed 6 s handshake killed crosvm before Android booted |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
