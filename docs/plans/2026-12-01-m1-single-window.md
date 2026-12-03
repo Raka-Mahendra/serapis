@@ -1507,14 +1507,14 @@ git commit -m "feat(shell): host the guest surface and map input"
 
 - [ ] **Step 1: Audio**
 
-The audio backend already exists in crosvm on both OSes. Linux uses CRAS or a file; Windows
-uses `win_audio` through `--virtio-snd backend=winaudio`. `--sound` is the VioS server socket
+The audio backend already exists in crosvm. Linux uses CRAS or a file; the Windows `win_audio`
+backend (`--virtio-snd backend=winaudio`) returns in v1.5. `--sound` is the VioS server socket
 and `--audio` does not exist. All that is left is passing the argument and providing a `null`
 sink for CI.
 
 Test: `LaunchSpec::audio(AudioMode::Null)` produces `--virtio-snd backend=null`, and
-`AudioMode::Default` produces the default backend for the OS (`winaudio` on Windows; the Linux
-options were verified in M0 tasks 1 and 2).
+`AudioMode::Default` produces the Linux default backend (the Linux options were verified in M0
+tasks 1 and 2).
 
 - [ ] **Step 2: Clipboard sync**
 
@@ -1529,12 +1529,11 @@ RPC per toggle.
 
 The host file picker uses `rfd`. On Linux, a picked file is opened through `virtio-fs`
 (`--shared-dir`) read-only unless the user chooses "allow write". On crosvm pin `80376d9`,
-`--shared-dir` does not exist on Windows (`cfg(android, linux)`), so the Windows path uses
-the alternative from the M1 prerequisites decision (a transfer over `hvc`/RPC, or a 9p/MTP
-server, for example) before this step is worked. Test: a path containing `..` is rejected
-before the RPC is sent.
+`--shared-dir` does not exist on Windows (`cfg(android, linux)`), so the Windows transfer
+mechanism moves to v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md)). Test: a path containing
+`..` is rejected before the RPC is sent.
 
-- [ ] **Step 4: Test by hand on both OSes**
+- [ ] **Step 4: Test by hand on Linux**
 
 | Test | Criterion |
 |---|---|
@@ -1777,7 +1776,8 @@ git commit -m "ci: split contract tests from nightly VM tests"
 - Change: `docs/plans/README.md` (M1 status)
 - Change: `docs/design/2026-12-01-serapis-design.md` (status)
 
-Run the acceptance test twice, once per OS, on a clean machine without the Android SDK.
+Run the acceptance test once, on a clean Linux x64 machine without the Android SDK. The Windows
+column is v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md)).
 
 | # | Step | Pass criterion |
 |---|---|---|
@@ -1791,19 +1791,20 @@ Run the acceptance test twice, once per OS, on a clean machine without the Andro
 | 8 | `serapis session stop` | the crosvm process is gone from the process list |
 | 9 | Force power-off on the host while the session is live | `serapis status --json` reports a recovery instead of a crash |
 
-- [ ] **Step 1: Run the table above on Linux and Windows**
+- [ ] **Step 1: Run the table above on Linux x64**
 
-Record the result per row; do not write "pass" without evidence for that row.
+Record the result per row; do not write "pass" without evidence for that row. The Windows
+column is recorded in v1.5.
 
 - [ ] **Step 2: Write the acceptance file**
 
 ```markdown
 # M1 acceptance
 
-| # | Linux | Windows | Evidence |
-|---|---|---|---|
-| 1 | | | |
-| ... | | | |
+| # | Linux x64 | Evidence |
+|---|---|---|
+| 1 | | |
+| ... | | |
 
 | Item | Value |
 |---|---|
