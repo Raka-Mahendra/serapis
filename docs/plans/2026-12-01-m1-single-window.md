@@ -1275,14 +1275,27 @@ git commit -s -m "feat(protocol): add the RPC envelope"
 
 **Files:**
 - Create: `guest/agent/build.gradle.kts`
+- Create: `guest/agent/settings.gradle.kts`
+- Create: `guest/agent/gradle.properties`
+- Create: `guest/agent/.gitignore`
+- Create: `guest/agent/README.md`
 - Create: `guest/agent/src/main/AndroidManifest.xml`
 - Create: `guest/agent/src/main/java/dev/serapis/agent/HvcServer.kt`
 - Create: `guest/agent/src/main/java/dev/serapis/agent/Commands.kt`
+- Create: `guest/agent/src/main/java/dev/serapis/agent/Json.kt`
+- Create: `guest/agent/src/main/java/dev/serapis/agent/Shell.kt`
+- Create: `guest/agent/src/main/java/dev/serapis/agent/EventWriter.kt`
+- Create: `guest/agent/src/main/java/dev/serapis/agent/AgentService.kt`
 
 The Guest Agent is a system app because it needs `getScreenshot` and access to tasks. In M1
 it handles three methods; the rest come after the main flow works.
 
-- [ ] **Step 1: Write the server skeleton**
+Three things the plan left implicit are in the delivered code: the handshake frame is answered
+in `HvcServer` (the plan's `Commands.dispatch` only handled `RpcRequest`), the agent also writes
+the `hvc4` event channel that the supervisor waits on, and the screenshot is base64 inside the
+JSON `result` because the envelope carries a string.
+
+- [x] **Step 1: Write the server skeleton**
 
 `HvcServer.kt`, with the same read loop as the Rust codec:
 
@@ -1325,7 +1338,7 @@ Note: `input.readInt()` in Java reads big-endian while the Rust codec uses littl
 is a real trap. In Kotlin, use `Integer.reverseBytes(input.readInt())` when reading and
 `Integer.reverseBytes(n)` when writing. Fix it in this step, before writing `Commands.kt`.
 
-- [ ] **Step 2: Write the dispatcher**
+- [x] **Step 2: Write the dispatcher**
 
 `Commands.kt`, three methods, no reflection:
 
@@ -1362,28 +1375,37 @@ functions: `parse`, `encode`, and `error`. Create
 `guest/agent/src/main/java/dev/serapis/agent/Json.kt` with those three before writing
 `Commands.kt`, and do not pull in a new JSON dependency.
 
-- [ ] **Step 3: Register it as a system app**
+Delivered differences: `Json.kt` matches the Rust envelope field for field; `Shell.launch` uses
+`monkey` instead of guessing the activity; `Shell.screenshot` runs `screencap -p` and the PNG is
+base64-encoded into `result`, because `Response.result` is a JSON string.
+
+- [x] **Step 3: Register it as a system app**
 
 In `AndroidManifest.xml`, declare the `hvc` service and the `android.permission.MANAGE_ACTIVITY_TASKS` permission. Add it to the image build with `PRODUCT_PACKAGES += SerapisAgent` in the local product makefile (not in this repo).
 
-- [ ] **Step 4: Test by hand**
+Delivered manifest adds `READ_FRAME_BUFFER`, `android:sharedUserId="android.uid.system"`, and
+`android:persistent="true"`. A system-uid app needs the platform key, which this repository does
+not hold.
 
-```bash
-adb push SerapisAgent.apk /system/priv-app/SerapisAgent/
-adb shell pm install -r /system/priv-app/SerapisAgent/SerapisAgent.apk
-adb shell 'am startservice dev.serapis.agent/.AgentService'
-adb shell 'logcat -d -s SerapisAgent:*' | tail -5
-```
+- [ ] **Step 4: Test by hand: APK built, install waits for the image**
 
-Expected: a log line saying the `hvc3` channel is open. The end-to-end test happens in Task 9,
-once the CLI exists. Without the CLI, reading a reply means writing bytes by hand, which
-proves nothing about the protocol.
+The APK builds on the guest (`BUILD SUCCESSFUL`, `serapis-agent-debug.apk`, 2.36 MB) and the
+manifest is verified with `aapt2`: package `dev.serapis.agent`, the two permissions, the service,
+`sharedUserId`, and `persistent`.
 
-- [ ] **Step 5: Commit**
+The install is not done: a system-uid app must be platform-signed, and the platform key is not in
+this repository. The manual path on a userdebug image is `adb root`, `adb remount`, copy the APK
+into `/system/priv-app/SerapisAgent/`, then `pm install`. The image build path is
+`PRODUCT_PACKAGES += SerapisAgent`.
+
+Expected after install: `logcat -s SerapisAgent:*` shows "opening /dev/hvc3" and
+"opening /dev/hvc4", and the host handshake gets its echo.
+
+- [x] **Step 5: Commit**
 
 ```bash
 git add guest/agent
-git commit -m "feat(guest): add the hvc agent skeleton"
+git commit -s -m "feat(guest): add the hvc agent skeleton"
 ```
 
 ---
@@ -2377,6 +2399,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | `run` composes `session::boot` and the driver, and reads the event stream on its own task | a timeout around `read_frame` would cancel a half-read frame and desynchronise the stream |
 | 2026-12-03 | The supervisor binary and `ConsoleKind` are added; `hvc3` and `hvc4` use Unix stream sockets, `hvc3` two-way | a FIFO pair was tried first: cancelling a `tokio::fs` read left a blocking task and the runtime hung on shutdown. crosvm's `type=unix-stream` is async and closes cleanly |
 | 2026-12-03 | The supervisor ran on the guest: crosvm connected to the host-bound sockets, the handshake reported `no handshake reply after 3 attempts`, and the process exited `1` with no crosvm left | the guest agent is Task 7; this run proves the process and the transport ([evidence](../evidence/2026-12-01-m1-supervisor-transport.md)) |
+| 2026-12-03 | Task 7 executed. The agent project is written and its APK builds on the guest; the handshake answer, the `hvc4` event writer, and the base64 screenshot are added; install waits for the platform key | the plan's dispatcher ignored the handshake, the envelope's `result` is a string, and no file wrote the `hvc4` channel the supervisor waits on |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

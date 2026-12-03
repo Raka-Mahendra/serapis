@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Signature or privileged permissions: the agent runs as a system app. -->
+    <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" />
+    <uses-permission android:name="android.permission.READ_FRAME_BUFFER" />
+
+    <application
+        android:label="Serapis Agent"
+        android:allowBackup="false"
+        android:persistent="true"
+        android:sharedUserId="android.uid.system">
+
+        <service
+            android:name=".AgentService"
+            android:exported="true"
+            android:directBootAware="true" />
+    </application>
+</manifest>

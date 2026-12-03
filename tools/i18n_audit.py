@@ -22,7 +22,10 @@ WORDS = set(
     setelah sebelum selama periksa pasang uji tes jalur berkas kendali soket peluncuran""".split()
 )
 
-SUFFIXES = {".md", ".rs", ".toml", ".yml", ".yaml", ".json", ".py", ".sh", ".txt"}
+SUFFIXES = {
+    ".md", ".rs", ".toml", ".yml", ".yaml", ".json", ".py", ".sh", ".txt",
+    ".kt", ".kts", ".xml", ".properties",
+}
 DOTFILES = {".editorconfig", ".gitattributes", ".gitignore"}
 SKIP_DIRS = {".git", "target", "run", "node_modules", ".venv"}
 SKIP_FILES = {"tools/i18n_audit.py"}
