@@ -2376,6 +2376,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 8 step 6 executed. `driver` runs the watchdog and doze timer; `Event::Restart` moves `Booting`/`Ready` to `Restarting`; the guest is resumed on wake | the plan's resume-on-restart would treat a paused dozing guest as hung, and the state machine had no event to enter `Restarting` from `Ready` |
 | 2026-12-03 | `run` composes `session::boot` and the driver, and reads the event stream on its own task | a timeout around `read_frame` would cancel a half-read frame and desynchronise the stream |
 | 2026-12-03 | The supervisor binary and `ConsoleKind` are added; `hvc3` and `hvc4` use Unix stream sockets, `hvc3` two-way | a FIFO pair was tried first: cancelling a `tokio::fs` read left a blocking task and the runtime hung on shutdown. crosvm's `type=unix-stream` is async and closes cleanly |
+| 2026-12-03 | The supervisor ran on the guest: crosvm connected to the host-bound sockets, the handshake reported `no handshake reply after 3 attempts`, and the process exited `1` with no crosvm left | the guest agent is Task 7; this run proves the process and the transport ([evidence](../evidence/2026-12-01-m1-supervisor-transport.md)) |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

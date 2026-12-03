@@ -26,6 +26,7 @@ that produced them, not a comfortable summary.
 | `2026-12-01-m1-window-spike.md` | M1 | window ownership prototype (ADR-0007) |
 | `2026-12-01-m1-ci.md` | M1 | evidence of a red PR when the contract changes |
 | `2026-12-01-m1-vmm-control.md` | M1 | pause and resume a live crosvm through the Rust wrapper |
+| `2026-12-01-m1-supervisor-transport.md` | M1 | crosvm connects to host-bound Unix console sockets; handshake path |
 | `2026-12-01-m1-acceptance.md` | M1 | two-OS acceptance table |
 
 Files are created when the milestone starts, not before. An empty file waiting to be filled
