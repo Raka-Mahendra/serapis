@@ -2108,14 +2108,14 @@ Add a job that runs the contract tests explicitly, so a failure names the contra
     name: contract
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the toolchain from rust-toolchain.toml
         run: rustup show
 
       - uses: Swatinem/rust-cache@v2
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -2155,13 +2155,13 @@ jobs:
     runs-on: [self-hosted, linux, kvm]
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup show
       - name: Boot and test
         run: cargo xtask vm-test
       - name: Upload evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vm-evidence
           path: run/evidence/
