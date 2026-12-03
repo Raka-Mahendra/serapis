@@ -1,6 +1,6 @@
 {
   "name": "phone",
-  "description": "Profil default. Rasio 20:9, mendekati perangkat Android kelas menengah 2024.",
+  "description": "Default profile. 20:9 ratio, close to a mid-range Android device from 2024.",
   "display": {
     "width": 1080,
     "height": 2400,

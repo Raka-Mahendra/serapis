@@ -1,6 +1,6 @@
 {
   "name": "snapshot",
-  "description": "Satu-satunya profil yang boleh memakai snapshot: grafis perangkat lunak, tanpa berbagi berkas. Lihat ADR-0005.",
+  "description": "The only profile allowed to use snapshot: software graphics, no file sharing. See ADR-0005.",
   "display": {
     "width": 1080,
     "height": 2400,

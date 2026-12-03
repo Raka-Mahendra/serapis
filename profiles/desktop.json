@@ -1,6 +1,6 @@
 {
   "name": "desktop",
-  "description": "Profil untuk aplikasi freeform dan pengujian per-app window di M3.",
+  "description": "Profile for freeform apps and per-app window testing in M3.",
   "display": {
     "width": 1920,
     "height": 1200,

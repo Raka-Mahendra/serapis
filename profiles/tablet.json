@@ -1,6 +1,6 @@
 {
   "name": "tablet",
-  "description": "Rasio 16:10 untuk menguji layout dua panel dan multi-window Android.",
+  "description": "16:10 ratio for testing two-panel layouts and Android multi-window.",
   "display": {
     "width": 2560,
     "height": 1600,
