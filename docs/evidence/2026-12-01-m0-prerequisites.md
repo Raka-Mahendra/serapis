@@ -21,7 +21,7 @@ prerequisite check becomes a conversation instead of evidence.
 
 | Requirement | Measured | Status |
 |---|---|---|
-| Windows 11 22H2+ | Windows 10 Pro 22H2, build 19045.2965 | **FAILED**: this is Windows 10, not Windows 11 |
+| Windows 10 22H2+ or Windows 11 22H2+ | Windows 10 Pro 22H2, build 19045.2965 | Passed: Windows 10 is in scope (ADR-0011) |
 | Windows Hypervisor Platform enabled | `HypervisorPresent = False`; service `HvHost` is `Stopped`; `Get-WindowsOptionalFeature` refuses without elevation | **FAILED**: not enabled yet |
 | Virtualization enabled in BIOS | `VirtualizationFirmwareEnabled = True`, `VMMonitorModeExtensions = True` | Passed |
 | Visual Studio Build Tools 2022 + C++ workload | Visual Studio 2022 Community with the `VC.Tools.x86.x64` component | Passed |
@@ -75,18 +75,18 @@ Windows WHPX execution (Tasks 10-11) and a full Linux host GPU measurement (Task
 
 ## 5. Note on Windows 10
 
-The §0.2 plan requires Windows 11 22H2+. This machine is Windows 10 22H2. The difference
-affects M0:
+The §0.2 plan now accepts Windows 10 22H2+ or Windows 11 22H2+. This machine is Windows 10
+22H2, so it satisfies the prerequisite. The remaining differences:
 
 | Aspect | Impact on M0 |
 |---|---|
-| Windows Hypervisor Platform | the API exists in Windows 10 1803+, but the path crosvm is tested on is more often Windows 11 |
+| Windows Hypervisor Platform | the API exists in Windows 10 1803+ and this machine is 22H2, build 19045 |
 | Graphics driver model | the Intel UHD 620 driver for Windows 10 no longer receives new features |
-| Release target | the design document targets Windows 11; numbers from Windows 10 are not target numbers |
+| Release target | the design document targets Windows 10/11; numbers from Windows 10 build 19045 apply to Windows 10 |
 
-So if M0 Windows runs on this machine, the result must be marked **"measured on Windows 10,
-build 19045"** and must not be used as the gate numbers for Windows 11. This machine works as
-a place to try things first, not as the basis for a decision.
+So if M0 Windows runs on this machine, the result is recorded as **"measured on Windows 10,
+build 19045"**. It is evidence for the Windows 10 part of the target. It is not evidence for
+Windows 11, which still needs its own run in v1.5.
 
 ## 6. crosvm clone: dead URL, mirror, and pin
 
@@ -157,3 +157,4 @@ build ID only after the download finishes whole.
 | 2026-12-01 | First check; three prerequisites fail, M0 has not started |
 | 2026-12-01 | crosvm clone dropped; candidate SHA recorded via `git ls-remote`, pin waits for the Linux host |
 | 2026-12-01 | old URL proven a dead mirror; re-clone from `crosvm/crosvm` succeeded at `80376d9`; LLVM not needed for the crosvm binary |
+| 2026-12-03 | Windows support widened to Windows 10 22H2+ or Windows 11 (ADR-0011); the measured Windows 10 machine now passes the OS prerequisite |

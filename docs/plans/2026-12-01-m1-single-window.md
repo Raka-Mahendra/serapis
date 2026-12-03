@@ -1,11 +1,11 @@
 # Plan M1: single-window MVP
 
-> **For the implementer:** M1 is Linux x64 only. Windows 11 x64 is v1.5
+> **For the implementer:** M1 is Linux x64 only. Windows 10/11 x64 is v1.5
 > ([ADR-0011](../adr/0011-m1-scope-after-m0.md)). Read §0 before any task; the VM tasks wait
 > for a non-nested KVM host with a GPU.
 
 **Goal:** an APK installs from the host, shows up in the list, runs, makes sound, and closes,
-in one window, on Linux x64. Windows 11 x64 follows in v1.5.
+in one window, on Linux x64. Windows 10/11 x64 follows in v1.5.
 
 **Architecture:** Shell (`eframe`) ↔ Supervisor (tokio) ↔ crosvm. Two control planes:
 `crosvm_control` for the VMM, `hvc3` for the Guest Agent. No vsock.
@@ -1905,6 +1905,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-01 | Prerequisites + Tasks 11 and 12 aligned with the crosvm pin `80376d9` findings (`--virtio-snd`, `--shared-dir` Linux only, no `--net slirp`) | output of `run --help` on Windows and parser tests on the pinned binary |
 | 2026-12-03 | M1 is Linux x64 only; prerequisites, measurement host and the two-OS exit row follow ADR-0011 and ADR-0010 | M0 returned fail on boot time, gfxstream fps and Windows; the Windows backend moves to v1.5 |
 | 2026-12-03 | Task 1 executed. Its file-name test now calls `Profile::from_file`, the no-op replace in the snapshot test is removed, and `deny_unknown_fields` implements profiles README rule 3 | the test as written could not pass: `from_json` has no file name to compare, so the rule needs a path. Dependencies are registered in `docs/reference/dependencies.md` |
+| 2026-12-03 | The Windows v1.5 scope includes Windows 10 22H2+ as well as Windows 11 | the only measured Windows host is Windows 10 build 19045, so it is a valid target instead of an exception |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

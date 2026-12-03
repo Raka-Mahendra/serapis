@@ -12,14 +12,14 @@
   <img alt="Platforms: Windows, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey">
 </p>
 
-<p align="center">Runs Android apps as native windows on Windows 11 and Linux x64, from one codebase.</p>
+<p align="center">Runs Android apps as native windows on Windows 10/11 and Linux x64, from one codebase.</p>
 
 > [!IMPORTANT]
 > **Project stage: M1 on Linux x64.** The specification and the reference contracts are
 > written, and the Rust workspace builds, but no user-facing application runs yet. M0 returned
 > fail on boot time, gfxstream fps and Windows, while the direct kernel boot, dm-verity and the
 > sensors service work ([M0 verdict](docs/evidence/2026-12-01-m0-decision.md)). M1 is Linux x64
-> only; Windows 11 x64 is v1.5 ([ADR-0011](docs/adr/0011-m1-scope-after-m0.md)). Task status and
+> only; Windows 10/11 x64 is v1.5 ([ADR-0011](docs/adr/0011-m1-scope-after-m0.md)). Task status and
 > open gates are tracked in [docs/plans/](docs/plans/).
 
 ## Contents
@@ -73,7 +73,7 @@ is the integration layer: windows, input, audio, files, network, and lifecycle m
 ## Architecture
 
 ```
-        HOST (Windows 11 / Linux)                    GUEST (AOSP 15 x86_64)
+        HOST (Windows 10/11 / Linux)                    GUEST (AOSP 15 x86_64)
 ┌──────────────────────────────────┐        ┌──────────────────────────────────┐
 │  Shell / UI                      │        │  Guest Agent      SurfaceFlinger │
 │      │                           │        │      │                   │       │

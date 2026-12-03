@@ -3,7 +3,7 @@
 **Android Compatibility Layer for Windows and Linux**. Technical design
 
 **Date:** 2026-12-01
-**Status:** Draft v0.8. Sections 1-4 complete; project decisions settled (§9.9, §9.10); control channel and snapshot revised after the prior art research ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); five technical questions closed (§7.1); M0-M5 execution plans available in [docs/plans/](../plans/) with gates written before the measurements. M0 returned **fail** on boot time, gfxstream fps and Windows, while the Linux direct kernel boot, `boot_completed` and the sensors host service are proven ([M0 verdict](../evidence/2026-12-01-m0-decision.md)); v1 stays Linux first, M1 is Linux x64 only and Windows moves to v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md))
+**Status:** Draft v0.8.1. Sections 1-4 complete; project decisions settled (§9.9, §9.10); control channel and snapshot revised after the prior art research ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); five technical questions closed (§7.1); M0-M5 execution plans available in [docs/plans/](../plans/) with gates written before the measurements. M0 returned **fail** on boot time, gfxstream fps and Windows, while the Linux direct kernel boot, `boot_completed` and the sensors host service are proven ([M0 verdict](../evidence/2026-12-01-m0-decision.md)); v1 stays Linux first, M1 is Linux x64 only and Windows moves to v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md))
 **Chosen approach:** C, one lightweight VM for both operating systems
 **Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (white + `#3DDC84`, designed for a dark background)
 
@@ -11,7 +11,7 @@
 
 ## 0. Summary
 
-Build a layer that lets Android APKs run as desktop applications on Windows 11 x64 and
+Build a layer that lets Android APKs run as desktop applications on Windows 10/11 x64 and
 Linux x64, with minimal overhead and native window integration.
 
 This is not a Wine-style framework reimplementation. The target rules that out: commercial
@@ -50,7 +50,7 @@ is in [prior art research](../research/2026-12-01-prior-art.md).
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  HOST (Windows 11 / Linux)                                  │
+│  HOST (Windows 10/11 / Linux)                               │
 │                                                             │
 │  ┌──────────────┐   ┌──────────────────────────────────┐    │
 │  │  Shell / UI  │──▶│  VM Supervisor (Rust)            │    │
@@ -106,7 +106,7 @@ is in [prior art research](../research/2026-12-01-prior-art.md).
 
 1. Solo developer, side project.
 2. x86_64 only in v1; ARM64 Windows is not supported.
-3. Windows 11 and Linux x64 both have to work in v1.
+3. Windows 10/11 and Linux x64 both have to work in v1.
 4. The product name does not use the word "Android" (trademark).
 
 ---
@@ -140,7 +140,7 @@ The two most fragile assumptions have to be killed before production code.
    since 2026-12-01** until the networking ADR is done, because `--net slirp` does not exist
    on crosvm pin `80376d9`), `am start` → validate the guest.
 3. `screencap` → prove SurfaceFlinger is alive.
-4. Repeat 1-3 on crosvm/WHPX (Windows 11) → **the most dangerous point**.
+4. Repeat 1-3 on crosvm/WHPX (Windows 10/11) → **the most dangerous point**.
 5. gfxstream surface → host window; measure the fps of a GLES app.
 6. Validate the two control planes: `hvc3` for agent RPC and `crosvm_control` for
    pause/resume. Both have to live on KVM and WHPX, without vsock.
@@ -178,7 +178,7 @@ close the window, open Android Studio, and use the emulator, which means Serapis
 
 **Definition of done (all required):**
 - Install an APK from the host file manager → it appears → click → it runs, on Linux x64. The
-  Windows 11 x64 column moves to v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md)).
+  Windows 10/11 x64 column moves to v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md)).
 - Cold boot to the first screen < 15 seconds; idle RAM < 3 GB.
 - One open-source app and one commercial non-Play app (e.g. the Telegram APK from the
   official site) displays correctly and can be interacted with.
@@ -809,3 +809,4 @@ server.
 | 2026-12-01 | **v0.6:** §7.1 closed: Windows audio verified (`win_audio`, Core Audio, capture present), redistribution of AOSP CI artifacts declared forbidden on the basis of the kernel GPL, snapshot size derived rather than quoted, latency still a hypothesis; r8brain added to the license matrix §9.1 |
 | 2026-12-01 | **v0.7:** M0-M5 execution plans written in `docs/plans/` (M0/M1 detailed, M2-M5 outline); the shell uses egui ([ADR-0006](../adr/0006-shell-egui.md)); guest window ownership decided in M1 ([ADR-0007](../adr/0007-window-ownership.md)); workspace skeleton and basic CI added |
 | 2026-12-03 | **v0.8:** M0 returned fail on boot time, gfxstream fps and Windows. M1 is Linux x64 only and Windows is v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md)); the console layout is twenty ports ([ADR-0010](../adr/0010-console-port-layout.md)) |
+| 2026-12-03 | **v0.8.1:** Windows support includes Windows 10 22H2+ as well as Windows 11, matching the measured host; the shipped profile descriptions are in English |

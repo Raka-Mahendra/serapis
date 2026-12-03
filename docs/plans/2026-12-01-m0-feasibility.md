@@ -43,7 +43,7 @@ M0 Linux **must** run on a separate machine and that is recorded in the evidence
 
 | Requirement | Check | If it fails |
 |---|---|---|
-| Windows 11 22H2+ | `winver` | update |
+| Windows 10 22H2+ or Windows 11 22H2+ | `winver` | update, or use another machine |
 | Windows Hypervisor Platform enabled | `Get-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform` | `Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -All` then reboot |
 | Virtualization in the BIOS | Task Manager → Performance → Virtualization: **Enabled** | enable it in the BIOS |
 | Visual Studio Build Tools 2022 + C++ workload | `cl.exe` in Developer PowerShell | install the "Desktop development with C++" workload + Windows SDK |

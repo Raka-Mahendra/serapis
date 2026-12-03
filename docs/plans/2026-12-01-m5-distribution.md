@@ -4,7 +4,7 @@
 > license decisions that have not been made yet (r8brain, self-built image).
 
 **Goal:** users install Serapis on a clean machine without an Android SDK, without a
-compiler, and without undocumented manual steps, on Windows 11 x64 and Linux x64.
+compiler, and without undocumented manual steps, on Windows 10/11 x64 and Linux x64.
 
 **Estimated duration:** 3-4 weeks, part time.
 

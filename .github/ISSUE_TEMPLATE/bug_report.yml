@@ -46,6 +46,7 @@ body:
     attributes:
       label: Sistem operasi host
       options:
+        - Windows 10
         - Windows 11
         - Linux (Wayland)
         - Linux (X11)

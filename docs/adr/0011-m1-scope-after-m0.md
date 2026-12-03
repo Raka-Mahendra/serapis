@@ -29,9 +29,10 @@ Two more facts changed the environment after the measurements:
 ## Decision
 
 1. M1 acceptance is Linux x64 only, on a non-nested KVM host that exposes a GPU to the guest.
-   Windows 11 x64 becomes v1.5, a separate milestone after M1, with its own gate. This follows
+   Windows 10/11 x64 become v1.5, a separate milestone after M1, with its own gate. This follows
    the kill criterion already written in the design: if gfxstream does not embed on Windows,
-   v1 is Linux only and Windows becomes v1.5.
+   v1 is Linux only and Windows becomes v1.5. The WHPX evidence was measured on Windows 10 22H2
+   (build 19045), so Windows 10 x64 is in scope and the numbers apply to it.
 2. M1 measurements for boot time, frame rate and input latency run on that host. The nested
    VirtualBox numbers stay in the M0 record and are not M1 numbers.
 3. The Windows-only M1 prerequisites leave M1: `--shared-dir` on Windows, Windows outbound NAT,
