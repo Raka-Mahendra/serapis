@@ -65,7 +65,7 @@ jobs:
           cargo test -p serapis-agent-protocol
           cargo test -p serapis-core
           cargo test -p serapis-provision
-          # `serapis-cli` joins this list when Task 9 creates the crate.
+          cargo test -p serapis-cli
 
       - name: Documentation
         run: python -m tools.check_docs

@@ -1,0 +1,116 @@
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+/// The command surface in `docs/reference/cli.md`. Do not add a command here before it is in
+/// that document.
+#[derive(Debug, Parser)]
+#[command(name = "serapis", version, about = "Run an APK as a desktop app")]
+pub struct Cli {
+    #[arg(long, global = true)]
+    pub json: bool,
+    #[arg(long, global = true, default_value = "phone")]
+    pub profile: String,
+    #[arg(long, global = true)]
+    pub data_dir: Option<PathBuf>,
+    #[arg(
+        long,
+        global = true,
+        default_value = "info",
+        value_parser = ["error", "warn", "info", "debug", "trace"]
+    )]
+    pub log_level: String,
+    #[arg(long, global = true)]
+    pub no_window: bool,
+    #[arg(
+        long,
+        global = true,
+        default_value = "host",
+        value_parser = ["host", "guest", "none"]
+    )]
+    pub gpu: String,
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    Init {
+        #[arg(long)]
+        force: bool,
+    },
+    Status,
+    Session {
+        #[command(subcommand)]
+        command: Lifecycle,
+    },
+    Container {
+        #[command(subcommand)]
+        command: Lifecycle,
+    },
+    App {
+        #[command(subcommand)]
+        command: AppCommand,
+    },
+    Log {
+        #[arg(long)]
+        follow: bool,
+        #[arg(long, default_value = "info")]
+        level: String,
+    },
+    Prop {
+        keys: Vec<String>,
+    },
+    Image {
+        #[command(subcommand)]
+        command: ImageCommand,
+    },
+    Dev {
+        #[command(subcommand)]
+        command: DevCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Lifecycle {
+    Start,
+    Stop,
+    Restart,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AppCommand {
+    List,
+    Install {
+        apk: PathBuf,
+        #[arg(long)]
+        reinstall: bool,
+    },
+    Uninstall {
+        package: String,
+    },
+    Launch {
+        package: String,
+        #[arg(long)]
+        wait_ready: bool,
+    },
+    Stop {
+        package: String,
+    },
+    Shot {
+        package: String,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ImageCommand {
+    List,
+    Verify,
+    Prune,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DevCommand {
+    Adb,
+}

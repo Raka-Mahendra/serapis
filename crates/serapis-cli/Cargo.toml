@@ -1,0 +1,19 @@
+[package]
+name = "serapis-cli"
+description = "The serapis command line interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "serapis"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+serapis-core = { path = "../serapis-core" }

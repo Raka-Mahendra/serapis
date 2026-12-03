@@ -1524,18 +1524,33 @@ git commit -m "feat(supervisor): add the guest watchdog"
 
 **Files:**
 - Create: `crates/serapis-cli/Cargo.toml`
+- Create: `crates/serapis-cli/src/lib.rs`
+- Create: `crates/serapis-cli/src/cli.rs`
 - Create: `crates/serapis-cli/src/main.rs`
 - Create: `crates/serapis-cli/src/exit.rs`
 - Create: `crates/serapis-cli/tests/parse.rs`
+- Change: `crates/serapis-core/src/error.rs` (new `AppError`)
+- Change: `crates/serapis-core/src/lib.rs` (export `error`)
 
 The command surface follows [CLI](../reference/cli.md) as written. Do not add a command that
 is not in that document without updating it first.
 
-- [ ] **Step 1: Write the parser tests**
+The integration test imports the crate, so the package needs a library target (`src/lib.rs`)
+as well as the binary. The plan listed only `main.rs`, which a test cannot import. `exit.rs`
+also needs `serapis_core::error::AppError`, which did not exist; the error taxonomy is added
+to `serapis-core` where the crate map already puts it.
+
+The plan's surface omitted the `dev adb` command and the `--log-level`, `--no-window`, and
+`--gpu` global options that [cli.md](../reference/cli.md) §§2-3 lists. They are added so the
+code matches the contract.
+
+- [x] **Step 1: Write the parser tests**
 
 ```rust
 use clap::Parser;
-use serapis_cli::cli::{Cli, Command};
+use serapis_cli::cli::{AppCommand, Cli, Command};
+use serapis_cli::exit::Exit;
+use serapis_core::error::AppError;
 
 #[test]
 fn the_cli_definition_is_internally_consistent() {
@@ -1553,20 +1568,65 @@ fn app_install_accepts_reinstall_without_a_ui() {
     match cli.command {
         Command::App { command } => {
             assert!(cli.json);
-            assert!(matches!(command, serapis_cli::cli::AppCommand::Install { .. }));
+            assert!(matches!(command, AppCommand::Install { .. }));
         }
         _ => panic!("expected command: app install"),
     }
 }
+
+#[test]
+fn the_documented_dev_command_and_globals_parse() {
+    let cli = Cli::try_parse_from([
+        "serapis",
+        "dev",
+        "adb",
+        "--gpu",
+        "guest",
+        "--log-level",
+        "warn",
+        "--no-window",
+    ])
+    .unwrap();
+
+    assert_eq!(cli.gpu, "guest");
+    assert_eq!(cli.log_level, "warn");
+    assert!(cli.no_window);
+    assert!(matches!(cli.command, Command::Dev { .. }));
+}
+
+#[test]
+fn exit_codes_match_the_documented_table() {
+    assert_eq!(Exit::Ok.code(), 0);
+    assert_eq!(Exit::General.code(), 1);
+    assert_eq!(Exit::Usage.code(), 2);
+    assert_eq!(Exit::Prerequisite.code(), 3);
+    assert_eq!(Exit::GuestBoot.code(), 4);
+    assert_eq!(Exit::Incompatible.code(), 5);
+
+    assert_eq!(Exit::from(AppError::Usage), Exit::Usage);
+    assert_eq!(Exit::from(AppError::Prerequisite), Exit::Prerequisite);
+    assert_eq!(Exit::from(AppError::GuestBoot), Exit::GuestBoot);
+    assert_eq!(Exit::from(AppError::Incompatible), Exit::Incompatible);
+    assert_eq!(Exit::from(AppError::General), Exit::General);
+}
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+- [x] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-cli
 ```
 
-- [ ] **Step 3: Write the CLI surface**
+- [x] **Step 3: Write the CLI surface**
+
+`crates/serapis-cli/src/lib.rs`:
+
+```rust
+//! The `serapis` command line interface.
+
+pub mod cli;
+pub mod exit;
+```
 
 `crates/serapis-cli/src/cli.rs`:
 
@@ -1574,6 +1634,8 @@ cargo test -p serapis-cli
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
+/// The command surface in `docs/reference/cli.md`. Do not add a command here before it is in
+/// that document.
 #[derive(Debug, Parser)]
 #[command(name = "serapis", version, about = "Run an APK as a desktop app")]
 pub struct Cli {
@@ -1583,6 +1645,22 @@ pub struct Cli {
     pub profile: String,
     #[arg(long, global = true)]
     pub data_dir: Option<PathBuf>,
+    #[arg(
+        long,
+        global = true,
+        default_value = "info",
+        value_parser = ["error", "warn", "info", "debug", "trace"]
+    )]
+    pub log_level: String,
+    #[arg(long, global = true)]
+    pub no_window: bool,
+    #[arg(
+        long,
+        global = true,
+        default_value = "host",
+        value_parser = ["host", "guest", "none"]
+    )]
+    pub gpu: String,
     #[command(subcommand)]
     pub command: Command,
 }
@@ -1618,6 +1696,10 @@ pub enum Command {
     Image {
         #[command(subcommand)]
         command: ImageCommand,
+    },
+    Dev {
+        #[command(subcommand)]
+        command: DevCommand,
     },
 }
 
@@ -1656,13 +1738,40 @@ pub enum ImageCommand {
     Verify,
     Prune,
 }
+
+#[derive(Debug, Subcommand)]
+pub enum DevCommand {
+    Adb,
+}
 ```
 
-- [ ] **Step 4: Write the exit code mapping**
+- [x] **Step 4: Write the exit code mapping**
+
+`crates/serapis-core/src/error.rs` is new; the crate map already gives `serapis-core` the error
+taxonomy. Each variant is unit-only because the exit code is the only thing that consumes it now.
+
+```rust
+/// A failure that the user can act on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum AppError {
+    #[error("bad usage")]
+    Usage,
+    #[error("prerequisite not met")]
+    Prerequisite,
+    #[error("the guest failed to boot")]
+    GuestBoot,
+    #[error("the mode is incompatible")]
+    Incompatible,
+    #[error("general error")]
+    General,
+}
+```
 
 `crates/serapis-cli/src/exit.rs`:
 
 ```rust
+use serapis_core::error::AppError;
+
 /// Stable exit codes; scripts depend on them (docs/reference/cli.md §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -1681,32 +1790,38 @@ impl Exit {
     }
 }
 
-impl From<serapis_core::error::AppError> for Exit {
-    fn from(error: serapis_core::error::AppError) -> Self {
-        use serapis_core::error::AppError;
+impl From<AppError> for Exit {
+    fn from(error: AppError) -> Self {
         match error {
             AppError::Usage => Exit::Usage,
             AppError::Prerequisite => Exit::Prerequisite,
             AppError::GuestBoot => Exit::GuestBoot,
             AppError::Incompatible => Exit::Incompatible,
-            _ => Exit::General,
+            AppError::General => Exit::General,
         }
     }
 }
 ```
 
-- [ ] **Step 5: Run the tests and the help output**
+The plan's version wrote `_ => Exit::General`; the delivered match lists every variant, so
+adding a variant to `AppError` is a compile error here instead of a silent fallback.
+
+- [x] **Step 5: Run the tests and the help output**
 
 ```bash
 cargo test -p serapis-cli
 cargo run -p serapis-cli -- --help
 ```
 
-- [ ] **Step 6: Commit**
+`main.rs` parses the surface and then exits with code `1` and a "not implemented" message for a
+real command; command execution arrives with the supervisor and the shell. `--help` and
+`--version` are handled by clap.
+
+- [x] **Step 6: Commit**
 
 ```bash
-git add crates/serapis-cli
-git commit -m "feat(cli): expose the documented command surface"
+git add Cargo.lock crates/serapis-cli crates/serapis-core docs/reference/dependencies.md
+git commit -s -m "feat(cli): expose the documented command surface"
 ```
 
 ---
@@ -1971,8 +2086,9 @@ git commit -m "feat(supervisor): manage the adb developer bridge"
 - Create: `docs/evidence/2026-12-01-m1-ci.md`
 - `docs/evidence/README.md` already exists, so it is not recreated
 
-Two steps wait for Task 9: the `contract` job lists `serapis-cli`, and `vm-test` runs the
-`serapis` CLI. Both are written, with the crate line left out until it exists.
+The `contract` job lists `serapis-cli` now that Task 9 created the crate. `vm-test` still needs
+command execution, which arrives with the supervisor and the shell; until then it exits `1` at
+the first step.
 
 Three levels, per §5 of the design document. Anything that runs without a hypervisor has to
 run on every PR; anything that needs a VM runs at night.
@@ -2008,7 +2124,7 @@ Add a job that runs the contract tests explicitly, so a failure names the contra
           cargo test -p serapis-agent-protocol
           cargo test -p serapis-core
           cargo test -p serapis-provision
-          # `serapis-cli` joins this list when Task 9 creates the crate.
+          cargo test -p serapis-cli
 
       - name: Documentation
         run: python -m tools.check_docs
@@ -2181,7 +2297,8 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | L1 and the contract job include the English check (`tools.i18n_audit`), and `cargo xtask ci` runs it | the requirement is easy to forget; a gate enforces it instead |
 | 2026-12-03 | Task 5 executed. `serapis-hypervisor` added to the crate map as the supervisor's launch-spec dependency | the crate was missing from the map although `command(&LaunchSpec, ...)` needs it; the two unit tests pass, the `< 2 s` dead-VM gate still needs a VM |
 | 2026-12-03 | Task 6 executed. `thiserror` added to `serapis-agent-protocol`; the Files list and the code block updated | the plan listed only `serde` and `serde_json`, but `RpcError` uses `#[derive(thiserror::Error)]` and the crate had no dependencies |
-| 2026-12-03 | Task 13 executed. The `contract` job and `nightly.yml` are added, `vm-test` is written, `setup-python` is added to the job, and the hosted red run is captured in the evidence | the plan's job ran the Python checkers without setting Python up, and listed a crate that Task 9 has not created; `serapis-cli` stays out until then |
+| 2026-12-03 | Task 13 executed. The `contract` job and `nightly.yml` are added, `vm-test` is written, `setup-python` is added to the job, and the hosted red run is captured in the evidence | the plan's job ran the Python checkers without setting Python up, and listed a crate that did not exist yet; Task 9 later created it |
+| 2026-12-03 | Task 9 executed. `serapis-cli` gains a library target and `serapis-core` gains `AppError`; `dev adb` and the `--log-level`, `--no-window`, `--gpu` globals are added to match cli.md; `cargo test -p serapis-cli` joins the contract job | the plan's integration test cannot import a binary-only crate, `exit.rs` used an `AppError` that did not exist, and the surface omitted commands that cli.md lists |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
