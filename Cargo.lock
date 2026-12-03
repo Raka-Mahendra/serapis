@@ -329,6 +329,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "serapis-supervisor"
+version = "0.1.0"
+dependencies = [
+ "serapis-hypervisor",
+ "thiserror",
+]
+
+[[package]]
 name = "serapis-vmm-control"
 version = "0.1.0"
 dependencies = [

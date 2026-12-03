@@ -39,6 +39,7 @@ the crosvm build from M0.
 | `serapis-provision` | image channel, SHA-256 verification, pre-install folder | no |
 | `serapis-vmm-control` | FFI to `crosvm_control` (the only `unsafe`) | no |
 | `serapis-agent-protocol` | `hvc3` frame plus RPC envelope | no |
+| `serapis-hypervisor` | launch description, crosvm argv, GPU-failure classifier | no |
 | `serapis-supervisor` | crosvm process, handshake, watchdog, doze | no |
 | `serapis-shell` | one window, surface blit, input, settings | yes |
 | `serapis-cli` | the `serapis` binary | no |
@@ -969,13 +970,20 @@ git commit -m "feat(vmm): wrap the crosvm control ABI"
 
 **Files:**
 - Create: `crates/serapis-supervisor/Cargo.toml`
+- Create: `crates/serapis-supervisor/src/lib.rs`
 - Create: `crates/serapis-supervisor/src/process.rs`
 - Create: `crates/serapis-supervisor/tests/process.rs`
 
-- [ ] **Step 1: Write the failing test**
+The supervisor depends on `serapis-hypervisor` for `LaunchSpec`. That crate is added to the
+crate map in §1; it was missing there even though every launch description comes from it.
+
+- [x] **Step 1: Write the failing test**
 
 ```rust
-use serapis_supervisor::process::{ExitReason, spawn_and_wait};
+use std::path::Path;
+
+use serapis_hypervisor::{Backend, LaunchSpec};
+use serapis_supervisor::process::{ExitReason, command, spawn_and_wait};
 
 #[cfg(windows)]
 fn failing_shell() -> std::process::Command {
@@ -996,20 +1004,33 @@ fn a_non_zero_exit_is_reported_as_a_crash_with_its_code() {
     let reason = spawn_and_wait(failing_shell()).unwrap();
     assert_eq!(reason, ExitReason::Crashed(Some(3)));
 }
+
+// The second test, `the_command_matches_the_launch_spec_argv`, is added in Step 5.
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+- [x] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-supervisor
 ```
 
-- [ ] **Step 3: Write the spawner**
+- [x] **Step 3: Write the spawner**
+
+`crates/serapis-supervisor/src/lib.rs`:
+
+```rust
+//! The supervisor: it owns the crosvm process and the guest lifecycle.
+
+pub mod process;
+```
 
 `crates/serapis-supervisor/src/process.rs`:
 
 ```rust
+use std::path::Path;
 use std::process::{Command, ExitStatus};
+
+use serapis_hypervisor::LaunchSpec;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExitReason {
@@ -1047,24 +1068,47 @@ pub fn classify(status: ExitStatus) -> ExitReason {
     }
     ExitReason::Crashed(status.code())
 }
+
+/// The crosvm command for a launch spec, built but not run.
+pub fn command(spec: &LaunchSpec, crosvm: &Path) -> Command {
+    let mut command = Command::new(crosvm);
+    command.args(spec.argv());
+    command
+}
 ```
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-supervisor
 ```
 
-- [ ] **Step 5: Wire it to `LaunchSpec`**
+- [x] **Step 5: Wire it to `LaunchSpec`**
 
-Add `fn command(spec: &LaunchSpec, crosvm: &Path) -> Command` that uses `spec.argv()`. The
-test: the arguments it produces match `spec.argv_display()`.
+`command` is in the Step 3 code. The second test in `tests/process.rs` builds the command and
+checks two things: the program is the crosvm path, and the arguments are exactly
+`spec.argv_display()`.
 
-- [ ] **Step 6: Commit**
+```rust
+#[test]
+fn the_command_matches_the_launch_spec_argv() {
+    let spec = LaunchSpec::headless_m0(Backend::Kvm, Path::new("/tmp/run"), 3072, "phone");
+    let built = command(&spec, Path::new("/usr/bin/crosvm"));
+
+    assert_eq!(built.get_program(), Path::new("/usr/bin/crosvm").as_os_str());
+    let args: Vec<String> = built
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(args, spec.argv_display());
+}
+```
+
+- [x] **Step 6: Commit**
 
 ```bash
-git add crates/serapis-supervisor
-git commit -m "feat(supervisor): spawn crosvm and classify its exit"
+git add Cargo.lock crates/serapis-supervisor docs/plans/2026-12-01-m1-single-window.md
+git commit -s -m "feat(supervisor): spawn crosvm and classify its exit"
 ```
 
 ---
@@ -2091,6 +2135,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 4 executed, steps 1-4 and 6. The FFI uses the verified `crosvm_client_*` names behind the `crosvm-control` feature; step 5 waits for a KVM host | the plan used `crosvm_pause_vm` and friends, which do not exist in the crosvm source, and `libcrosvm_control` is absent on a machine without the crosvm build |
 | 2026-12-03 | Task 4 step 5 now runs an ignored `tests/real_vm.rs` probe, so the only missing piece is a reachable KVM host | the step described a manual call with no artifact to run; the M0 VM is down and refused SSH |
 | 2026-12-03 | L1 and the contract job include the English check (`tools.i18n_audit`), and `cargo xtask ci` runs it | the requirement is easy to forget; a gate enforces it instead |
+| 2026-12-03 | Task 5 executed. `serapis-hypervisor` added to the crate map as the supervisor's launch-spec dependency | the crate was missing from the map although `command(&LaunchSpec, ...)` needs it; the two unit tests pass, the `< 2 s` dead-VM gate still needs a VM |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
