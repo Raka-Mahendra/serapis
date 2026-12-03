@@ -1396,8 +1396,13 @@ git commit -m "feat(guest): add the hvc agent skeleton"
 **Files:**
 - Create: `crates/serapis-supervisor/src/watchdog.rs`
 - Create: `crates/serapis-supervisor/tests/watchdog.rs`
+- Change: `crates/serapis-supervisor/Cargo.toml` (add `tokio`)
 
-- [ ] **Step 1: Write the tests with a fake clock**
+The watchdog uses `tokio::time::Instant`, not `std::time::Instant`. A paused-clock test can only
+advance tokio's clock; `Instant::elapsed` on the std clock would never move, so the plan's tests
+could not pass as written.
+
+- [x] **Step 1: Write the tests with a fake clock**
 
 ```rust
 use std::time::Duration;
@@ -1429,18 +1434,27 @@ async fn a_heartbeat_resets_the_deadline() {
 }
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+- [x] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-supervisor watchdog
 ```
 
-- [ ] **Step 3: Write the watchdog**
+- [x] **Step 3: Write the watchdog**
 
 `crates/serapis-supervisor/src/watchdog.rs`:
 
 ```rust
-use std::time::{Duration, Instant};
+//! The guest heartbeat watchdog.
+//!
+//! The supervisor polls it on a fixed cadence. When the guest goes quiet for longer than
+//! `interval * misses_before_restart`, the watchdog asks for exactly one restart; a heartbeat
+//! after that arms it again. The clock is `tokio::time::Instant`, not `std::time::Instant`, so
+//! the tests can pause and advance it.
+
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Heartbeat {
@@ -1500,22 +1514,27 @@ The first test advances 3 seconds and then 2 seconds: 5 seconds in total > 3 × 
 the result is `Restart`. Make sure `interval * misses_before_restart` is computed with
 `Duration * u32`.
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-supervisor
 ```
 
-- [ ] **Step 5: Wire it into the supervisor**
+- [ ] **Step 5: Wire it into the supervisor: waits for the supervisor loop**
 
-The supervisor calls `poll()` every 500 ms. `Restart` calls `VmmControl::resume` when the
-guest is dozing, and restarts the process otherwise.
+The supervisor calls `poll()` every 500 ms. `Restart` calls `VmmControl::resume` when the guest
+is dozing, and restarts the process otherwise.
 
-- [ ] **Step 6: Commit**
+Blocked: the step lists no file or test, and there is no supervisor loop yet to call `poll()`.
+The watchdog state machine is unit-tested; the wiring arrives with the supervisor loop and a
+VM to run it against. The handshake and doze behaviour in the task title is likewise not in
+these steps.
+
+- [x] **Step 6: Commit**
 
 ```bash
-git add crates/serapis-supervisor
-git commit -m "feat(supervisor): add the guest watchdog"
+git add Cargo.lock crates/serapis-supervisor docs/reference/dependencies.md
+git commit -s -m "feat(supervisor): add the guest watchdog"
 ```
 
 ---
@@ -2299,6 +2318,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 6 executed. `thiserror` added to `serapis-agent-protocol`; the Files list and the code block updated | the plan listed only `serde` and `serde_json`, but `RpcError` uses `#[derive(thiserror::Error)]` and the crate had no dependencies |
 | 2026-12-03 | Task 13 executed. The `contract` job and `nightly.yml` are added, `vm-test` is written, `setup-python` is added to the job, and the hosted red run is captured in the evidence | the plan's job ran the Python checkers without setting Python up, and listed a crate that did not exist yet; Task 9 later created it |
 | 2026-12-03 | Task 9 executed. `serapis-cli` gains a library target and `serapis-core` gains `AppError`; `dev adb` and the `--log-level`, `--no-window`, `--gpu` globals are added to match cli.md; `cargo test -p serapis-cli` joins the contract job | the plan's integration test cannot import a binary-only crate, `exit.rs` used an `AppError` that did not exist, and the surface omitted commands that cli.md lists |
+| 2026-12-03 | Task 8 executed. `tokio` is registered; the watchdog uses `tokio::time::Instant`, and the plan code block is updated; the wiring step waits for the supervisor loop | the plan used `std::time::Instant`, which a paused-clock test cannot advance, so its own tests could not pass; the step lists no artifact and there is no loop yet |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
