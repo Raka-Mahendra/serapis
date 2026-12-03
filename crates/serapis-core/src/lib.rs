@@ -4,3 +4,4 @@
 //! the error taxonomy live here so the supervisor, the shell and the CLI agree on one shape.
 
 pub mod profile;
+pub mod state;

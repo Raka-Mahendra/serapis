@@ -289,39 +289,49 @@ git commit -m "feat(core): load and validate device profiles"
 - Create: `crates/serapis-core/src/state.rs`
 - Create: `crates/serapis-core/tests/state.rs`
 
-- [ ] **Step 1: Write the transition tests**
+- [x] **Step 1: Write the transition tests**
 
 ```rust
 use serapis_core::state::{Event, State, Supervisor};
 
-#[test]
-fn ready_is_unreachable_without_boot_completed() {
+fn booting() -> Supervisor {
     let mut supervisor = Supervisor::new();
+    supervisor.apply(Event::ProvisionStart);
     supervisor.apply(Event::Provisioned);
     supervisor.apply(Event::Spawned);
+    assert_eq!(supervisor.state(), State::Booting);
+    supervisor
+}
 
-    assert_ne!(supervisor.state(), State::Ready);
+#[test]
+fn ready_is_unreachable_without_boot_completed() {
+    let mut supervisor = booting();
+    supervisor.apply(Event::Idle);
+    supervisor.apply(Event::Wake);
+
+    assert_eq!(supervisor.state(), State::Booting);
 }
 
 #[test]
 fn a_boot_timeout_restarts_exactly_once() {
-    let mut supervisor = Supervisor::new();
-    supervisor.apply(Event::Provisioned);
-    supervisor.apply(Event::Spawned);
+    let mut supervisor = booting();
+
     supervisor.apply(Event::BootTimeout);
     assert_eq!(supervisor.state(), State::Restarting);
+    assert_eq!(supervisor.restarts(), 1);
 
     supervisor.apply(Event::Spawned);
     supervisor.apply(Event::BootTimeout);
     assert_eq!(supervisor.state(), State::Failed);
+    assert_eq!(supervisor.restarts(), 1);
 }
 
 #[test]
 fn doze_returns_to_ready_without_restarting_the_vm() {
-    let mut supervisor = Supervisor::new();
-    supervisor.apply(Event::Provisioned);
-    supervisor.apply(Event::Spawned);
+    let mut supervisor = booting();
     supervisor.apply(Event::BootCompleted);
+    assert_eq!(supervisor.state(), State::Ready);
+
     supervisor.apply(Event::Idle);
     assert_eq!(supervisor.state(), State::Dozing);
 
@@ -331,13 +341,16 @@ fn doze_returns_to_ready_without_restarting_the_vm() {
 }
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+The tests start at `State::Unprovisioned`, so they must send `ProvisionStart` before
+`Provisioned`; the table accepts `Provisioned` only from `Provisioning`.
+
+- [x] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-core state
 ```
 
-- [ ] **Step 3: Write the state machine**
+- [x] **Step 3: Write the state machine**
 
 `crates/serapis-core/src/state.rs`, an explicit transition table with no nested `match`:
 
@@ -418,16 +431,17 @@ impl Supervisor {
 }
 ```
 
-- [ ] **Step 4: Add the property test**
+- [x] **Step 4: Add the property test**
 
-Add `proptest = "1"` to `[dev-dependencies]`, then in `tests/state.rs`:
+Add `proptest = "1"` to `[dev-dependencies]` and a row to
+`docs/reference/dependencies.md`, then in `tests/state.rs`:
 
 ```rust
 use proptest::prelude::*;
 
 proptest! {
     #[test]
-    fn ready_is_never_reached_without_boot_completed(events in prop::collection::vec(0u8..9, 0..40)) {
+    fn ready_is_only_entered_from_booting_or_dozing(events in prop::collection::vec(0u8..9, 0..40)) {
         let mut supervisor = Supervisor::new();
         for code in events {
             let event = match code {
@@ -443,25 +457,35 @@ proptest! {
             };
             let previous = supervisor.state();
             supervisor.apply(event);
-            if event == Event::BootCompleted {
+
+            if supervisor.state() == State::Ready && previous != State::Ready {
+                prop_assert!(
+                    (event == Event::BootCompleted && previous == State::Booting)
+                        || (event == Event::Wake && previous == State::Dozing)
+                );
+            }
+            if event == Event::BootCompleted && previous == State::Booting {
                 prop_assert_eq!(supervisor.state(), State::Ready);
             }
-            prop_assert!(previous != State::Ready || supervisor.state() != State::Booting);
+            prop_assert!(supervisor.restarts() <= 1);
         }
     }
 }
 ```
 
-- [ ] **Step 5: Run the whole suite**
+`Ready` has two entries in the table: `BootCompleted` from `Booting` and `Wake` from `Dozing`.
+The property states both, and that a restart counter never exceeds one.
+
+- [x] **Step 5: Run the whole suite**
 
 ```bash
 cargo test -p serapis-core
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
-git add crates/serapis-core
+git add Cargo.lock crates/serapis-core docs/reference/dependencies.md
 git commit -m "feat(core): add the supervisor state machine"
 ```
 
@@ -1906,6 +1930,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | M1 is Linux x64 only; prerequisites, measurement host and the two-OS exit row follow ADR-0011 and ADR-0010 | M0 returned fail on boot time, gfxstream fps and Windows; the Windows backend moves to v1.5 |
 | 2026-12-03 | Task 1 executed. Its file-name test now calls `Profile::from_file`, the no-op replace in the snapshot test is removed, and `deny_unknown_fields` implements profiles README rule 3 | the test as written could not pass: `from_json` has no file name to compare, so the rule needs a path. Dependencies are registered in `docs/reference/dependencies.md` |
 | 2026-12-03 | The Windows v1.5 scope includes Windows 10 22H2+ as well as Windows 11 | the only measured Windows host is Windows 10 build 19045, so it is a valid target instead of an exception |
+| 2026-12-03 | Task 2 executed. The transition tests send `ProvisionStart` before `Provisioned`, and the property states both entries into `Ready` | the tests as written stayed in `Unprovisioned`, and the property asserted `Ready` for a `BootCompleted` that the table ignores |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
