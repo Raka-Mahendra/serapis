@@ -1400,6 +1400,8 @@ git commit -m "feat(guest): add the hvc agent skeleton"
 - Create: `crates/serapis-supervisor/tests/session.rs`
 - Create: `crates/serapis-supervisor/src/driver.rs`
 - Create: `crates/serapis-supervisor/tests/driver.rs`
+- Create: `crates/serapis-supervisor/src/run.rs`
+- Create: `crates/serapis-supervisor/tests/run.rs`
 - Change: `crates/serapis-supervisor/Cargo.toml` (add `tokio`, `serapis-agent-protocol`, `serapis-core`, `serapis-vmm-control`)
 - Change: `crates/serapis-core/src/state.rs` (add `Event::Restart`)
 
@@ -1561,8 +1563,14 @@ a hang. A watchdog restart moves `Booting`/`Ready` to `Restarting` through the n
 The plan said a restart would resume a dozing guest. It resumes on wake instead: polling the
 watchdog while the guest is paused for doze would treat that pause as a hang.
 
-Still open: the supervisor binary that spawns crosvm, owns the console transport, and calls
-`tick` on a 500 ms timer. The decisions are tested; the process around them is not.
+`crates/serapis-supervisor/src/run.rs` composes the pieces: it boots (handshake plus boot event,
+behind a boot timeout), then reads heartbeats on a task and ticks the driver every 500 ms. It
+returns `Outcome::Restart` or `Outcome::Shutdown`. The event reader is a separate task on
+purpose: a timeout around `read_frame` would cancel it halfway through a frame and desynchronise
+the stream.
+
+Still open: the supervisor binary that spawns crosvm, creates the two-way console transport, and
+calls `run`. The decisions are tested; the process around them is not.
 
 - [x] **Step 7: Commit**
 
@@ -2356,6 +2364,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 8 follow-up. `link`, `handshake`, and `session` are added with fake-stream tests; the token echo over `Kind::Event` is recorded as provisional until Task 7; the timer step stays open | the plan's Step 5 named no artifact, and no document specifies the handshake wire form, so it is marked provisional instead of invented as final |
 | 2026-12-03 | Task 4 step 5 passed on a live crosvm. Nested KVM works again in `serapis-m0-linux` with Hyper-V off, and the `real_vm` probe returned `ok` | the earlier block was a host configuration, not a code defect |
 | 2026-12-03 | Task 8 step 6 executed. `driver` runs the watchdog and doze timer; `Event::Restart` moves `Booting`/`Ready` to `Restarting`; the guest is resumed on wake | the plan's resume-on-restart would treat a paused dozing guest as hung, and the state machine had no event to enter `Restarting` from `Ready` |
+| 2026-12-03 | `run` composes `session::boot` and the driver, and reads the event stream on its own task | a timeout around `read_frame` would cancel a half-read frame and desynchronise the stream |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

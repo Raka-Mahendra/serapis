@@ -12,6 +12,8 @@ pub enum LinkError {
     Io(#[from] std::io::Error),
     #[error("invalid frame: {0}")]
     Decode(#[from] DecodeError),
+    #[error("the stream closed")]
+    Closed,
     #[error("payload too large, or it failed to encode")]
     Encode,
 }

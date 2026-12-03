@@ -1,0 +1,133 @@
+//! The running supervisor: boot, then heartbeats and the driver timer.
+//!
+//! The event stream is read on its own task, so the 500 ms timer cannot cancel a half-read
+//! frame. The caller owns the process and the transport; this function owns the decisions.
+
+use std::time::Duration;
+
+use serapis_agent_protocol::Kind;
+use serapis_vmm_control::VmmControl;
+use tokio::io::{AsyncRead, AsyncWrite};
+
+use crate::driver::{Driver, DriverConfig, Step};
+use crate::link::{LinkError, read_frame};
+use crate::session::{SessionError, boot};
+
+/// How often the driver runs its timer.
+pub const TICK: Duration = Duration::from_millis(500);
+
+/// What the caller should do when the loop ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// Restart crosvm and run again.
+    Restart,
+    /// Stop the VM.
+    Shutdown,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RunError {
+    #[error(transparent)]
+    Boot(#[from] SessionError),
+    #[error(transparent)]
+    Link(#[from] LinkError),
+    #[error("the guest did not finish booting in time")]
+    BootTimeout,
+}
+
+/// The boot and timing budget for one run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunConfig {
+    pub token: u64,
+    pub handshake_timeout: Duration,
+    pub handshake_attempts: u32,
+    pub boot_timeout: Duration,
+    pub driver: DriverConfig,
+}
+
+impl RunConfig {
+    pub fn new(token: u64) -> Self {
+        Self {
+            token,
+            handshake_timeout: Duration::from_secs(2),
+            handshake_attempts: 3,
+            boot_timeout: Duration::from_secs(90),
+            driver: DriverConfig::default(),
+        }
+    }
+}
+
+pub async fn run<R, E, C>(
+    rpc: &mut R,
+    mut events: E,
+    control: C,
+    config: RunConfig,
+) -> Result<Outcome, RunError>
+where
+    R: AsyncRead + AsyncWrite + Unpin,
+    E: AsyncRead + Unpin + Send + 'static,
+    C: VmmControl,
+{
+    let mut driver = Driver::new(control, config.driver);
+    driver.on_provisioned();
+    driver.on_spawned();
+
+    let booted = tokio::time::timeout(
+        config.boot_timeout,
+        boot(
+            rpc,
+            &mut events,
+            config.token,
+            config.handshake_timeout,
+            config.handshake_attempts,
+        ),
+    )
+    .await;
+    match booted {
+        Ok(result) => result?,
+        Err(_) => return Err(RunError::BootTimeout),
+    }
+    driver.on_boot_completed();
+
+    // Read the event stream on its own task: a timeout around `read_frame` would cancel it
+    // halfway through a frame and desynchronise the stream.
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(16);
+    let reader = tokio::spawn(async move {
+        loop {
+            match read_frame(&mut events).await {
+                Ok(frame) => {
+                    if sender.send(Ok(frame)).await.is_err() {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    let _ = sender.send(Err(error)).await;
+                    break;
+                }
+            }
+        }
+    });
+
+    let outcome = loop {
+        match tokio::time::timeout(TICK, receiver.recv()).await {
+            Ok(Some(Ok(frame))) => {
+                if frame.kind == Kind::Heartbeat {
+                    driver.on_heartbeat();
+                }
+            }
+            Ok(Some(Err(error))) => break Err(RunError::Link(error)),
+            Ok(None) => break Err(RunError::Link(LinkError::Closed)),
+            // No frame this tick; fall through to the timer.
+            Err(_) => {}
+        }
+
+        match driver.tick() {
+            Step::Restart => break Ok(Outcome::Restart),
+            Step::Shutdown => break Ok(Outcome::Shutdown),
+            Step::None => {}
+        }
+    };
+
+    reader.abort();
+    outcome
+}

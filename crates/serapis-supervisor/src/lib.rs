@@ -4,5 +4,6 @@ pub mod driver;
 pub mod handshake;
 pub mod link;
 pub mod process;
+pub mod run;
 pub mod session;
 pub mod watchdog;
