@@ -3,6 +3,7 @@
 - **Date:** 2026-12-01
 - **Status:** Accepted
 - **Supersedes:** the vsock assumption in design document §1, §3, and §6
+- **Amended by:** [0010](0010-console-port-layout.md) for the physical port count. The five logical channels below are unchanged.
 
 ## Context
 
@@ -79,7 +80,9 @@ The mechanism available in the crosvm CLI at that pin:
 --serial hardware=virtio-console,num=N,name=hvc<N-1>,type=file,path=PATH
 ```
 
-- There is no `--virtio-console` flag. Five channels are created with five `--serial`.
+- There is no `--virtio-console` flag. The product boot creates twenty ports with twenty
+  `--serial` flags, because the guest sensors HAL opens `/dev/hvc18` and `/dev/hvc19`
+  ([ADR-0010](0010-console-port-layout.md)). The five logical channels use ports 1 to 5.
 - `num` is **accepted** up to `num=5` (even `num=9`) by the parser; the help text
   `num=(1,2,3,4)` is not a validator. Source: `run --help` and the parser test in
   [`docs/reference/crosvm-flags.md`](../reference/crosvm-flags.md) §4.

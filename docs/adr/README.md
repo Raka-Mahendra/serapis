@@ -17,7 +17,10 @@ The design document answers "how the system works". An ADR answers "why not anot
 | [0005](0005-snapshot-as-separate-mode.md) | Snapshot as a separate mode | Accepted |
 | [0006](0006-shell-egui.md) | Shell uses egui, not Tauri | Accepted |
 | [0007](0007-window-ownership.md) | Guest window ownership | Proposed, decided in M1 |
-| [0008](0008-network-mechanism.md) | User-mode networking mechanism for v1 | Proposed, reviewed before changing `LaunchSpec` |
+| [0008](0008-network-mechanism.md) | User-mode networking mechanism for v1 | Accepted for the Linux path; Windows deferred to v1.5 |
+| [0009](0009-host-sensors-service.md) | Host sensors service for the Cuttlefish guest | Proposed, implemented in M0 |
+| [0010](0010-console-port-layout.md) | Virtio-console layout uses twenty ports | Accepted |
+| [0011](0011-m1-scope-after-m0.md) | M1 scope and entry conditions after M0 | Accepted |
 
 ## Creating a new ADR
 

@@ -1,7 +1,7 @@
 # 0008 - User-mode network mechanism for v1 and the developer bridge
 
 - **Date:** 2026-12-01
-- **Status:** **Proposed**, awaiting review before changing `LaunchSpec` (M0 Task 4)
+- **Status:** **Accepted for the Linux path** (Q1, Q3, Q5). Q2, Q4 and Q6 are deferred to v1.5 with [ADR-0011](0011-m1-scope-after-m0.md). The Windows path stays closed.
 - **Clarifies:** decision D5 in the [design document §0](../design/2026-12-01-serapis-design.md) and Task 4 in the [M0 plan](../plans/2026-12-01-m0-feasibility.md)
 - **Related:** [ADR-0003](0003-developer-first.md), [ADR-0004](0004-hvc-control-channel.md), [crosvm flag reference](../reference/crosvm-flags.md)
 
@@ -25,7 +25,7 @@ source code, the CLI help, and tests on `serapis-m0-linux`:
 | Windows `run-slirp` limit | `SlirpStartupConfig` does not contain `hostfwd` configuration, and `create_slirp_context` does not call `add_hostfwd` | `net_util/src/slirp/sys/windows.rs:342-347`, `handler.rs:631-739` |
 | Cuttlefish (Task 2) | Uses 2x `--net=tap-name=cvd-{m,e}tap-01` owned by the `cvdnetwork` group plus `--vsock=cid=3` + `socket_vsock_proxy` (`6520` to `5555`) | [M0 Linux evidence](../evidence/2026-12-01-m0-linux.md) |
 
-## Proposed decision
+## Decision
 
 Separate the two network functions, **guest outbound NAT** and the **developer bridge
 (`adb`)**, with a per-OS mechanism that uses built-in capability without admin rights:
@@ -33,7 +33,7 @@ Separate the two network functions, **guest outbound NAT** and the **developer b
 | Requirement | Linux (KVM) | Windows (WHPX) | Note |
 |---|---|---|---|
 | Guest outbound NAT (internet/LAN) | The Supervisor creates the namespace `unshare -Urn` (`tap0` + `br0`), runs `slirp4netns --configure --api-socket=...`, then passes the FD to `crosvm run --net tap-fd=<fd>` | The Supervisor runs `crosvm run-mp` so the internal broker starts `run-slirp` + `device net` (`10.0.2.0/24`) | Neither path needs root/UAC or a system TAP driver |
-| Developer bridge (`adb` host to guest) | `slirp4netns` API `add_hostfwd` on `127.0.0.1:<port>` to `10.0.2.15:5555` | M1: a loopback TCP tunnel over the `hvc3` channel / `Guest Agent` ([ADR-0004](0004-hvc-control-channel.md)), **or** (if needed in M0 before the `Guest Agent` exists) a small patch to `SlirpStartupConfig` to call `slirp_add_hostfwd` | `adb` is bound to `127.0.0.1` only, not `0.0.0.0` |
+| Developer bridge (`adb` host to guest) | `slirp4netns` API `add_hostfwd` on `127.0.0.1:<port>` to `10.0.2.15:5555` | v1.5: a loopback TCP tunnel over the `hvc3` channel / `Guest Agent` ([ADR-0004](0004-hvc-control-channel.md)), **or** a small patch to `SlirpStartupConfig` to call `slirp_add_hostfwd` | `adb` is bound to `127.0.0.1` only, not `0.0.0.0` |
 | Host prerequisites | `kernel.apparmor_restrict_unprivileged_userns=0` on Ubuntu 24.04+ (same as Cuttlefish) | `crosvm.exe` built with default features (`net` + `slirp`) and `libslirp-0.dll` available next to the binary | - |
 
 Supplementary rules:
@@ -43,8 +43,24 @@ Supplementary rules:
 2. **Validate the userns prerequisite on Linux.** If the kernel or AppArmor does not
    allow a user namespace, the Supervisor fails fast with a clear diagnostic message
    instead of falling back silently to a networkless mode.
-3. **The `LaunchSpec` contract waits for approval of this ADR.** While the status is
-   *Proposed*, `LaunchSpec::argv()` still does not emit `--net`.
+3. **The `LaunchSpec` contract changes for the Linux path only.** The Windows path stays
+   closed until Q6 is settled.
+
+The Windows column of the table above is deferred by ADR-0011. The measurement below closes it
+for M1.
+
+## Measurement update (2026-12-03): the Windows net backend does not start
+
+| Fact | Measurement | Evidence |
+|---|---|---|
+| WHPX build with `net` and `slirp` | the broker starts a vhost-user net backend even with no `--net`, then `vu-net ... Backend device disconnected early` and `start_device subcommand failed` | [Windows evidence section 6](../evidence/2026-12-01-m0-windows.md), attempt 3 |
+| Build without `net` and `slirp` | the guest reaches gralloc, `bootanim`, zygote and `system_server` | same section, attempt 4 |
+| Build with `net` but without `slirp` | rejected at compile time: `Net device without slirp not supported on windows` | same section, attempt 3 notes |
+
+Q4's recommendation (a) is therefore not available on pin `80376d9`: the Windows `slirp` path
+crashes before the guest starts. Windows outbound NAT is reopened and moves to v1.5. The `hvc3`
+tunnel (Q2) is the only Windows bridge that does not need the net device, and it is also
+unmeasured.
 
 ## Rejected alternatives
 
@@ -56,29 +72,33 @@ Supplementary rules:
 
 ## Consequences
 
-- **Before approval:** `crates/serapis-hypervisor/src/lib.rs` and the test
+- **Before Task 4:** `crates/serapis-hypervisor/src/lib.rs` and the test
   `argv_never_emits_net_because_crosvm_needs_a_tap` are not changed.
-- **After approval:**
+- **After acceptance:**
   - `LaunchSpec` on Linux accepts the `tap-fd` descriptor from the Supervisor when
     `NetMode::Slirp` is active and emits `--net tap-fd=<fd>`.
   - `LaunchSpec` on Windows uses the `run-mp` subcommand for non-headless profiles that
-    need networking (`slirp`).
-  - M0 Task 4 can continue to test `adb connect 127.0.0.1:<port>` against a full AOSP
-    guest on `serapis-vm`, and at the same time decide whether the M0 Windows path uses
-    `hvc0` + a window for initial verification or adds `hostfwd` support to `run-slirp`.
+    need networking (`slirp`). This bullet is deferred: the measured build crashes in the net
+    backend (Q6).
+  - The Linux `tap-fd` path is implemented in the M1 supervisor when the first profile
+    enables `NetMode::Slirp`; the host forward for `adb` is part of the M1 developer bridge
+    (Task 12).
 
-## Questions for the reviewer
+## Questions and answers
 
-These points determine the contents of `LaunchSpec`, so the decision is taken before the
-code is written.
+The Linux answers below are accepted for M1. The Windows answers wait for v1.5, and they
+determine the Windows contents of `LaunchSpec` when that milestone starts.
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
 | Q1 | Is the Linux path `unshare -Urn` + `slirp4netns` + `--net tap-fd` approved? | (a) yes; (b) no, find another path | **(a)**, the only path proven to work without root on the pinned binary |
-| Q2 | For `adb` on Windows in M0, use an `hvc3`/`Guest Agent` tunnel or patch `hostfwd` in `run-slirp`? | (a) `hvc3` (consistent with ADR-0004, does not change crosvm); (b) patch `run-slirp` (usable sooner, carries a pin patch) | **(a)**, avoids a crosvm fork, and `adb` stays one path on both OSes |
+| Q2 | For `adb` on Windows in v1.5, use an `hvc3`/`Guest Agent` tunnel or patch `hostfwd` in `run-slirp`? | (a) `hvc3` (consistent with ADR-0004, does not change crosvm); (b) patch `run-slirp` (usable sooner, carries a pin patch) | **(a)**, avoids a crosvm fork, and `adb` stays one path on both OSes when v1.5 resumes |
 | Q3 | If the userns is blocked by AppArmor, should the Supervisor fail fast or fall back to a networkless mode? | (a) fail fast with diagnostics; (b) silent fallback | **(a)**, rule 2 above; a missing network with no message produces a bug that is hard to trace |
-| Q4 | May the Windows `net_util` `slirp` be treated as a release prerequisite (`libslirp-0.dll` bundled)? | (a) yes, bundled; (b) no slirp on Windows v1 | **(a)**, outbound NAT is required for v1, and `run-slirp` already needs it |
-| Q5 | May Task 4 (the `LaunchSpec` code) start as soon as Q1-Q4 are answered? | (a) yes; (b) wait until Task 8 passes | **(a)**, this ADR and Task 8 do not depend on each other; Task 8 is blocked by the guest boot, not by networking |
+| Q4 | May the Windows `net_util` `slirp` be treated as a release prerequisite (`libslirp-0.dll` bundled)? | (a) yes, bundled; (b) no slirp on Windows v1 | **blocked** on pin `80376d9`: the backend crashes (see the measurement update). Reopen in v1.5 |
+| Q5 | May the Linux `LaunchSpec` code start as soon as Q1 and Q3 are answered? | (a) yes; (b) wait until the guest boot passes | **(a)**, this ADR and the guest boot do not depend on each other; the boot was blocked by the sensors service, not by networking. Only the Linux path starts |
+| Q6 | Is Windows outbound NAT blocked until the net backend starts on WHPX? | (a) yes, block it; (b) find another backend | **(a)**, measured crash; revisit in v1.5 |
 
-Until Q1-Q5 are answered, `LaunchSpec::argv()` still does not emit `--net`, and the test
-`argv_never_emits_net_because_crosvm_needs_a_tap` stays in place as a lock.
+Q1, Q3 and Q5 are accepted for M1. Q2, Q4 and Q6 move to v1.5. `LaunchSpec::argv()` may emit
+`--net tap-fd=<fd>` on Linux only. The Windows path stays closed, and
+`argv_never_emits_net_because_crosvm_needs_a_tap` becomes a Linux-only guard when Task 4
+starts.
