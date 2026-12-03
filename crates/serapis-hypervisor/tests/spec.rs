@@ -6,8 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use serapis_hypervisor::{
-    Backend, ConsoleKind, GpuMode, HVC_EVENT, HVC_KERNEL_LOG, HVC_RPC, LaunchSpec, NetMode,
-    Violation,
+    Backend, ConsoleKind, ConsolePort, GpuMode, HVC_EVENT, HVC_KERNEL_LOG, HVC_RPC, LaunchSpec,
+    MAX_CONSOLE_PORT, NetMode, Violation,
 };
 
 fn spec() -> LaunchSpec {
@@ -147,6 +147,21 @@ fn a_two_way_file_console_emits_input_after_path() {
         value.contains(&format!("input={}", input.display())),
         "{value}"
     );
+}
+
+#[test]
+fn twenty_console_ports_are_valid() {
+    let mut spec = spec();
+    for hvc in HVC_EVENT + 1..=MAX_CONSOLE_PORT {
+        spec.consoles.push(ConsolePort {
+            hvc,
+            path: PathBuf::new(),
+            kind: ConsoleKind::Sink,
+            console: false,
+        });
+    }
+
+    assert_eq!(spec.validate(), Vec::new());
 }
 
 #[test]

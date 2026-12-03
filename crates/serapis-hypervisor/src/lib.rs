@@ -23,6 +23,10 @@ pub const HVC_LOGCAT: u8 = 2;
 pub const HVC_RPC: u8 = 3;
 pub const HVC_EVENT: u8 = 4;
 
+/// The highest virtio-console port. ADR-0010 fixes twenty ports: the five logical channels plus
+/// sinks, with `hvc18` and `hvc19` carrying the sensors.
+pub const MAX_CONSOLE_PORT: u8 = 19;
+
 /// Every channel that must exist in acceleration mode.
 pub const REQUIRED_CHANNELS: [u8; 5] =
     [HVC_KERNEL_LOG, HVC_CONSOLE, HVC_LOGCAT, HVC_RPC, HVC_EVENT];
@@ -277,7 +281,7 @@ impl LaunchSpec {
 
         let mut seen = Vec::with_capacity(self.consoles.len());
         for port in &self.consoles {
-            if port.hvc > HVC_EVENT {
+            if port.hvc > MAX_CONSOLE_PORT {
                 out.push(Violation::UnknownChannel(port.hvc));
             }
             if seen.contains(&port.hvc) {
