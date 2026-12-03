@@ -1616,6 +1616,11 @@ M0 working boot also needs. The supervisor binary takes a repeatable `--block` f
 bootconfig. `--handshake-timeout`, `--handshake-attempts`, and `--boot-timeout` make the handshake
 budget configurable, so a run can stay up long enough to observe the boot before the agent exists.
 
+The 2D backend needs the full `--gpu` value, an X display, and `--disable-sandbox`, so
+`LaunchSpec` gains `gpu_argument`, `x_display`, and `disable_sandbox`. `--sensors` makes the
+supervisor create the `hvc18`/`hvc19` FIFOs and spawn `tools/m0/sensors_host.py`; the M0 evidence
+shows `sys.boot_completed` is set only after the responder answers `list-sensors` on `hvc18`.
+
 - [x] **Step 7: Commit**
 
 ```bash
@@ -2414,6 +2419,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 7 executed. The agent project is written and its APK builds on the guest; the handshake answer, the `hvc4` event writer, and the base64 screenshot are added; install waits for the platform key | the plan's dispatcher ignored the handshake, the envelope's `result` is a string, and no file wrote the `hvc4` channel the supervisor waits on |
 | 2026-12-03 | The composite boot is modelled: `LaunchSpec.blocks` is a list, plus `vsock_cid`, `no_usb`, `no_smt`; the supervisor takes a repeatable `--block` | the M0 working boot passes two composite disks and vsock, not one raw disk; the single-disk launch booted recovery |
 | 2026-12-03 | The supervisor wires twenty consoles, `console=true` on `hvc0`, `earlycon=true` on the raw serial, and configurable handshake timeouts | the M0 boot needs those flags and the 20-port order; the fixed 6 s handshake killed crosvm before Android booted |
+| 2026-12-03 | The 2D GPU flags (`gpu_argument`, `x_display`, `disable_sandbox`) and the sensors responder (`--sensors`) are added to the supervisor | the M0 evidence sets `sys.boot_completed` only in `MODE=2d` after the sensors responder answers on `hvc18` |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

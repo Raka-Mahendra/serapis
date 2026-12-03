@@ -52,6 +52,11 @@ mod imp {
         handshake_timeout: u64,
         handshake_attempts: u32,
         boot_timeout: u64,
+        gpu_argument: Option<String>,
+        x_display: Option<String>,
+        disable_sandbox: bool,
+        sensors: bool,
+        sensors_host: PathBuf,
     }
 
     impl Args {
@@ -70,6 +75,11 @@ mod imp {
             let mut handshake_timeout: u64 = 2;
             let mut handshake_attempts: u32 = 3;
             let mut boot_timeout: u64 = 90;
+            let mut gpu_argument = None;
+            let mut x_display = None;
+            let mut disable_sandbox = false;
+            let mut sensors = false;
+            let mut sensors_host = PathBuf::from("tools/m0/sensors_host.py");
 
             let mut args = std::env::args().skip(1);
             while let Some(flag) = args.next() {
@@ -104,6 +114,11 @@ mod imp {
                             .parse()
                             .map_err(|_| "--boot-timeout needs seconds".to_owned())?;
                     }
+                    "--gpu-argument" => gpu_argument = Some(value()?),
+                    "--x-display" => x_display = Some(value()?),
+                    "--disable-sandbox" => disable_sandbox = true,
+                    "--sensors" => sensors = true,
+                    "--sensors-host" => sensors_host = PathBuf::from(value()?),
                     "--mem" => {
                         memory_mb = value()?
                             .parse()
@@ -140,6 +155,11 @@ mod imp {
                 handshake_timeout,
                 handshake_attempts,
                 boot_timeout,
+                gpu_argument,
+                x_display,
+                disable_sandbox,
+                sensors,
+                sensors_host,
             })
         }
     }
@@ -171,6 +191,29 @@ mod imp {
         let control_socket = args.root.join("crosvm.sock");
         for path in [&rpc_path, &events_path, &control_socket] {
             let _ = std::fs::remove_file(path);
+        }
+
+        let mut sensors_host = None;
+        let mut sensor_fifos = None;
+        if args.sensors {
+            let control_out = args.root.join("sensors_control.out");
+            let control_in = args.root.join("sensors_control.in");
+            let data_out = args.root.join("sensors_data.out");
+            let data_in = args.root.join("sensors_data.in");
+            for fifo in [&control_out, &control_in, &data_out, &data_in] {
+                make_fifo(fifo)?;
+            }
+            let child = std::process::Command::new("python3")
+                .arg(&args.sensors_host)
+                .arg(&control_out)
+                .arg(&control_in)
+                .arg(&data_out)
+                .arg(&data_in)
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()?;
+            sensors_host = Some(child);
+            sensor_fifos = Some((control_out, control_in, data_out, data_in));
         }
 
         let mut consoles = Vec::with_capacity(20);
@@ -210,6 +253,25 @@ mod imp {
             consoles.push(port);
         }
 
+        if let Some((control_out, control_in, data_out, data_in)) = &sensor_fifos {
+            consoles[18] = ConsolePort {
+                hvc: 18,
+                path: control_out.clone(),
+                kind: ConsoleKind::FileTwoWay {
+                    input: control_in.clone(),
+                },
+                console: false,
+            };
+            consoles[19] = ConsolePort {
+                hvc: 19,
+                path: data_out.clone(),
+                kind: ConsoleKind::FileTwoWay {
+                    input: data_in.clone(),
+                },
+                console: false,
+            };
+        }
+
         let spec = LaunchSpec {
             backend: Backend::Kvm,
             kernel: args.kernel.clone(),
@@ -229,6 +291,9 @@ mod imp {
             memory_mb: args.memory_mb,
             vcpus: 4,
             gpu: GpuMode::None,
+            gpu_argument: args.gpu_argument.clone(),
+            x_display: args.x_display.clone(),
+            disable_sandbox: args.disable_sandbox,
             shared_dir: None,
             net: NetMode::Slirp,
         };
@@ -272,6 +337,10 @@ mod imp {
         // The clean stop is the control socket; it arrives with the shell (Task 10).
         let _ = child.kill();
         let _ = child.wait();
+        if let Some(mut sensors) = sensors_host {
+            let _ = sensors.kill();
+            let _ = sensors.wait();
+        }
         let _ = std::fs::remove_file(&rpc_path);
         let _ = std::fs::remove_file(&events_path);
 
@@ -282,6 +351,18 @@ mod imp {
             }
             Err(error) => Err(Box::new(error)),
         }
+    }
+
+    fn make_fifo(path: &std::path::Path) -> std::io::Result<()> {
+        let _ = std::fs::remove_file(path);
+        let status = std::process::Command::new("mkfifo").arg(path).status()?;
+        if !status.success() {
+            return Err(std::io::Error::other(format!(
+                "mkfifo failed for {}",
+                path.display()
+            )));
+        }
+        Ok(())
     }
 }
 

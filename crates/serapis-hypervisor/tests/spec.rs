@@ -293,6 +293,29 @@ fn gpu_host_asks_for_gfxstream_and_none_asks_for_nothing() {
 }
 
 #[test]
+fn a_2d_gpu_argument_emits_the_display_flags() {
+    let mut spec = spec();
+    spec.gpu_argument = Some("displays=[[mode=windowed[720,1280]]],backend=2d".to_owned());
+    spec.x_display = Some(":99".to_owned());
+    spec.disable_sandbox = true;
+
+    let argv = spec.argv_display();
+
+    assert_eq!(
+        value_after(&argv, "--gpu").map(String::as_str),
+        Some("displays=[[mode=windowed[720,1280]]],backend=2d")
+    );
+    assert_eq!(
+        value_after(&argv, "--x-display").map(String::as_str),
+        Some(":99")
+    );
+    assert!(
+        argv.iter().any(|arg| arg == "--disable-sandbox"),
+        "{argv:?}"
+    );
+}
+
+#[test]
 fn argv_never_emits_net_because_crosvm_needs_a_tap() {
     // `crosvm run --net` only accepts tap-name/tap-fd/host-ip. `slirp` is not a
     // valid value and the flag does not exist in Windows builds.

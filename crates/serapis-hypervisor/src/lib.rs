@@ -224,6 +224,13 @@ pub struct LaunchSpec {
     pub memory_mb: u32,
     pub vcpus: u8,
     pub gpu: GpuMode,
+    /// Full `--gpu` value, when the caller needs more than [`GpuMode`] maps, such as the 2D
+    /// display form. It wins over `gpu`.
+    pub gpu_argument: Option<String>,
+    /// `--x-display`, which the 2D backend needs.
+    pub x_display: Option<String>,
+    /// `--disable-sandbox`, which the 2D backend needs for the X connection.
+    pub disable_sandbox: bool,
     pub shared_dir: Option<PathBuf>,
     pub net: NetMode,
 }
@@ -258,6 +265,9 @@ impl LaunchSpec {
             memory_mb,
             vcpus: 4,
             gpu: GpuMode::None,
+            gpu_argument: None,
+            x_display: None,
+            disable_sandbox: false,
             shared_dir: None,
             net: NetMode::Slirp,
         }
@@ -387,9 +397,19 @@ impl LaunchSpec {
 
         push(&mut args, "--socket", &self.control_socket);
 
-        if let Some(backend) = self.gpu.crosvm_backend() {
+        if let Some(argument) = &self.gpu_argument {
+            args.push("--gpu".into());
+            args.push(argument.clone().into());
+        } else if let Some(backend) = self.gpu.crosvm_backend() {
             args.push("--gpu".into());
             args.push(format!("backend={backend}").into());
+        }
+        if let Some(display) = &self.x_display {
+            args.push("--x-display".into());
+            args.push(display.clone().into());
+        }
+        if self.disable_sandbox {
+            args.push("--disable-sandbox".into());
         }
         // `--shared-dir` only exists in Linux/Android builds.
         if self.backend == Backend::Kvm {
