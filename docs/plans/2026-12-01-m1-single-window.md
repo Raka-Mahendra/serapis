@@ -938,7 +938,7 @@ pub use abi::CrosvmControl;
 cargo test -p serapis-vmm-control
 ```
 
-- [ ] **Step 5: Test against a real VM: blocked**
+- [x] **Step 5: Test against a real VM**
 
 Start the M0 VM, then run the ignored test that calls `pause` and `resume` through
 `CrosvmControl::new(socket_path)`:
@@ -948,13 +948,10 @@ SERAPIS_CROSVM_SOCKET=~/serapis/run/m0/crosvm.sock \
   cargo test -p serapis-vmm-control --features crosvm-control --test real_vm -- --ignored
 ```
 
-Expected: both calls return `Ok`, `adb shell` hangs and then recovers.
-
-Blocked: no KVM host is reachable. The M0 Linux VM lost `/dev/kvm` when Hyper-V was enabled on
-the Windows side, and the `serapis-vm` SSH host refused the connection on 2026-12-03. The test is
-written and marked ignored, so the step is one command away once a non-nested KVM host exists.
-The M0 evidence already shows the suspend and resume symbols answering on a live VM
-([M0 Linux evidence](../evidence/2026-12-01-m0-linux.md), Task 7); the balloon symbol has not
+The test passed on 2026-12-03 against a live crosvm at pin `80376d9`, inside the VirtualBox VM
+`serapis-m0-linux` with nested KVM. The host has Hyper-V off, so VirtualBox passes VT-x through
+again and `/dev/kvm` is writable. The command, the output and the `/dev/kvm` check are in
+[the VMM control evidence](../evidence/2026-12-01-m1-vmm-control.md). The balloon symbol has not
 been called against a VM yet.
 
 - [x] **Step 6: Commit**
@@ -2340,6 +2337,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 9 executed. `serapis-cli` gains a library target and `serapis-core` gains `AppError`; `dev adb` and the `--log-level`, `--no-window`, `--gpu` globals are added to match cli.md; `cargo test -p serapis-cli` joins the contract job | the plan's integration test cannot import a binary-only crate, `exit.rs` used an `AppError` that did not exist, and the surface omitted commands that cli.md lists |
 | 2026-12-03 | Task 8 executed. `tokio` is registered; the watchdog uses `tokio::time::Instant`, and the plan code block is updated; the wiring step waits for the supervisor loop | the plan used `std::time::Instant`, which a paused-clock test cannot advance, so its own tests could not pass; the step lists no artifact and there is no loop yet |
 | 2026-12-03 | Task 8 follow-up. `link`, `handshake`, and `session` are added with fake-stream tests; the token echo over `Kind::Event` is recorded as provisional until Task 7; the timer step stays open | the plan's Step 5 named no artifact, and no document specifies the handshake wire form, so it is marked provisional instead of invented as final |
+| 2026-12-03 | Task 4 step 5 passed on a live crosvm. Nested KVM works again in `serapis-m0-linux` with Hyper-V off, and the `real_vm` probe returned `ok` | the earlier block was a host configuration, not a code defect |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

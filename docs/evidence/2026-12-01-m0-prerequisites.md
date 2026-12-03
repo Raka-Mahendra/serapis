@@ -158,3 +158,4 @@ build ID only after the download finishes whole.
 | 2026-12-01 | crosvm clone dropped; candidate SHA recorded via `git ls-remote`, pin waits for the Linux host |
 | 2026-12-01 | old URL proven a dead mirror; re-clone from `crosvm/crosvm` succeeded at `80376d9`; LLVM not needed for the crosvm binary |
 | 2026-12-03 | Windows support widened to Windows 10 22H2+ or Windows 11 (ADR-0011); the measured Windows 10 machine now passes the OS prerequisite |
+| 2026-12-03 | Nested KVM works again in `serapis-m0-linux` after Hyper-V was turned off on the host; `/dev/kvm` is writable and the control probe passes ([VMM control evidence](2026-12-01-m1-vmm-control.md)) |
