@@ -122,7 +122,8 @@ mod imp {
 
         let rpc_path = args.root.join("hvc3.sock");
         let events_path = args.root.join("hvc4.sock");
-        for path in [&rpc_path, &events_path] {
+        let control_socket = args.root.join("crosvm.sock");
+        for path in [&rpc_path, &events_path, &control_socket] {
             let _ = std::fs::remove_file(path);
         }
 
@@ -159,7 +160,7 @@ mod imp {
             kernel: args.kernel.clone(),
             initrd: args.initrd.clone(),
             disk: args.disk.clone(),
-            control_socket: args.root.join("crosvm.sock"),
+            control_socket,
             serial: args.root.join("serial.log"),
             consoles,
             kernel_cmdline: format!(
@@ -192,7 +193,7 @@ mod imp {
             let (events, _) = events_listener.accept().await?;
             Ok::<_, std::io::Error>((rpc, events))
         };
-        let (mut rpc, events) = match timeout(Duration::from_secs(30), accepted).await {
+        let (mut rpc, events) = match timeout(Duration::from_secs(15), accepted).await {
             Ok(result) => result?,
             Err(_) => {
                 let _ = child.kill();
