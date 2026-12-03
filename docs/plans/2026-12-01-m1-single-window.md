@@ -1426,7 +1426,8 @@ git commit -s -m "feat(guest): add the hvc agent skeleton"
 - Create: `crates/serapis-supervisor/tests/run.rs`
 - Create: `crates/serapis-supervisor/src/bin/serapis-supervisor.rs`
 - Change: `crates/serapis-supervisor/Cargo.toml` (add `tokio`, `serapis-agent-protocol`, `serapis-core`, `serapis-vmm-control`)
-- Change: `crates/serapis-hypervisor/src/lib.rs` (`ConsoleKind` for file and Unix stream consoles)
+- Change: `crates/serapis-hypervisor/src/lib.rs` (`ConsoleKind`, `blocks`, `vsock_cid`, `no_usb`, `no_smt`)
+- Change: `crates/serapis-hypervisor/tests/spec.rs` (composite argv test)
 - Change: `crates/serapis-core/src/state.rs` (add `Event::Restart`)
 
 The watchdog uses `tokio::time::Instant`, not `std::time::Instant`. A paused-clock test can only
@@ -1603,6 +1604,11 @@ transport are wired.
 the socket is async and dropping it closes the channel. A FIFO pair was tried first and
 rejected: a cancelled `tokio::fs` read leaves a blocking task, and the runtime waits for it on
 shutdown, so the process hung after the handshake error.
+
+`LaunchSpec.blocks` is a list, so the supervisor can boot the M0 composite layout instead of one
+raw disk: pass the OS overlay and the persistent composite as two `--block` entries.
+`vsock_cid`, `no_usb`, and `no_smt` add `--vsock cid=N`, `--no-usb`, and `--no-smt`, which the
+M0 working boot also needs. The supervisor binary takes a repeatable `--block` for this.
 
 - [x] **Step 7: Commit**
 
@@ -2400,6 +2406,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | The supervisor binary and `ConsoleKind` are added; `hvc3` and `hvc4` use Unix stream sockets, `hvc3` two-way | a FIFO pair was tried first: cancelling a `tokio::fs` read left a blocking task and the runtime hung on shutdown. crosvm's `type=unix-stream` is async and closes cleanly |
 | 2026-12-03 | The supervisor ran on the guest: crosvm connected to the host-bound sockets, the handshake reported `no handshake reply after 3 attempts`, and the process exited `1` with no crosvm left | the guest agent is Task 7; this run proves the process and the transport ([evidence](../evidence/2026-12-01-m1-supervisor-transport.md)) |
 | 2026-12-03 | Task 7 executed. The agent project is written and its APK builds on the guest; the handshake answer, the `hvc4` event writer, and the base64 screenshot are added; install waits for the platform key | the plan's dispatcher ignored the handshake, the envelope's `result` is a string, and no file wrote the `hvc4` channel the supervisor waits on |
+| 2026-12-03 | The composite boot is modelled: `LaunchSpec.blocks` is a list, plus `vsock_cid`, `no_usb`, `no_smt`; the supervisor takes a repeatable `--block` | the M0 working boot passes two composite disks and vsock, not one raw disk; the single-disk launch booted recovery |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

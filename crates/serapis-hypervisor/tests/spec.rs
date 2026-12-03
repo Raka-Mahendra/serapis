@@ -30,6 +30,18 @@ fn value_after<'a>(argv: &'a [String], flag: &str) -> Option<&'a String> {
     argv.get(index + 1)
 }
 
+fn block_paths(argv: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (index, arg) in argv.iter().enumerate() {
+        if arg == "--block" {
+            if let Some(value) = argv.get(index + 1) {
+                out.push(value.trim_start_matches("path=").to_owned());
+            }
+        }
+    }
+    out
+}
+
 #[test]
 fn headless_plan_is_valid_and_has_no_vsock() {
     let spec = spec();
@@ -161,7 +173,32 @@ fn block_device_uses_block_not_the_deprecated_disk_flag() {
     assert!(!argv.iter().any(|arg| arg == "--disk"));
     assert!(!argv.iter().any(|arg| arg == "--rwdisk"));
     let block = value_after(&argv, "--block").expect("--block is present");
-    assert_eq!(block, &format!("path={}", spec.disk.display()));
+    assert_eq!(block, &format!("path={}", spec.blocks[0].display()));
+}
+
+#[test]
+fn a_composite_boot_emits_two_blocks_vsock_and_no_usb() {
+    let mut spec = spec();
+    spec.blocks = vec![
+        PathBuf::from("/tmp/run/overlay.img"),
+        PathBuf::from("/tmp/run/persistent.img"),
+    ];
+    spec.vsock_cid = Some(3);
+    spec.no_usb = true;
+    spec.no_smt = true;
+
+    let argv = spec.argv_display();
+
+    assert_eq!(
+        block_paths(&argv),
+        vec!["/tmp/run/overlay.img", "/tmp/run/persistent.img"]
+    );
+    assert_eq!(
+        value_after(&argv, "--vsock").map(String::as_str),
+        Some("cid=3")
+    );
+    assert!(argv.iter().any(|arg| arg == "--no-usb"), "{argv:?}");
+    assert!(argv.iter().any(|arg| arg == "--no-smt"), "{argv:?}");
 }
 
 #[test]

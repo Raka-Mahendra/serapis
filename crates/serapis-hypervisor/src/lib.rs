@@ -194,7 +194,15 @@ pub struct LaunchSpec {
     pub backend: Backend,
     pub kernel: PathBuf,
     pub initrd: PathBuf,
-    pub disk: PathBuf,
+    /// One `--block` per entry, in order. A direct boot passes one raw disk; a composite boot
+    /// passes the OS overlay and the persistent composite.
+    pub blocks: Vec<PathBuf>,
+    /// `--vsock cid=N` when set. Only debug and adb need it.
+    pub vsock_cid: Option<u32>,
+    /// `--no-usb`, as the M0 image needs no USB controller.
+    pub no_usb: bool,
+    /// `--no-smt`, as the M0 image runs per-core.
+    pub no_smt: bool,
     /// The control socket read by `crosvm_control` (ADR-0004).
     pub control_socket: PathBuf,
     /// The raw serial log. The only evidence left when the kernel panics before
@@ -216,7 +224,10 @@ impl LaunchSpec {
             backend,
             kernel: root.join("kernel.bin"),
             initrd: root.join("vendor_ramdisk.cpio.gz"),
-            disk: root.join("super.raw"),
+            blocks: vec![root.join("super.raw")],
+            vsock_cid: None,
+            no_usb: false,
+            no_smt: false,
             control_socket: root.join("crosvm.sock"),
             serial: root.join("serial.log"),
             consoles: REQUIRED_CHANNELS
@@ -296,7 +307,9 @@ impl LaunchSpec {
         }
 
         // `--block` and `--serial` embed the path inside a comma-separated list.
-        let embedded = std::iter::once(&self.disk)
+        let embedded = self
+            .blocks
+            .iter()
             .chain(std::iter::once(&self.serial))
             .chain(self.consoles.iter().map(|port| &port.path))
             .chain(self.consoles.iter().filter_map(|port| match &port.kind {
@@ -319,14 +332,26 @@ impl LaunchSpec {
         let mut args: Vec<OsString> = vec!["run".into()];
 
         push(&mut args, "--initrd", &self.initrd);
-        args.push("--block".into());
-        args.push(format!("path={}", self.disk.display()).into());
+        for block in &self.blocks {
+            args.push("--block".into());
+            args.push(format!("path={}", block.display()).into());
+        }
         args.push("--params".into());
         args.push(self.kernel_cmdline.clone().into());
         args.push("--mem".into());
         args.push(format!("size={}", self.memory_mb).into());
         args.push("--cpus".into());
         args.push(format!("num-cores={}", self.vcpus).into());
+        if self.no_smt {
+            args.push("--no-smt".into());
+        }
+        if self.no_usb {
+            args.push("--no-usb".into());
+        }
+        if let Some(cid) = self.vsock_cid {
+            args.push("--vsock".into());
+            args.push(format!("cid={cid}").into());
+        }
 
         let mut consoles = self.consoles.clone();
         consoles.sort_by_key(|port| port.hvc);

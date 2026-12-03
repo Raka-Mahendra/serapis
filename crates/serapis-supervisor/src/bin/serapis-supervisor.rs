@@ -42,7 +42,10 @@ mod imp {
         root: PathBuf,
         kernel: PathBuf,
         initrd: PathBuf,
-        disk: PathBuf,
+        blocks: Vec<PathBuf>,
+        vsock_cid: Option<u32>,
+        no_usb: bool,
+        no_smt: bool,
         memory_mb: u32,
         profile: String,
         token: u64,
@@ -54,7 +57,10 @@ mod imp {
             let mut root = None;
             let mut kernel = None;
             let mut initrd = None;
-            let mut disk = None;
+            let mut blocks: Vec<PathBuf> = Vec::new();
+            let mut vsock_cid = None;
+            let mut no_usb = false;
+            let mut no_smt = false;
             let mut memory_mb = 2048;
             let mut profile = "phone".to_owned();
             let mut token = None;
@@ -67,7 +73,16 @@ mod imp {
                     "--root" => root = Some(PathBuf::from(value()?)),
                     "--kernel" => kernel = Some(PathBuf::from(value()?)),
                     "--initrd" => initrd = Some(PathBuf::from(value()?)),
-                    "--disk" => disk = Some(PathBuf::from(value()?)),
+                    "--block" => blocks.push(PathBuf::from(value()?)),
+                    "--vsock-cid" => {
+                        vsock_cid = Some(
+                            value()?
+                                .parse()
+                                .map_err(|_| "--vsock-cid needs a number".to_owned())?,
+                        );
+                    }
+                    "--no-usb" => no_usb = true,
+                    "--no-smt" => no_smt = true,
                     "--mem" => {
                         memory_mb = value()?
                             .parse()
@@ -90,7 +105,14 @@ mod imp {
                 root: root.ok_or("--root is required")?,
                 kernel: kernel.ok_or("--kernel is required")?,
                 initrd: initrd.ok_or("--initrd is required")?,
-                disk: disk.ok_or("--disk is required")?,
+                blocks: if blocks.is_empty() {
+                    return Err("at least one --block is required".to_owned());
+                } else {
+                    blocks
+                },
+                vsock_cid,
+                no_usb,
+                no_smt,
                 memory_mb,
                 profile,
                 token: token.unwrap_or_else(default_token),
@@ -159,7 +181,10 @@ mod imp {
             backend: Backend::Kvm,
             kernel: args.kernel.clone(),
             initrd: args.initrd.clone(),
-            disk: args.disk.clone(),
+            blocks: args.blocks.clone(),
+            vsock_cid: args.vsock_cid,
+            no_usb: args.no_usb,
+            no_smt: args.no_smt,
             control_socket,
             serial: args.root.join("serial.log"),
             consoles,
