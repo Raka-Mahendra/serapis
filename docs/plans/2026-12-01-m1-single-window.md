@@ -2420,6 +2420,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | The composite boot is modelled: `LaunchSpec.blocks` is a list, plus `vsock_cid`, `no_usb`, `no_smt`; the supervisor takes a repeatable `--block` | the M0 working boot passes two composite disks and vsock, not one raw disk; the single-disk launch booted recovery |
 | 2026-12-03 | The supervisor wires twenty consoles, `console=true` on `hvc0`, `earlycon=true` on the raw serial, and configurable handshake timeouts | the M0 boot needs those flags and the 20-port order; the fixed 6 s handshake killed crosvm before Android booted |
 | 2026-12-03 | The 2D GPU flags (`gpu_argument`, `x_display`, `disable_sandbox`) and the sensors responder (`--sensors`) are added to the supervisor | the M0 evidence sets `sys.boot_completed` only in `MODE=2d` after the sensors responder answers on `hvc18` |
+| 2026-12-03 | The supervisor boots Android to `sys.boot_completed=1` at 355.5 s with the composite disks, 2D backend, and sensors responder | the M0 layout is reproduced; only the agent handshake is missing ([evidence](../evidence/2026-12-01-m1-supervisor-boot.md)) |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
