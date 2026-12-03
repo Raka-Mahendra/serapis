@@ -1,54 +1,54 @@
 name: Feature request
-description: Usulan fitur, atau kritik terhadap spesifikasi
+description: A feature proposal, or criticism of the specification
 title: "[proposal] "
 labels: ["proposal", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Kritik yang membatalkan rencana lebih berharga daripada usulan fitur baru.
-        Kalau Anda menemukan asumsi teknis yang salah di dokumen desain, sebutkan
-        seksi dan nomor barisnya.
+        Criticism that cancels a plan is worth more than a new feature proposal.
+        If you find a wrong technical assumption in the design document, name the
+        section and line number.
 
   - type: textarea
     id: problem
     attributes:
-      label: Masalah yang ingin diselesaikan
-      description: Jelaskan masalahnya, bukan solusinya. Apa yang tidak bisa dilakukan pengguna saat ini?
+      label: Problem to solve
+      description: Explain the problem, not the solution. What can a user not do today?
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: Usulan
+      label: Proposal
     validations:
       required: true
 
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatif yang sudah dipertimbangkan
-      description: Termasuk "tidak melakukan apa-apa" bila relevan.
+      label: Alternatives considered
+      description: Include "do nothing" when relevant.
     validations:
       required: false
 
   - type: dropdown
     id: scope
     attributes:
-      label: Apakah ini menyentuh daftar "yang tidak dibangun"?
-      description: Lihat README bagian *Yang tidak dibangun*.
+      label: Does this touch the "not built" list?
+      description: See the *Not built* section of the README.
       options:
-        - Tidak
-        - Ya — saya ingin membuka diskusi tentang mengubah daftar itu
-        - Tidak yakin
+        - No
+        - Yes, I want to open a discussion about changing that list
+        - Not sure
     validations:
       required: true
 
   - type: textarea
     id: impact
     attributes:
-      label: Dampak
-      description: Siapa yang terbantu, dan apa yang rusak bila usulan ini diabaikan?
+      label: Impact
+      description: Who benefits, and what breaks if this proposal is ignored?
     validations:
       required: false

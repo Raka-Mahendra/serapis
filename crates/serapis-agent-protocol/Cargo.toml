@@ -1,6 +1,6 @@
 [package]
 name = "serapis-agent-protocol"
-description = "Bingkai kanal kontrol hvc antara host dan Guest Agent"
+description = "Wire framing for the hvc control channel between host and Guest Agent"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

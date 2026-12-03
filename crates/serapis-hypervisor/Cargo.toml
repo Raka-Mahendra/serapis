@@ -1,6 +1,6 @@
 [package]
 name = "serapis-hypervisor"
-description = "Menyusun deskripsi peluncuran VM dan menerjemahkannya ke argumen crosvm"
+description = "Builds the VM launch description and translates it to crosvm arguments"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

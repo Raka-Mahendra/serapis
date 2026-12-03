@@ -1,63 +1,63 @@
 name: Bug report
-description: Sesuatu tidak berjalan sebagaimana didokumentasikan
+description: Something does not work as documented
 title: "[bug] "
 labels: ["bug", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Terima kasih sudah melapor.
+        Thank you for reporting.
 
-        Proyek ini masih **tahap desain** — belum ada build yang bisa dijalankan. Kalau
-        Anda ingin melaporkan masalah pada **spesifikasi** (asumsi teknis yang salah,
-        rencana yang tidak akan berhasil), gunakan formulir *Feature request* atau
-        buka Discussion.
+        This project is still in the **design stage**: there is no build to run yet. If
+        you want to report a problem with the **specification** (a wrong technical
+        assumption, a plan that cannot work), use the *Feature request* form or open a
+        Discussion.
 
   - type: textarea
     id: what-happened
     attributes:
-      label: Apa yang terjadi
-      description: Salin pesan error persis apa adanya. Jangan diparafrase.
-      placeholder: Menekan tombol Launch tidak melakukan apa pun, dan log supervisor berhenti di "vsock handshake".
+      label: What happened
+      description: Paste the error message exactly as it appears. Do not paraphrase.
+      placeholder: Pressing Launch does nothing, and the supervisor log stops at "agent handshake".
     validations:
       required: true
 
   - type: textarea
     id: expected
     attributes:
-      label: Apa yang seharusnya terjadi
+      label: What should have happened
     validations:
       required: true
 
   - type: textarea
     id: steps
     attributes:
-      label: Langkah reproduksi
-      description: Sekecil mungkin. Kalau hanya terjadi pada APK tertentu, sebutkan nama paketnya — jangan lampirkan APK-nya.
+      label: Reproduction steps
+      description: As small as possible. If it only happens with a specific APK, name the package; do not attach the APK.
       placeholder: |
-        1. Pasang build ...
-        2. Klik ...
-        3. Tunggu ...
+        1. Install build ...
+        2. Click ...
+        3. Wait ...
     validations:
       required: true
 
   - type: dropdown
     id: os
     attributes:
-      label: Sistem operasi host
+      label: Host operating system
       options:
         - Windows 10
         - Windows 11
         - Linux (Wayland)
         - Linux (X11)
-        - Lainnya
+        - Other
     validations:
       required: true
 
   - type: input
     id: gpu
     attributes:
-      label: GPU dan versi driver
+      label: GPU and driver version
       placeholder: NVIDIA RTX 3060, driver 555.42
     validations:
       required: true
@@ -65,18 +65,18 @@ body:
   - type: input
     id: version
     attributes:
-      label: Versi Serapis
-      description: Commit hash atau nomor rilis. Tulis "tidak ada" bila belum ada build.
+      label: Serapis version
+      description: Commit hash or release number. Write "none" if there is no build yet.
     validations:
       required: true
 
   - type: textarea
     id: diagnostics
     attributes:
-      label: Bundle diagnostik
+      label: Diagnostic bundle
       description: |
-        Tempel isi bundle dari tombol "Salin diagnostik", atau log supervisor dan logcat.
-        **Hapus data pribadi dan isi berkas pengguna sebelum menempel.**
+        Paste the bundle from the "Copy diagnostics" button, or the supervisor log and logcat.
+        **Remove personal data and user file contents before pasting.**
       render: text
     validations:
       required: false
@@ -84,9 +84,9 @@ body:
   - type: checkboxes
     id: confirmations
     attributes:
-      label: Konfirmasi
+      label: Confirmations
       options:
-        - label: Saya sudah mencari issue serupa sebelumnya
+        - label: I searched for a similar issue first
           required: true
-        - label: Laporan ini bukan permintaan melewati Play Integrity, DRM, atau deteksi VM
+        - label: This report is not a request to bypass Play Integrity, DRM, or VM detection
           required: true
