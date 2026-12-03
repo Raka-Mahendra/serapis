@@ -21,3 +21,6 @@ jobs:
 
       - name: Validate links, assets and encoding
         run: python -m tools.check_docs
+
+      - name: Check that the tree is English
+        run: python -m tools.i18n_audit

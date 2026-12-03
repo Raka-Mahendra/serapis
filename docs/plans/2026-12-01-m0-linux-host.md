@@ -53,8 +53,8 @@ After that:
 cargo xtask ci
 ```
 
-Expected: `fmt`, `clippy`, tests, and the documentation checks all pass. If this fails, the
-failure comes from the scaffold or the toolchain rather than M0, so fix it first.
+Expected: `fmt`, `clippy`, tests, the documentation checks, and the language check all pass. If
+this fails, the failure comes from the scaffold or the toolchain rather than M0, so fix it first.
 
 ## 4. Moving the work
 

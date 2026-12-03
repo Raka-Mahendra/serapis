@@ -11,7 +11,7 @@ cargo xtask <task>
 
   docs   check links, encoding, and line endings across the documentation
   fmt    format the whole workspace
-  ci     run the same gate as CI: fmt, clippy, test, docs
+  ci     run the same gate as CI: fmt, clippy, test, docs, language
   help   print this message";
 
 fn main() -> ExitCode {
@@ -47,22 +47,29 @@ fn exit(code: i32) -> ExitCode {
 }
 
 fn run_docs() -> ExitCode {
+    exit(python_module("tools.check_docs"))
+}
+
+/// Runs a Python module from the repository root, trying `python` then `python3`.
+///
+/// Returns the module exit code, or `3` when no interpreter is found.
+fn python_module(module: &str) -> i32 {
     // Windows installs `python`; many Linux distributions only have `python3`.
     for candidate in ["python", "python3"] {
         let status = Command::new(candidate)
-            .args(["-m", "tools.check_docs"])
+            .args(["-m", module])
             .current_dir(root())
             .status();
 
         match status {
-            Ok(status) if status.success() => return ExitCode::SUCCESS,
-            Ok(_) => return ExitCode::FAILURE,
+            Ok(status) if status.success() => return 0,
+            Ok(status) => return status.code().unwrap_or(1),
             Err(_) => continue,
         }
     }
 
-    eprintln!("python not found; install Python 3 or run tools/check_docs.py yourself");
-    ExitCode::from(3)
+    eprintln!("python not found; install Python 3 or run `python -m {module}` yourself");
+    3
 }
 
 fn run_ci() -> ExitCode {
@@ -88,7 +95,13 @@ fn run_ci() -> ExitCode {
             return ExitCode::from(code as u8);
         }
     }
-    run_docs()
+    for module in ["tools.check_docs", "tools.i18n_audit"] {
+        let code = python_module(module);
+        if code != 0 {
+            return ExitCode::from(code as u8);
+        }
+    }
+    ExitCode::SUCCESS
 }
 
 /// Returns the child process exit code; `0` means pass.

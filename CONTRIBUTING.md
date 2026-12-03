@@ -36,10 +36,11 @@ that is the best contribution you can make right now.
 
    ```bash
    python -m tools.check_docs
+   python -m tools.i18n_audit
    ```
 
-   This command checks relative links, asset presence, and SVG validity. CI runs the same
-   command, so a local failure means a CI failure.
+   The first command checks relative links, asset presence, and SVG validity. The second fails
+   when a file still contains Indonesian. Both run in CI, so a local failure means a CI failure.
 
 3. Write the commit message following [Conventional Commits](https://www.conventionalcommits.org/):
    `docs:`, `feat:`, `fix:`, `chore:`, `refactor:`.
@@ -88,7 +89,15 @@ The repository is still mostly documents, so the conventions are strict:
 Prerequisite: Python 3.12 or newer. No external dependencies.
 
 ```bash
+cargo xtask ci
+```
+
+`cargo xtask ci` runs `fmt`, `clippy`, the tests, `tools.check_docs`, and `tools.i18n_audit`.
+The last two can also be run on their own:
+
+```bash
 python -m tools.check_docs
+python -m tools.i18n_audit
 ```
 
 ## Questions

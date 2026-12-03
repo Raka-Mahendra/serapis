@@ -1916,7 +1916,7 @@ run on every PR; anything that needs a VM runs at night.
 
 | Level | Contents | Trigger | Time limit |
 |---|---|---|---|
-| L1 | `fmt`, `clippy`, `test` for crates with no VM | every PR | 10 minutes |
+| L1 | `fmt`, `clippy`, `test`, and the English check; no VM needed | every PR | 10 minutes |
 | L2 | contract tests: codec, profiles, CLI, state machine, parsing | every PR | 10 minutes |
 | L3 | real VM boot + `launchApp` + `screencap` | nightly + `vm-test` label | 30 minutes |
 
@@ -1940,6 +1940,8 @@ Add a job that runs the contract tests explicitly, so a failure names the contra
           cargo test -p serapis-cli
       - name: Documentation
         run: python -m tools.check_docs
+      - name: English
+        run: python -m tools.i18n_audit
 ```
 
 - [ ] **Step 2: Write `nightly.yml`**
@@ -2088,6 +2090,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 3 executed. The plan now shows `channel.rs`, and it tests the corrupt, truncated and valid downloads | the plan listed the `Channel` tests but not the type; only the digest failure had a test |
 | 2026-12-03 | Task 4 executed, steps 1-4 and 6. The FFI uses the verified `crosvm_client_*` names behind the `crosvm-control` feature; step 5 waits for a KVM host | the plan used `crosvm_pause_vm` and friends, which do not exist in the crosvm source, and `libcrosvm_control` is absent on a machine without the crosvm build |
 | 2026-12-03 | Task 4 step 5 now runs an ignored `tests/real_vm.rs` probe, so the only missing piece is a reachable KVM host | the step described a manual call with no artifact to run; the M0 VM is down and refused SSH |
+| 2026-12-03 | L1 and the contract job include the English check (`tools.i18n_audit`), and `cargo xtask ci` runs it | the requirement is easy to forget; a gate enforces it instead |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
