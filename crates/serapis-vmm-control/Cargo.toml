@@ -1,0 +1,19 @@
+[package]
+name = "serapis-vmm-control"
+description = "The crosvm control ABI, the only place unsafe is allowed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = "2.0"
+
+[features]
+# The C-ABI binding needs libcrosvm_control, built from the crosvm source on the
+# Linux host. It stays off by default so the workspace tests on any machine.
+crosvm-control = []

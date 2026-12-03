@@ -749,11 +749,16 @@ git commit -m "feat(provision): verify image channels and digests"
 - Create: `crates/serapis-vmm-control/src/lib.rs`
 - Create: `crates/serapis-vmm-control/tests/mock.rs`
 
-Symbol names and signatures come from `docs/reference/control-api.md`, filled in during
-M0 Task 7 from the crosvm source. The `extern` block below shows the shape; the names
-recorded in that document are the ones to use.
+Symbol names and signatures are the ones recorded in `docs/reference/control-api.md`, read from
+the crosvm source at commit `80376d9`. The `crosvm_pause_vm` names that appear in older notes
+do not exist; the real names are `crosvm_client_suspend_vm`, `crosvm_client_resume_vm` and
+`crosvm_client_balloon_vms`.
 
-- [ ] **Step 1: Write the test with a mock**
+The binding needs `libcrosvm_control`, which only exists on the Linux host, so it sits behind
+the non-default `crosvm-control` feature. The trait and the error type compile everywhere; the
+workspace tests keep running on Windows.
+
+- [x] **Step 1: Write the test with a mock**
 
 ```rust
 use serapis_vmm_control::{ControlError, VmmControl};
@@ -784,7 +789,10 @@ impl VmmControl for Fake {
 
 #[test]
 fn pause_and_resume_are_symmetric() {
-    let fake = Fake { paused: std::cell::Cell::new(false), fail: false };
+    let fake = Fake {
+        paused: std::cell::Cell::new(false),
+        fail: false,
+    };
     fake.pause().unwrap();
     assert!(fake.paused.get());
     fake.resume().unwrap();
@@ -793,26 +801,41 @@ fn pause_and_resume_are_symmetric() {
 
 #[test]
 fn a_rejected_call_names_the_operation() {
-    let fake = Fake { paused: std::cell::Cell::new(false), fail: true };
+    let fake = Fake {
+        paused: std::cell::Cell::new(false),
+        fail: true,
+    };
     assert!(fake.pause().unwrap_err().to_string().contains("pause"));
+}
+
+#[test]
+fn the_socket_path_has_one_definition() {
+    let path = serapis_vmm_control::socket_path(std::path::Path::new("/data/serapis"));
+
+    assert_eq!(path, std::path::Path::new("/data/serapis/crosvm.sock"));
 }
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+- [x] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-vmm-control
 ```
 
-- [ ] **Step 3: Write the FFI boundary**
+- [x] **Step 3: Write the FFI boundary**
 
 `crates/serapis-vmm-control/src/lib.rs`:
 
 ```rust
 //! The only place `unsafe` is allowed (M1 dependency policy §2).
+//!
+//! The C-ABI symbols are the ones recorded in `docs/reference/control-api.md`, read from the
+//! crosvm source at commit `80376d9`. They need `libcrosvm_control`, which is built from that
+//! source on the Linux host, so the binding lives behind the `crosvm-control` feature. Without
+//! the feature the crate still provides the trait and the error type, which is what the
+//! supervisor is written against, and the workspace tests on any machine.
 #![allow(unsafe_code)]
 
-use std::ffi::{CString, c_char};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, thiserror::Error)]
@@ -832,82 +855,103 @@ pub trait VmmControl {
     fn inflate(&self, bytes: u64) -> Result<(), ControlError>;
 }
 
-#[link(name = "crosvm_control")]
-unsafe extern "C" {
-    // Names taken from docs/reference/control-api.md (M0 Task 7 output).
-    fn crosvm_pause_vm(socket_path: *const c_char) -> bool;
-    fn crosvm_resume_vm(socket_path: *const c_char) -> bool;
-    fn crosvm_balloon_vm(socket_path: *const c_char, num_bytes: u64) -> bool;
-}
-
-#[derive(Debug, Clone)]
-pub struct CrosvmControl {
-    socket: PathBuf,
-}
-
-impl CrosvmControl {
-    pub fn new(socket: impl Into<PathBuf>) -> Self {
-        Self { socket: socket.into() }
-    }
-
-    fn socket_c(&self) -> Result<CString, ControlError> {
-        let text = self.socket.to_str().ok_or(ControlError::PathEncoding)?;
-        CString::new(text.as_bytes()).map_err(|_| ControlError::PathNul)
-    }
-}
-
-impl VmmControl for CrosvmControl {
-    fn pause(&self) -> Result<(), ControlError> {
-        let socket = self.socket_c()?;
-        // Safe: `socket` lives for the whole call, and crosvm_control does not keep
-        // the pointer after it returns.
-        if unsafe { crosvm_pause_vm(socket.as_ptr()) } {
-            Ok(())
-        } else {
-            Err(ControlError::Rejected("pause"))
-        }
-    }
-
-    fn resume(&self) -> Result<(), ControlError> {
-        let socket = self.socket_c()?;
-        if unsafe { crosvm_resume_vm(socket.as_ptr()) } {
-            Ok(())
-        } else {
-            Err(ControlError::Rejected("resume"))
-        }
-    }
-
-    fn inflate(&self, bytes: u64) -> Result<(), ControlError> {
-        let socket = self.socket_c()?;
-        if unsafe { crosvm_balloon_vm(socket.as_ptr(), bytes) } {
-            Ok(())
-        } else {
-            Err(ControlError::Rejected("inflate"))
-        }
-    }
-}
-
 /// The socket path the supervisor uses. One place, so there is no second source of truth.
 pub fn socket_path(data_dir: &Path) -> PathBuf {
     data_dir.join("crosvm.sock")
 }
+
+#[cfg(feature = "crosvm-control")]
+mod abi {
+    use std::ffi::{CString, c_char};
+    use std::path::PathBuf;
+
+    use super::{ControlError, VmmControl};
+
+    #[link(name = "crosvm_control")]
+    unsafe extern "C" {
+        // Names from docs/reference/control-api.md (crosvm 80376d9). `crosvm_pause_vm` and
+        // friends do not exist.
+        fn crosvm_client_suspend_vm(socket_path: *const c_char) -> bool;
+        fn crosvm_client_resume_vm(socket_path: *const c_char) -> bool;
+        fn crosvm_client_balloon_vms(socket_path: *const c_char, num_bytes: u64) -> bool;
+    }
+
+    #[derive(Debug, Clone)]
+    pub struct CrosvmControl {
+        socket: PathBuf,
+    }
+
+    impl CrosvmControl {
+        pub fn new(socket: impl Into<PathBuf>) -> Self {
+            Self {
+                socket: socket.into(),
+            }
+        }
+
+        fn socket_c(&self) -> Result<CString, ControlError> {
+            let text = self.socket.to_str().ok_or(ControlError::PathEncoding)?;
+            CString::new(text.as_bytes()).map_err(|_| ControlError::PathNul)
+        }
+    }
+
+    impl VmmControl for CrosvmControl {
+        fn pause(&self) -> Result<(), ControlError> {
+            let socket = self.socket_c()?;
+            // Safe: `socket` lives for the whole call, and crosvm_control does not keep the
+            // pointer after it returns.
+            if unsafe { crosvm_client_suspend_vm(socket.as_ptr()) } {
+                Ok(())
+            } else {
+                Err(ControlError::Rejected("pause"))
+            }
+        }
+
+        fn resume(&self) -> Result<(), ControlError> {
+            let socket = self.socket_c()?;
+            if unsafe { crosvm_client_resume_vm(socket.as_ptr()) } {
+                Ok(())
+            } else {
+                Err(ControlError::Rejected("resume"))
+            }
+        }
+
+        fn inflate(&self, bytes: u64) -> Result<(), ControlError> {
+            let socket = self.socket_c()?;
+            if unsafe { crosvm_client_balloon_vms(socket.as_ptr(), bytes) } {
+                Ok(())
+            } else {
+                Err(ControlError::Rejected("inflate"))
+            }
+        }
+    }
+}
+
+#[cfg(feature = "crosvm-control")]
+pub use abi::CrosvmControl;
 ```
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-vmm-control
 ```
 
-- [ ] **Step 5: Test against a real VM**
+- [ ] **Step 5: Test against a real VM: blocked**
 
 Start the M0 VM, then call `pause` and `resume` from a manual test that uses
-`CrosvmControl::new(socket_path)`. Expected: `adb shell` hangs and then recovers.
+`CrosvmControl::new(socket_path)` with `--features crosvm-control`. Expected: `adb shell` hangs
+and then recovers.
 
-- [ ] **Step 6: Commit**
+Blocked: there is no usable KVM host right now. The M0 Linux host lost `/dev/kvm` when Hyper-V
+was enabled on the Windows side, so this step waits for a non-nested KVM host. The M0 evidence
+already shows the suspend and resume symbols answering on a live VM
+([M0 Linux evidence](../evidence/2026-12-01-m0-linux.md), Task 7); the balloon symbol has not
+been called against a VM yet.
+
+- [x] **Step 6: Commit**
 
 ```bash
-git add crates/serapis-vmm-control
+git add Cargo.lock crates/serapis-vmm-control
 git commit -m "feat(vmm): wrap the crosvm control ABI"
 ```
 
@@ -2034,6 +2078,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | The Windows v1.5 scope includes Windows 10 22H2+ as well as Windows 11 | the only measured Windows host is Windows 10 build 19045, so it is a valid target instead of an exception |
 | 2026-12-03 | Task 2 executed. The transition tests send `ProvisionStart` before `Provisioned`, and the property states both entries into `Ready` | the tests as written stayed in `Unprovisioned`, and the property asserted `Ready` for a `BootCompleted` that the table ignores |
 | 2026-12-03 | Task 3 executed. The plan now shows `channel.rs`, and it tests the corrupt, truncated and valid downloads | the plan listed the `Channel` tests but not the type; only the digest failure had a test |
+| 2026-12-03 | Task 4 executed, steps 1-4 and 6. The FFI uses the verified `crosvm_client_*` names behind the `crosvm-control` feature; step 5 waits for a KVM host | the plan used `crosvm_pause_vm` and friends, which do not exist in the crosvm source, and `libcrosvm_control` is absent on a machine without the crosvm build |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

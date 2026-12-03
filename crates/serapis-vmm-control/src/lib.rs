@@ -1,0 +1,101 @@
+//! The only place `unsafe` is allowed (M1 dependency policy §2).
+//!
+//! The C-ABI symbols are the ones recorded in `docs/reference/control-api.md`, read from the
+//! crosvm source at commit `80376d9`. They need `libcrosvm_control`, which is built from that
+//! source on the Linux host, so the binding lives behind the `crosvm-control` feature. Without
+//! the feature the crate still provides the trait and the error type, which is what the
+//! supervisor is written against, and the workspace tests on any machine.
+#![allow(unsafe_code)]
+
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, thiserror::Error)]
+pub enum ControlError {
+    #[error("crosvm rejected the {0} operation")]
+    Rejected(&'static str),
+    #[error("the socket path contains a NUL byte")]
+    PathNul,
+    #[error("the socket path is not UTF-8")]
+    PathEncoding,
+}
+
+pub trait VmmControl {
+    fn pause(&self) -> Result<(), ControlError>;
+    fn resume(&self) -> Result<(), ControlError>;
+    /// Adds guest memory without a reboot; `bytes` is in bytes.
+    fn inflate(&self, bytes: u64) -> Result<(), ControlError>;
+}
+
+/// The socket path the supervisor uses. One place, so there is no second source of truth.
+pub fn socket_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("crosvm.sock")
+}
+
+#[cfg(feature = "crosvm-control")]
+mod abi {
+    use std::ffi::{CString, c_char};
+    use std::path::PathBuf;
+
+    use super::{ControlError, VmmControl};
+
+    #[link(name = "crosvm_control")]
+    unsafe extern "C" {
+        // Names from docs/reference/control-api.md (crosvm 80376d9). `crosvm_pause_vm` and
+        // friends do not exist.
+        fn crosvm_client_suspend_vm(socket_path: *const c_char) -> bool;
+        fn crosvm_client_resume_vm(socket_path: *const c_char) -> bool;
+        fn crosvm_client_balloon_vms(socket_path: *const c_char, num_bytes: u64) -> bool;
+    }
+
+    #[derive(Debug, Clone)]
+    pub struct CrosvmControl {
+        socket: PathBuf,
+    }
+
+    impl CrosvmControl {
+        pub fn new(socket: impl Into<PathBuf>) -> Self {
+            Self {
+                socket: socket.into(),
+            }
+        }
+
+        fn socket_c(&self) -> Result<CString, ControlError> {
+            let text = self.socket.to_str().ok_or(ControlError::PathEncoding)?;
+            CString::new(text.as_bytes()).map_err(|_| ControlError::PathNul)
+        }
+    }
+
+    impl VmmControl for CrosvmControl {
+        fn pause(&self) -> Result<(), ControlError> {
+            let socket = self.socket_c()?;
+            // Safe: `socket` lives for the whole call, and crosvm_control does not keep the
+            // pointer after it returns.
+            if unsafe { crosvm_client_suspend_vm(socket.as_ptr()) } {
+                Ok(())
+            } else {
+                Err(ControlError::Rejected("pause"))
+            }
+        }
+
+        fn resume(&self) -> Result<(), ControlError> {
+            let socket = self.socket_c()?;
+            if unsafe { crosvm_client_resume_vm(socket.as_ptr()) } {
+                Ok(())
+            } else {
+                Err(ControlError::Rejected("resume"))
+            }
+        }
+
+        fn inflate(&self, bytes: u64) -> Result<(), ControlError> {
+            let socket = self.socket_c()?;
+            if unsafe { crosvm_client_balloon_vms(socket.as_ptr(), bytes) } {
+                Ok(())
+            } else {
+                Err(ControlError::Rejected("inflate"))
+            }
+        }
+    }
+}
+
+#[cfg(feature = "crosvm-control")]
+pub use abi::CrosvmControl;
