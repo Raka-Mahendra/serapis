@@ -1967,7 +1967,12 @@ git commit -m "feat(supervisor): manage the adb developer bridge"
 **Files:**
 - Change: `.github/workflows/ci.yml`
 - Create: `.github/workflows/nightly.yml`
-- Create: `docs/evidence/README.md` (if it does not exist yet)
+- Change: `xtask/src/main.rs`
+- Create: `docs/evidence/2026-12-01-m1-ci.md`
+- `docs/evidence/README.md` already exists, so it is not recreated
+
+Two steps wait for Task 9: the `contract` job lists `serapis-cli`, and `vm-test` runs the
+`serapis` CLI. Both are written, with the crate line left out until it exists.
 
 Three levels, per §5 of the design document. Anything that runs without a hypervisor has to
 run on every PR; anything that needs a VM runs at night.
@@ -1978,7 +1983,7 @@ run on every PR; anything that needs a VM runs at night.
 | L2 | contract tests: codec, profiles, CLI, state machine, parsing | every PR | 10 minutes |
 | L3 | real VM boot + `launchApp` + `screencap` | nightly + `vm-test` label | 30 minutes |
 
-- [ ] **Step 1: Add the contract job to `ci.yml`**
+- [x] **Step 1: Add the contract job to `ci.yml`**
 
 Add a job that runs the contract tests explicitly, so a failure names the contract that broke:
 
@@ -1988,21 +1993,34 @@ Add a job that runs the contract tests explicitly, so a failure names the contra
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup show
+
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup show
+
       - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Protocol and profile contract
         run: |
           cargo test -p serapis-agent-protocol
           cargo test -p serapis-core
           cargo test -p serapis-provision
-          cargo test -p serapis-cli
+          # `serapis-cli` joins this list when Task 9 creates the crate.
+
       - name: Documentation
         run: python -m tools.check_docs
+
       - name: English
         run: python -m tools.i18n_audit
 ```
 
-- [ ] **Step 2: Write `nightly.yml`**
+`actions/setup-python` is added because the job runs the two Python checkers and
+`ubuntu-latest` does not guarantee a `python` on `PATH`.
+
+- [x] **Step 2: Write `nightly.yml`**
 
 ```yaml
 name: nightly
@@ -2037,24 +2055,38 @@ jobs:
 The `self-hosted` runner with the `kvm` label is deliberate: GitHub-hosted runners have no
 `/dev/kvm`, and a test that never runs is worse than no test.
 
-- [ ] **Step 3: Add `xtask vm-test`**
+- [x] **Step 3: Add `xtask vm-test`**
 
-`xtask/src/main.rs` gets a subcommand that runs: `serapis init --json`,
-`serapis session start --json`, `serapis app launch org.example --json`,
-`serapis app shot org.example --output run/evidence/shot.png`. Each step writes JSON into
-`run/evidence/`. This test does not use raw `screencap`, so the CLI path gets exercised too.
+`xtask/src/main.rs` gets a `vm-test` subcommand. It runs four CLI steps through
+`cargo run -p serapis-cli --`, each with `--json`, and writes stdout to `run/evidence/`:
 
-- [ ] **Step 4: Prove the PR goes red when a contract changes**
+| File | Command |
+|---|---|
+| `init.json` | `serapis init --json` |
+| `session-start.json` | `serapis session start --json` |
+| `app-launch.json` | `serapis app launch org.example --json` |
+| `app-shot.json` | `serapis app shot org.example --json --output run/evidence/shot.png` |
 
-Temporarily rename a method in `Method` (say `LaunchApp` to `LaunchAppX`), run the PR, check
-that the `contract` job goes red, then revert. Record the link to that red run in
-`docs/evidence/2026-12-01-m1-ci.md`.
+The output is written even when a step fails, so the evidence shows what went wrong. The runner
+is `cargo run -p serapis-cli` rather than a bare `serapis`, so the nightly job does not depend on
+the binary being on `PATH`. `--json` is added to the `app shot` step so every step writes JSON;
+the plan listed only the image for that step.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 4: Prove the PR goes red when a contract changes: local control done, hosted run blocked**
+
+Renaming `Method::LaunchApp` to `Method::LaunchAppX` makes `cargo test -p serapis-agent-protocol`
+fail with `E0599`, exit `101`; the rename is then reverted. That local control is recorded in
+[the M1 CI evidence](../evidence/2026-12-01-m1-ci.md) §3.
+
+The hosted red run waits for Task 9: the new `contract` job lists `serapis-cli`, so a hosted run
+today would fail for the wrong reason. After Task 9, open a pull request with the rename and
+paste the run URL into the evidence file.
+
+- [x] **Step 5: Commit**
 
 ```bash
-git add .github/workflows xtask crates docs/evidence
-git commit -m "ci: split contract tests from nightly VM tests"
+git add .github/workflows nightly.yml xtask/src/main.rs docs/evidence/2026-12-01-m1-ci.md
+git commit -s -m "ci: split contract tests from nightly VM tests"
 ```
 
 ---
@@ -2151,6 +2183,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | L1 and the contract job include the English check (`tools.i18n_audit`), and `cargo xtask ci` runs it | the requirement is easy to forget; a gate enforces it instead |
 | 2026-12-03 | Task 5 executed. `serapis-hypervisor` added to the crate map as the supervisor's launch-spec dependency | the crate was missing from the map although `command(&LaunchSpec, ...)` needs it; the two unit tests pass, the `< 2 s` dead-VM gate still needs a VM |
 | 2026-12-03 | Task 6 executed. `thiserror` added to `serapis-agent-protocol`; the Files list and the code block updated | the plan listed only `serde` and `serde_json`, but `RpcError` uses `#[derive(thiserror::Error)]` and the crate had no dependencies |
+| 2026-12-03 | Task 13 partly executed. The `contract` job and `nightly.yml` are added and `vm-test` is written; `setup-python` is added to the job; the `serapis-cli` line and the hosted red run wait for Task 9 | the plan's job ran the Python checkers without setting Python up, and listed a crate that Task 9 has not created |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

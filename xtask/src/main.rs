@@ -12,6 +12,7 @@ cargo xtask <task>
   docs   check links, encoding, and line endings across the documentation
   fmt    format the whole workspace
   ci     run the same gate as CI: fmt, clippy, test, docs, language
+  vm-test  run the CLI acceptance steps against a booted VM (needs a KVM host)
   help   print this message";
 
 fn main() -> ExitCode {
@@ -20,6 +21,7 @@ fn main() -> ExitCode {
         "docs" => run_docs(),
         "fmt" => exit(run("cargo", &["fmt", "--all"])),
         "ci" => run_ci(),
+        "vm-test" => run_vm_test(),
         "help" | "--help" | "-h" => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -101,6 +103,65 @@ fn run_ci() -> ExitCode {
             return ExitCode::from(code as u8);
         }
     }
+    ExitCode::SUCCESS
+}
+
+/// The L3 acceptance steps of Task 13. It needs a booted VM and the `serapis-cli` binary;
+/// it runs each CLI command with `--json` and writes the output into `run/evidence/`.
+fn run_vm_test() -> ExitCode {
+    let evidence = root().join("run").join("evidence");
+    if let Err(error) = std::fs::create_dir_all(&evidence) {
+        eprintln!("cannot create {}: {error}", evidence.display());
+        return ExitCode::from(3);
+    }
+
+    let steps: [(&str, &[&str]); 4] = [
+        ("init.json", &["init", "--json"]),
+        ("session-start.json", &["session", "start", "--json"]),
+        (
+            "app-launch.json",
+            &["app", "launch", "org.example", "--json"],
+        ),
+        (
+            "app-shot.json",
+            &[
+                "app",
+                "shot",
+                "org.example",
+                "--json",
+                "--output",
+                "run/evidence/shot.png",
+            ],
+        ),
+    ];
+
+    for (file, args) in steps {
+        println!("$ serapis {}", args.join(" "));
+        let output = match Command::new("cargo")
+            .args(["run", "--quiet", "-p", "serapis-cli", "--"])
+            .args(args)
+            .current_dir(root())
+            .output()
+        {
+            Ok(output) => output,
+            Err(error) => {
+                eprintln!("failed to run serapis {}: {error}", args.join(" "));
+                return ExitCode::from(3);
+            }
+        };
+
+        // Write the output even on failure, so the evidence shows what went wrong.
+        if let Err(error) = std::fs::write(evidence.join(file), &output.stdout) {
+            eprintln!("cannot write {file}: {error}");
+            return ExitCode::from(3);
+        }
+        if !output.status.success() {
+            eprintln!("serapis {} exited with {}", args.join(" "), output.status);
+            eprint!("{}", String::from_utf8_lossy(&output.stderr));
+            return ExitCode::from(1);
+        }
+    }
+
     ExitCode::SUCCESS
 }
 

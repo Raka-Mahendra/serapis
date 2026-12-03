@@ -44,3 +44,31 @@ jobs:
 
       - name: Test
         run: cargo test --workspace
+
+  contract:
+    name: contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Protocol and profile contract
+        run: |
+          cargo test -p serapis-agent-protocol
+          cargo test -p serapis-core
+          cargo test -p serapis-provision
+          # `serapis-cli` joins this list when Task 9 creates the crate.
+
+      - name: Documentation
+        run: python -m tools.check_docs
+
+      - name: English
+        run: python -m tools.i18n_audit
