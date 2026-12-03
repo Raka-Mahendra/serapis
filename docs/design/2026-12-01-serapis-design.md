@@ -3,7 +3,7 @@
 **Android Compatibility Layer for Windows and Linux**. Technical design
 
 **Date:** 2026-12-01
-**Status:** Draft v0.7. Sections 1-4 complete; project decisions settled (§9.9, §9.10); control channel and snapshot revised after the prior art research ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); five technical questions closed (§7.1); M0-M5 execution plans available in [docs/plans/](../plans/) with gates written before the measurements. M0 returned **fail** on boot time, gfxstream fps and Windows, while the Linux direct kernel boot, `boot_completed` and the sensors host service are proven ([M0 verdict](../evidence/2026-12-01-m0-decision.md)); v1 stays Linux first
+**Status:** Draft v0.8. Sections 1-4 complete; project decisions settled (§9.9, §9.10); control channel and snapshot revised after the prior art research ([ADR-0004](../adr/0004-hvc-control-channel.md), [ADR-0005](../adr/0005-snapshot-as-separate-mode.md)); five technical questions closed (§7.1); M0-M5 execution plans available in [docs/plans/](../plans/) with gates written before the measurements. M0 returned **fail** on boot time, gfxstream fps and Windows, while the Linux direct kernel boot, `boot_completed` and the sensors host service are proven ([M0 verdict](../evidence/2026-12-01-m0-decision.md)); v1 stays Linux first, M1 is Linux x64 only and Windows moves to v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md))
 **Chosen approach:** C, one lightweight VM for both operating systems
 **Logo:** `assets/brand/serapis-lockup.svg` · `assets/brand/serapis-symbol.svg` (white + `#3DDC84`, designed for a dark background)
 
@@ -119,7 +119,7 @@ comes first. No milestone is "building infrastructure".
 | M | Name | Duration | Evidence |
 |---|---|---|---|
 | M0 | Feasibility spike | 1-2 wks | Android home screen shows in a host window |
-| M1 | Single-window MVP | 8-10 wks | APK → install → run → audio → close, on both OSes |
+| M1 | Single-window MVP | 8-10 wks | APK → install → run → audio → close, on Linux x64; Windows is v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md)) |
 | M2 | Google layer (optional) | 2-3 wks | Play Store can install one app |
 | M3 | Per-app windows | 6-8 wks | 3 apps = 3 native windows, snappable |
 | M4 | Linux container backend | 4 wks | same app, lower CPU overhead |
@@ -155,8 +155,8 @@ The two most fragile assumptions have to be killed before production code.
 
 Scope: Shell (list + APK install), supervisor lifecycle, one host window, mouse/keyboard →
 touch mapping, audio with `--virtio-snd`, two-way clipboard, file picker (`virtio-fs` on
-Linux; Windows waits on an alternative transfer mechanism because `--shared-dir` is
-Linux/Android only), device profiles, and the CLI/API contract.
+Linux; the Windows transfer mechanism moves to v1.5, because `--shared-dir` is Linux/Android
+only), device profiles, and the CLI/API contract.
 
 Three contracts are settled **before** any M1 code is written, because all three are
 expensive to change:
@@ -177,8 +177,8 @@ one CLI command for install + launch + screenshot. Without this, developers stil
 close the window, open Android Studio, and use the emulator, which means Serapis goes unused.
 
 **Definition of done (all required):**
-- Install an APK from the host file manager → it appears → click → it runs, on Windows 11 x64
-  and Linux x64.
+- Install an APK from the host file manager → it appears → click → it runs, on Linux x64. The
+  Windows 11 x64 column moves to v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md)).
 - Cold boot to the first screen < 15 seconds; idle RAM < 3 GB.
 - One open-source app and one commercial non-Play app (e.g. the Telegram APK from the
   official site) displays correctly and can be interacted with.
@@ -225,7 +225,7 @@ Shell → Supervisor.start(profile, mode)
   │    │     yes → crosvm run(--restore=<dir>) → READY
   │    │     no  → snapshot discarded, falls back to cold boot
   ▼
-  cold boot: crosvm run(kernel, image, --gpu backend=gfxstream, hvc0..hvc4)
+  cold boot: crosvm run(kernel, image, --gpu backend=gfxstream, hvc0..hvc19)
              → agent handshake on hvc3 (< 2 s, max 3 attempts)
              → wait for the boot_completed event on hvc4
              → READY
@@ -808,3 +808,4 @@ server.
 | 2026-12-01 | **v0.5:** prior art research on nine projects; control channel moves to `hvc` (ADR-0004); snapshot becomes a separate mode (ADR-0005); cli/API/boot property/profile contracts settled; R14-R17 |
 | 2026-12-01 | **v0.6:** §7.1 closed: Windows audio verified (`win_audio`, Core Audio, capture present), redistribution of AOSP CI artifacts declared forbidden on the basis of the kernel GPL, snapshot size derived rather than quoted, latency still a hypothesis; r8brain added to the license matrix §9.1 |
 | 2026-12-01 | **v0.7:** M0-M5 execution plans written in `docs/plans/` (M0/M1 detailed, M2-M5 outline); the shell uses egui ([ADR-0006](../adr/0006-shell-egui.md)); guest window ownership decided in M1 ([ADR-0007](../adr/0007-window-ownership.md)); workspace skeleton and basic CI added |
+| 2026-12-03 | **v0.8:** M0 returned fail on boot time, gfxstream fps and Windows. M1 is Linux x64 only and Windows is v1.5 ([ADR-0011](../adr/0011-m1-scope-after-m0.md)); the console layout is twenty ports ([ADR-0010](../adr/0010-console-port-layout.md)) |

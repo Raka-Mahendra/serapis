@@ -8,17 +8,19 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-  <img alt="Status: M0 in progress" src="https://img.shields.io/badge/status-M0%20in%20progress-blueviolet">
+  <img alt="Status: M1 Linux x64" src="https://img.shields.io/badge/status-M1%20Linux%20x64-blueviolet">
   <img alt="Platforms: Windows, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey">
 </p>
 
 <p align="center">Runs Android apps as native windows on Windows 11 and Linux x64, from one codebase.</p>
 
 > [!IMPORTANT]
-> **Project stage: M0 in progress.** The specification and the reference contracts are
-> written, and the Rust workspace builds, but no user-facing application runs yet. M0 is a
-> feasibility spike and it can still cancel the graphics assumptions on Windows. Task
-> status and open gates are tracked in [docs/plans/](docs/plans/).
+> **Project stage: M1 on Linux x64.** The specification and the reference contracts are
+> written, and the Rust workspace builds, but no user-facing application runs yet. M0 returned
+> fail on boot time, gfxstream fps and Windows, while the direct kernel boot, dm-verity and the
+> sensors service work ([M0 verdict](docs/evidence/2026-12-01-m0-decision.md)). M1 is Linux x64
+> only; Windows 11 x64 is v1.5 ([ADR-0011](docs/adr/0011-m1-scope-after-m0.md)). Task status and
+> open gates are tracked in [docs/plans/](docs/plans/).
 
 ## Contents
 
@@ -90,7 +92,7 @@ is the integration layer: windows, input, audio, files, network, and lifecycle m
 | **Guest Agent** | a system app inside AOSP; launch, resize, clipboard, intents |
 | **gfxstream** | renders the guest straight to the host GPU, with no video encode |
 | **virtio-fs / snd / input / NAT** | files (`virtio-fs`, Linux only on the pinned crosvm), audio (`--virtio-snd`), input, network (decided in M0) |
-| **hvc0-hvc4** | virtio-console channels: kernel log, logcat, RPC, events |
+| **hvc0-hvc4** | virtio-console channels: kernel log, logcat, RPC, events (twenty ports in total, [ADR-0010](docs/adr/0010-console-port-layout.md)) |
 
 The control channel uses a multiplexed virtio-console rather than vsock. vsock in crosvm
 assumes `/dev/vhost-vsock` on the host, and Windows does not have it
@@ -119,7 +121,7 @@ The full design, including the state machine and data flow, is in the
 | M | Name | Evidence |
 |---|---|---|
 | **M0** | Feasibility spike | the Android home screen appears in a host window |
-| **M1** | Single-window MVP | APK → install → run → audio → close, on both OSes |
+| **M1** | Single-window MVP | APK → install → run → audio → close, on Linux x64; Windows is v1.5 |
 | **M2** | Google layer (optional) | the Play Store can install one app |
 | **M3** | Per-app windows | 3 apps = 3 native windows, snappable |
 | **M4** | Container backend on Linux | the same apps, lower CPU overhead |
@@ -130,8 +132,9 @@ because developers test their own APK and do not need the Play Store.
 
 M0 has **kill criteria** fixed in advance: if crosvm/WHPX cannot boot within five working
 days, the Windows backend moves to QEMU; if gfxstream cannot be embedded, v1 ships
-Linux-only. Those decisions are made before emotions get involved, and the detail is in
-[design §2](docs/design/2026-12-01-serapis-design.md).
+Linux-only. M0 applied the second criterion: Windows moves to v1.5. The detail is in
+[design §2](docs/design/2026-12-01-serapis-design.md) and
+[ADR-0011](docs/adr/0011-m1-scope-after-m0.md).
 
 Runnable plans live in [docs/plans/](docs/plans/). M0 and M1 are written down to the
 command, and M2-M5 are outlines with gates fixed in advance.

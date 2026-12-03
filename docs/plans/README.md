@@ -19,8 +19,8 @@ gives the steps, the files they touch, and how each step is tested.
 
 | Milestone | File | Status | Can start |
 |---|---|---|---|
-| M0 | [2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md) | **Failed: boot 293 s, gfxstream presents no updates, Windows unbuilt; the direct boot, dm-verity and the sensors host service work** | see the [M0 verdict](../evidence/2026-12-01-m0-decision.md) |
-| M1 | [2026-12-01-m1-single-window.md](2026-12-01-m1-single-window.md) | **Detailed** | after the M0 gate |
+| M0 | [2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md) | **Failed: boot 293 s, gfxstream presents no updates, Windows reaches the framework but not `boot_completed`; the direct boot, dm-verity, the sensors service and the twenty-port console layout work** | see the [M0 verdict](../evidence/2026-12-01-m0-decision.md) |
+| M1 | [2026-12-01-m1-single-window.md](2026-12-01-m1-single-window.md) | **Detailed, entry conditions settled** | yes for tasks 1-3, 6, 9, 13; task 7 can start, its proof needs a KVM host ([ADR-0011](../adr/0011-m1-scope-after-m0.md)) |
 | M2 | [2026-12-01-m2-google-layer.md](2026-12-01-m2-google-layer.md) | Outline | after M5 or a real request |
 | M3 | [2026-12-01-m3-per-app-windows.md](2026-12-01-m3-per-app-windows.md) | Outline plus prototype | after M1 stabilises |
 | M4 | [2026-12-01-m4-container-backend.md](2026-12-01-m4-container-backend.md) | Outline | after M3 |
@@ -46,16 +46,23 @@ M0 is a decision gate. Three decisions come out of it:
 The gates were written before the measurements so the numbers could not be adjusted once
 they were visible.
 
+The 2026-12-03 result applies those rules. The Windows backend is deferred to v1.5, so M1 is
+Linux x64 only ([ADR-0011](../adr/0011-m1-scope-after-m0.md)). The boot, fps and latency gates
+are re-measured on a non-nested KVM host with a GPU before M1 closes; the nested numbers stay in
+the M0 record. The twenty-port console layout is [ADR-0010](../adr/0010-console-port-layout.md).
+
 ## Start here
 
-The §0 checks for Linux already pass with conditions on the local VirtualBox VM
-`serapis-m0-linux` (`/dev/kvm` active, `preflight-linux.sh` and `cargo xtask ci` exit `0`,
-with the limits of `--mem 2048` and no Vulkan passthrough for Task 8). Task 1 (Linux crosvm
-build and CLI verification) is complete ([Linux evidence](../evidence/2026-12-01-m0-linux.md)).
+The §0 checks for Linux passed during M0 on the local VirtualBox VM `serapis-m0-linux`
+(`preflight-linux.sh` and `cargo xtask ci` exit `0`, with the limits of `--mem 2048` and no
+Vulkan passthrough for Task 8). The VM lost `/dev/kvm` after Hyper-V was enabled, so M1 needs a
+non-nested host. Task 1 (Linux crosvm build and CLI verification) is complete
+([Linux evidence](../evidence/2026-12-01-m0-linux.md)).
 
-On Windows, WHPX is not active yet and is waiting for an Administrator elevation
-([prerequisite evidence](../evidence/2026-12-01-m0-prerequisites.md) and
-[Windows evidence](../evidence/2026-12-01-m0-windows.md)), so Tasks 10-11 have not started.
+On Windows, WHPX is active and the pinned binary boots the guest to the framework, but
+`sys.boot_completed` is not reached and gfxstream is not built. Windows is v1.5
+([ADR-0011](../adr/0011-m1-scope-after-m0.md)); the measurements stay in the
+[Windows evidence](../evidence/2026-12-01-m0-windows.md).
 
 For the Linux host, the [M0 host guide](2026-12-01-m0-linux-host.md) lists the machine
 requirements, the host options, and the bootstrap steps; `tools/m0/preflight-linux.sh`
@@ -63,8 +70,9 @@ checks all of them without changing the system.
 
 After that, the first steps:
 
-1. Recheck the §0 prerequisite tables of the M0 plan on the Linux and Windows machines. Do
-   not continue if `/dev/kvm` or Windows Hypervisor Platform is not active.
+1. Recheck the §0 prerequisite tables of the M0 plan on the Linux host. Do not continue if
+   `/dev/kvm` is missing. The current VM lost it after Hyper-V was enabled; M1 needs a
+   non-nested host with a GPU. Windows Hypervisor Platform is checked in v1.5, not in M1.
 2. Download `cvd-host_package.tar.gz` and the `aosp_cf_x86_64_phone-userdebug` image from
    <https://ci.android.com>, then record the build ID. This image is for local development
    only.

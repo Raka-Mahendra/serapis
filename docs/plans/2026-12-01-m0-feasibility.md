@@ -11,9 +11,10 @@ five separate devices in the guest.
 
 **Architecture:** crosvm runs the GKI kernel + AOSP 15 x86_64 image. The host controls the VM
 through `crosvm_control` (C-ABI), the guest is controlled through `hvc3`. The `adb` path to the
-guest (**Task 4 blocked** as of 2026-12-01) waits for an ADR on the network mechanism because
-`--net slirp` does not exist in pin `80376d9`. There is no vsock
-([ADR-0004](../../docs/adr/0004-hvc-control-channel.md)).
+guest (Task 4 was blocked on 2026-12-01) waited for an ADR on the network mechanism because
+`--net slirp` does not exist in pin `80376d9`; [ADR-0008](../../docs/adr/0008-network-mechanism.md)
+now accepts the Linux path, and the M0 measurement used vsock. There is no vsock on the product
+path ([ADR-0004](../../docs/adr/0004-hvc-control-channel.md)).
 
 **Tech stack:** Rust 1.100 (`rust-toolchain.toml`), crosvm (pinned), AOSP 15 image
 `aosp_cf_x86_64_phone`, `adb` platform-tools, Python 3 for the probe.
@@ -339,13 +340,14 @@ git commit -m "docs(m0): record the Linux baseline and argv diff"
 
 ---
 
-### Task 4: `adb` from the host (blocked, waiting on the network decision)
+### Task 4: `adb` from the host (measured over vsock; product path in ADR-0008)
 
 This is a gate that was not in the original plan: without `adb` reachable from the host, the M1
 developer bridge (ADR-0003) cannot be built. Better to fail here.
 
-**Status: blocked since 2026-12-01.** The old plan assumed `--net slirp`, and that assumption is
-wrong on pin `80376d9`:
+**Status: closed for M0 by the vsock measurement; the product path is accepted in ADR-0008 for
+Linux and deferred for Windows in ADR-0011.** The old plan assumed `--net slirp`, and that
+assumption is wrong on pin `80376d9`:
 
 | Finding | Evidence |
 |---|---|
@@ -991,6 +993,7 @@ git commit -m "docs(m0): record the feasibility verdict"
 | 2026-12-01 | Task 1 uses the Windows `run --help` output; Task 4 is marked blocked; the flag spelling in §3 Step 2 is corrected | `--kernel`, `--disk`, `--virtio-console`, `--net slirp`, and `--gpu gfxstream` do not exist or are rejected; crosvm's built-in slirp is Windows only |
 | 2026-12-01 | `--adb-port` removed from Tasks 8/11; the Windows LLVM requirement is marked optional for the basic binary; note on the Task 4 dependency | `--adb-port` is not implemented while Task 4 is blocked; `crosvm.exe` already builds without LLVM |
 | 2026-12-01 | §0.3 artifact source updated to the `aosp-android-latest-release` branch (`aosp_cf_x86_64_only_phone-userdebug`); note on `--memory_mb=2048` / `--mem 2048` for the 4 GB VM | `ci.android.com` returns `targets: null` on `aosp-main` as of 2026-12-01; the `serapis-m0-linux` VM has 3.8 GiB of RAM |
+| 2026-12-03 | Closeout points to ADR-0010 (twenty console ports) and ADR-0011 (M1 is Linux only, Windows is v1.5); the Windows task results stay `fail` | the 2026-12-03 Windows boots and the twenty-port sensors requirement changed the entry conditions for M1 without changing a gate number |
 
 This plan changes only for the reasons written in the table above. A gate change requires an ADR,
 not a revision of the table.

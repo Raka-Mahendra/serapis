@@ -1,11 +1,11 @@
 # Plan M1: single-window MVP
 
-> **For the implementer:** M1 starts only after the M0 gate passes. If M0 decides that
-> Windows moves to QEMU, or that v1 stays Linux only, revise this plan first and do not run
-> it as written.
+> **For the implementer:** M1 is Linux x64 only. Windows 11 x64 is v1.5
+> ([ADR-0011](../adr/0011-m1-scope-after-m0.md)). Read §0 before any task; the VM tasks wait
+> for a non-nested KVM host with a GPU.
 
 **Goal:** an APK installs from the host, shows up in the list, runs, makes sound, and closes,
-in one window, on Windows 11 x64 and Linux x64.
+in one window, on Linux x64. Windows 11 x64 follows in v1.5.
 
 **Architecture:** Shell (`eframe`) ↔ Supervisor (tokio) ↔ crosvm. Two control planes:
 `crosvm_control` for the VMM, `hvc3` for the Guest Agent. No vsock.
@@ -21,11 +21,12 @@ the crosvm build from M0.
 
 | Item | Requirement |
 |---|---|
-| M0 gate | `docs/evidence/2026-12-01-m0-decision.md` states that Windows v1 passes |
-| `hvc` channels | five channels, or one channel with a stream id (see the M0 findings) |
-| v1 networking | the networking mechanism ADR from M0 Task 4 is settled (it replaces the `--net slirp` assumption) |
-| Windows file sharing | either an alternative mechanism is decided, or `--shared-dir` is handled on both OSes (on pin `80376d9`, `--shared-dir` is `cfg(android, linux)` only) |
-| crosvm binary | verified booting on both OSes, commit recorded in `docs/reference/crosvm-flags.md` |
+| M0 gate | M1 is Linux x64 only ([ADR-0011](../adr/0011-m1-scope-after-m0.md)); the Windows backend is v1.5 |
+| Measurement host | non-nested KVM host with a GPU exposed to the guest, at least 8 vCPU and 8 GB for the guest |
+| `hvc` channels | twenty virtio-console ports ([ADR-0010](../adr/0010-console-port-layout.md)); `hvc0` to `hvc4` keep their ADR-0004 roles, and M1 wires `hvc1`, `hvc3` and `hvc4` |
+| v1 networking | ADR-0008 accepted for the Linux `tap-fd` path (`unshare -Urn` + `slirp4netns`); the Windows net path is deferred |
+| Windows file sharing | n/a in M1; it returns with v1.5 |
+| crosvm binary | verified booting on Linux at pin `80376d9`; the WHPX attempt is recorded and deferred |
 | Image | one local image that boots, build ID recorded in the M0 evidence file |
 
 ---
@@ -1841,7 +1842,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | Audio | the 10-second clip plays whole | host loopback recording |
 | Input | p95 input→frame ≤ 100 ms | `tools/m0/latency.py` + host measurement |
 | Stability | 2 hours of use with no forced restart | supervisor log, restart count |
-| Two OSes | both columns of the acceptance table are filled in | acceptance file |
+| Linux acceptance | every other row holds on Linux x64; the Windows column is deferred to v1.5 | acceptance file plus the ADR-0011 record |
 
 ## 6. Plan revision history
 
@@ -1849,6 +1850,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 |---|---|---|
 | 2026-12-01 | Initial version | written alongside the workspace scaffold |
 | 2026-12-01 | Prerequisites + Tasks 11 and 12 aligned with the crosvm pin `80376d9` findings (`--virtio-snd`, `--shared-dir` Linux only, no `--net slirp`) | output of `run --help` on Windows and parser tests on the pinned binary |
+| 2026-12-03 | M1 is Linux x64 only; prerequisites, measurement host and the two-OS exit row follow ADR-0011 and ADR-0010 | M0 returned fail on boot time, gfxstream fps and Windows; the Windows backend moves to v1.5 |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
