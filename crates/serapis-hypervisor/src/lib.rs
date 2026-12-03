@@ -131,6 +131,10 @@ impl fmt::Display for GpuMode {
 pub struct ConsolePort {
     pub hvc: u8,
     pub path: PathBuf,
+    /// When set, the host can write to the guest on this port. crosvm opens `path` for guest
+    /// output and `input` for host input (`type=file,input=`), so a pair of FIFOs gives a
+    /// two-way channel.
+    pub input: Option<PathBuf>,
 }
 
 /// Network mode. No mode listens on a host interface.
@@ -210,6 +214,7 @@ impl LaunchSpec {
                 .map(|&hvc| ConsolePort {
                     hvc,
                     path: root.join(format!("hvc{hvc}.log")),
+                    input: None,
                 })
                 .collect(),
             kernel_cmdline: format!(
@@ -283,7 +288,8 @@ impl LaunchSpec {
         // `--block` and `--serial` embed the path inside a comma-separated list.
         let embedded = std::iter::once(&self.disk)
             .chain(std::iter::once(&self.serial))
-            .chain(self.consoles.iter().map(|port| &port.path));
+            .chain(self.consoles.iter().map(|port| &port.path))
+            .chain(self.consoles.iter().filter_map(|port| port.input.as_ref()));
         if embedded.into_iter().any(|path| !embeddable(path)) {
             out.push(Violation::PathNotEncodable);
         }
@@ -358,12 +364,16 @@ fn push(args: &mut Vec<OsString>, flag: &str, value: &Path) {
 ///
 /// `num` is 1-based and the guest maps it to `/dev/hvc{num-1}` (`arch/src/serial.rs`).
 fn console_serial(port: &ConsolePort) -> String {
-    format!(
+    let mut value = format!(
         "hardware=virtio-console,num={},name=hvc{},type=file,path={}",
         port.hvc + 1,
         port.hvc,
         port.path.display()
-    )
+    );
+    if let Some(input) = &port.input {
+        value.push_str(&format!(",input={}", input.display()));
+    }
+    value
 }
 
 /// `key=value` is comma-separated, so a comma inside a path breaks the list.
