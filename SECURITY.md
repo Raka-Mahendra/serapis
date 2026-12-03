@@ -13,9 +13,9 @@ exploit. This policy takes effect when M1 produces the first build.
 
 **Do not** open a public issue for a security problem.
 
-Use [GitHub Security Advisory](https://github.com/Raka-Mahendra/Serapis/security/advisories/new),
+Use [GitHub Security Advisory](https://github.com/rakamhndra/Serapis/security/advisories/new),
 a private report visible only to maintainers. If that is not possible, contact the maintainer
-directly on GitHub ([@Raka-Mahendra](https://github.com/Raka-Mahendra)).
+directly on GitHub ([@rakamhndra](https://github.com/rakamhndra)).
 
 Include where you can:
 
