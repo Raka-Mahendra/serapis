@@ -10,6 +10,8 @@
 
 use std::fmt;
 
+pub mod rpc;
+
 /// The hard limit for one frame, including the kind byte.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 

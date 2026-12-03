@@ -1116,11 +1116,19 @@ git commit -s -m "feat(supervisor): spawn crosvm and classify its exit"
 ### Task 6: Protocol: the RPC envelope
 
 **Files:**
-- Change: `crates/serapis-agent-protocol/Cargo.toml` (add `serde`, `serde_json`)
+- Change: `crates/serapis-agent-protocol/Cargo.toml` (add `serde`, `serde_json`, `thiserror`)
 - Create: `crates/serapis-agent-protocol/src/rpc.rs`
 - Create: `crates/serapis-agent-protocol/tests/rpc.rs`
 
-- [ ] **Step 1: Write the tests**
+The crate had no dependencies before this task. `thiserror` is needed as well as `serde` and
+`serde_json`: the codec at the crate root writes its `Display` by hand, but `RpcError` uses
+`#[derive(thiserror::Error)]`. All three are already in
+[the dependency register](../reference/dependencies.md).
+
+The `Method` enum lists the methods M1 uses; the rest of
+[control-api.md §2](../reference/control-api.md) is added when a task first needs it.
+
+- [x] **Step 1: Write the tests**
 
 ```rust
 use serapis_agent_protocol::rpc::{Method, Request, Response, decode_request, encode_request};
@@ -1155,17 +1163,23 @@ fn a_response_carries_the_same_id_it_answered() {
 }
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+- [x] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-agent-protocol rpc
 ```
 
-- [ ] **Step 3: Write the envelope**
+- [x] **Step 3: Write the envelope**
 
 `crates/serapis-agent-protocol/src/rpc.rs`:
 
 ```rust
+//! The RPC envelope that rides inside a frame.
+//!
+//! The method names follow `docs/reference/control-api.md` §2. `params` and `result` are raw
+//! JSON on purpose: the envelope does not interpret their shape, so adding a field to one
+//! method does not change the envelope version.
+
 use serde::{Deserialize, Serialize};
 
 use crate::{Frame, Kind, decode, encode};
@@ -1245,17 +1259,17 @@ pub fn decode_response(bytes: &[u8]) -> Result<Response, RpcError> {
 }
 ```
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-agent-protocol
 ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
-git add crates/serapis-agent-protocol
-git commit -m "feat(protocol): add the RPC envelope"
+git add Cargo.lock crates/serapis-agent-protocol docs/plans/2026-12-01-m1-single-window.md
+git commit -s -m "feat(protocol): add the RPC envelope"
 ```
 
 ---
@@ -2136,6 +2150,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 4 step 5 now runs an ignored `tests/real_vm.rs` probe, so the only missing piece is a reachable KVM host | the step described a manual call with no artifact to run; the M0 VM is down and refused SSH |
 | 2026-12-03 | L1 and the contract job include the English check (`tools.i18n_audit`), and `cargo xtask ci` runs it | the requirement is easy to forget; a gate enforces it instead |
 | 2026-12-03 | Task 5 executed. `serapis-hypervisor` added to the crate map as the supervisor's launch-spec dependency | the crate was missing from the map although `command(&LaunchSpec, ...)` needs it; the two unit tests pass, the `< 2 s` dead-VM gate still needs a VM |
+| 2026-12-03 | Task 6 executed. `thiserror` added to `serapis-agent-protocol`; the Files list and the code block updated | the plan listed only `serde` and `serde_json`, but `RpcError` uses `#[derive(thiserror::Error)]` and the crate had no dependencies |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
