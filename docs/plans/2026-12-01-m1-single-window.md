@@ -1404,7 +1404,7 @@ git commit -m "feat(guest): add the hvc agent skeleton"
 - Create: `crates/serapis-supervisor/tests/run.rs`
 - Create: `crates/serapis-supervisor/src/bin/serapis-supervisor.rs`
 - Change: `crates/serapis-supervisor/Cargo.toml` (add `tokio`, `serapis-agent-protocol`, `serapis-core`, `serapis-vmm-control`)
-- Change: `crates/serapis-hypervisor/src/lib.rs` (`ConsolePort.input` for a two-way channel)
+- Change: `crates/serapis-hypervisor/src/lib.rs` (`ConsoleKind` for file and Unix stream consoles)
 - Change: `crates/serapis-core/src/state.rs` (add `Event::Restart`)
 
 The watchdog uses `tokio::time::Instant`, not `std::time::Instant`. A paused-clock test can only
@@ -1571,14 +1571,16 @@ returns `Outcome::Restart` or `Outcome::Shutdown`. The event reader is a separat
 purpose: a timeout around `read_frame` would cancel it halfway through a frame and desynchronise
 the stream.
 
-`crates/serapis-supervisor/src/bin/serapis-supervisor.rs` is the running process. It creates a
-two-way FIFO pair for `hvc3` and a one-way FIFO for `hvc4`, sets `ConsolePort.input`, opens the
-FIFOs `O_RDWR` so crosvm's own open never blocks, spawns crosvm, and calls `run`. Without the
-guest agent (Task 7) it ends with `BootTimeout`, which still proves the process and the transport
-are wired.
+`crates/serapis-supervisor/src/bin/serapis-supervisor.rs` is the running process. It binds a Unix
+stream socket for `hvc3` (two-way, `input-unix-stream`) and one for `hvc4` (one-way), spawns
+crosvm (which connects to the sockets), accepts both, and calls `run`. Without the guest agent
+(Task 7) it ends with a handshake or boot timeout, which still proves the process and the
+transport are wired.
 
-`ConsolePort.input` is the M0-measured two-way form: crosvm opens `path` for guest output and
-`input` for host input (`type=file,input=`).
+`ConsoleKind` emits `type=file` or `type=unix-stream`. The Unix stream is the clean transport:
+the socket is async and dropping it closes the channel. A FIFO pair was tried first and
+rejected: a cancelled `tokio::fs` read leaves a blocking task, and the runtime waits for it on
+shutdown, so the process hung after the handshake error.
 
 - [x] **Step 7: Commit**
 
@@ -2373,7 +2375,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 4 step 5 passed on a live crosvm. Nested KVM works again in `serapis-m0-linux` with Hyper-V off, and the `real_vm` probe returned `ok` | the earlier block was a host configuration, not a code defect |
 | 2026-12-03 | Task 8 step 6 executed. `driver` runs the watchdog and doze timer; `Event::Restart` moves `Booting`/`Ready` to `Restarting`; the guest is resumed on wake | the plan's resume-on-restart would treat a paused dozing guest as hung, and the state machine had no event to enter `Restarting` from `Ready` |
 | 2026-12-03 | `run` composes `session::boot` and the driver, and reads the event stream on its own task | a timeout around `read_frame` would cancel a half-read frame and desynchronise the stream |
-| 2026-12-03 | The supervisor binary and `ConsolePort.input` are added; `hvc3` uses a `path` plus `input` FIFO pair and `hvc4` is one-way | crosvm's only measured two-way console is `type=file,input=`; the binary proves the process and transport before Task 7 |
+| 2026-12-03 | The supervisor binary and `ConsoleKind` are added; `hvc3` and `hvc4` use Unix stream sockets, `hvc3` two-way | a FIFO pair was tried first: cancelling a `tokio::fs` read left a blocking task and the runtime hung on shutdown. crosvm's `type=unix-stream` is async and closes cleanly |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

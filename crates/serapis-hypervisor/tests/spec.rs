@@ -6,7 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use serapis_hypervisor::{
-    Backend, GpuMode, HVC_EVENT, HVC_KERNEL_LOG, HVC_RPC, LaunchSpec, NetMode, Violation,
+    Backend, ConsoleKind, GpuMode, HVC_EVENT, HVC_KERNEL_LOG, HVC_RPC, LaunchSpec, NetMode,
+    Violation,
 };
 
 fn spec() -> LaunchSpec {
@@ -87,22 +88,41 @@ fn all_five_console_ports_are_emitted_in_number_order() {
 }
 
 #[test]
-fn a_two_way_console_emits_input_after_path() {
+fn a_two_way_unix_stream_emits_the_socket_form() {
+    let mut spec = spec();
+    spec.consoles
+        .iter_mut()
+        .find(|port| port.hvc == HVC_RPC)
+        .expect("hvc3 is present")
+        .kind = ConsoleKind::UnixStreamTwoWay;
+
+    let value = serial_values(&spec.argv_display())
+        .into_iter()
+        .find(|value| value.contains("name=hvc3"))
+        .expect("hvc3 serial");
+
+    assert!(value.contains("type=unix-stream"), "{value}");
+    assert!(value.contains("input-unix-stream"), "{value}");
+}
+
+#[test]
+fn a_two_way_file_console_emits_input_after_path() {
     let mut spec = spec();
     let input = PathBuf::from("/tmp/run/hvc3.in");
     spec.consoles
         .iter_mut()
         .find(|port| port.hvc == HVC_RPC)
         .expect("hvc3 is present")
-        .input = Some(input.clone());
+        .kind = ConsoleKind::FileTwoWay {
+        input: input.clone(),
+    };
 
     let port = spec
         .consoles
         .iter()
         .find(|port| port.hvc == HVC_RPC)
         .expect("hvc3 is present");
-    let argv = spec.argv_display();
-    let value = serial_values(&argv)
+    let value = serial_values(&spec.argv_display())
         .into_iter()
         .find(|value| value.contains("name=hvc3"))
         .expect("hvc3 serial");

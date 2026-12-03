@@ -126,15 +126,25 @@ impl fmt::Display for GpuMode {
     }
 }
 
+/// How a virtio-console port is wired on the host side.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConsoleKind {
+    /// The guest writes to `path`; the host reads it.
+    File,
+    /// The guest writes to `path` and the host writes to `input` (a FIFO pair).
+    FileTwoWay { input: PathBuf },
+    /// The host listens on a Unix stream socket at `path`; the guest writes to it.
+    UnixStream,
+    /// The host listens at `path`; crosvm uses the same socket for input as well.
+    UnixStreamTwoWay,
+}
+
 /// One virtio-console port. `hvc` is the number the guest sees as `/dev/hvcN`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsolePort {
     pub hvc: u8,
     pub path: PathBuf,
-    /// When set, the host can write to the guest on this port. crosvm opens `path` for guest
-    /// output and `input` for host input (`type=file,input=`), so a pair of FIFOs gives a
-    /// two-way channel.
-    pub input: Option<PathBuf>,
+    pub kind: ConsoleKind,
 }
 
 /// Network mode. No mode listens on a host interface.
@@ -214,7 +224,7 @@ impl LaunchSpec {
                 .map(|&hvc| ConsolePort {
                     hvc,
                     path: root.join(format!("hvc{hvc}.log")),
-                    input: None,
+                    kind: ConsoleKind::File,
                 })
                 .collect(),
             kernel_cmdline: format!(
@@ -289,7 +299,10 @@ impl LaunchSpec {
         let embedded = std::iter::once(&self.disk)
             .chain(std::iter::once(&self.serial))
             .chain(self.consoles.iter().map(|port| &port.path))
-            .chain(self.consoles.iter().filter_map(|port| port.input.as_ref()));
+            .chain(self.consoles.iter().filter_map(|port| match &port.kind {
+                ConsoleKind::FileTwoWay { input } => Some(input),
+                _ => None,
+            }));
         if embedded.into_iter().any(|path| !embeddable(path)) {
             out.push(Violation::PathNotEncodable);
         }
@@ -364,16 +377,26 @@ fn push(args: &mut Vec<OsString>, flag: &str, value: &Path) {
 ///
 /// `num` is 1-based and the guest maps it to `/dev/hvc{num-1}` (`arch/src/serial.rs`).
 fn console_serial(port: &ConsolePort) -> String {
-    let mut value = format!(
-        "hardware=virtio-console,num={},name=hvc{},type=file,path={}",
+    let base = format!(
+        "hardware=virtio-console,num={},name=hvc{}",
         port.hvc + 1,
-        port.hvc,
-        port.path.display()
+        port.hvc
     );
-    if let Some(input) = &port.input {
-        value.push_str(&format!(",input={}", input.display()));
+    match &port.kind {
+        ConsoleKind::File => format!("{base},type=file,path={}", port.path.display()),
+        ConsoleKind::FileTwoWay { input } => format!(
+            "{base},type=file,path={},input={}",
+            port.path.display(),
+            input.display()
+        ),
+        ConsoleKind::UnixStream => {
+            format!("{base},type=unix-stream,path={}", port.path.display())
+        }
+        ConsoleKind::UnixStreamTwoWay => format!(
+            "{base},type=unix-stream,path={},input-unix-stream",
+            port.path.display()
+        ),
     }
-    value
 }
 
 /// `key=value` is comma-separated, so a comma inside a path breaks the list.

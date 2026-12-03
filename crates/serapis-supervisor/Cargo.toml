@@ -16,7 +16,7 @@ serapis-core = { path = "../serapis-core" }
 serapis-hypervisor = { path = "../serapis-hypervisor" }
 serapis-vmm-control = { path = "../serapis-vmm-control" }
 thiserror = "2.0"
-tokio = { version = "1", features = ["fs", "io-util", "macros", "rt", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
