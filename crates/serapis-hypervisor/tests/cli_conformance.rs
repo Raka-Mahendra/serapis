@@ -1,10 +1,10 @@
-//! Uji konformitas argv terhadap binary crosvm yang sebenarnya di-pin.
+//! An argv conformance test against the actual pinned crosvm binary.
 //!
-//! Berbeda dari `spec.rs` yang menguji bentuk argv, tes ini menjalankan binary dan
-//! memastikan argv **diterima parser**. Kegagalan sesudah parsing (kernel kosong,
-//! hypervisor mati) tidak dianggap kegagalan tes.
+//! Unlike `spec.rs`, which tests the shape of the argv, this test runs the binary and
+//! makes sure the argv is **accepted by the parser**. A failure after parsing (empty
+//! kernel, dead hypervisor) is not treated as a test failure.
 //!
-//! Jalankan manual:
+//! Run by hand:
 //!
 //! ```text
 //! SERAPIS_CROSVM_BIN=C:\src\crosvm\target\debug\crosvm.exe \
@@ -19,12 +19,12 @@ use serapis_hypervisor::{Backend, LaunchSpec};
 fn binary() -> PathBuf {
     std::env::var_os("SERAPIS_CROSVM_BIN")
         .map(PathBuf::from)
-        .expect("set SERAPIS_CROSVM_BIN ke binary crosvm pada pin 80376d9")
+        .expect("set SERAPIS_CROSVM_BIN to the crosvm binary at pin 80376d9")
 }
 
 fn scratch() -> PathBuf {
     let root = std::env::temp_dir().join("serapis-cli-conformance");
-    std::fs::create_dir_all(&root).expect("buat direktori sementara");
+    std::fs::create_dir_all(&root).expect("create the temporary directory");
     std::fs::write(root.join("kernel"), b"x").expect("kernel dummy");
     std::fs::write(root.join("initramfs.img"), b"x").expect("initrd dummy");
     root
@@ -34,7 +34,7 @@ fn output_of(args: impl IntoIterator<Item = std::ffi::OsString>) -> String {
     let out = Command::new(binary())
         .args(args)
         .output()
-        .expect("jalankan crosvm");
+        .expect("run crosvm");
     format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -43,33 +43,33 @@ fn output_of(args: impl IntoIterator<Item = std::ffi::OsString>) -> String {
 }
 
 #[test]
-#[ignore = "butuh SERAPIS_CROSVM_BIN menunjuk binary crosvm pada pin 80376d9"]
+#[ignore = "needs SERAPIS_CROSVM_BIN pointing at the crosvm binary at pin 80376d9"]
 fn generated_argv_is_accepted_by_the_pinned_binary() {
     let spec = LaunchSpec::headless_m0(Backend::Whpx, &scratch(), 3072, "phone");
 
     let text = output_of(spec.argv());
     assert!(
         !text.contains("arg parsing failed"),
-        "argv ditolak parser:\n{text}"
+        "the parser rejected the argv:\n{text}"
     );
 }
 
 #[test]
 #[cfg(windows)]
-#[ignore = "butuh SERAPIS_CROSVM_BIN menunjuk binary crosvm pada pin 80376d9"]
+#[ignore = "needs SERAPIS_CROSVM_BIN pointing at the crosvm binary at pin 80376d9"]
 fn the_same_test_detects_a_flag_windows_does_not_have() {
-    // Kontrol negatif: membuktikan tes di atas bisa gagal. `--shared-dir` adalah
-    // cfg(android/linux) dan diterima parser Windows sebagai argumen tak dikenal.
+    // Negative control: proves the test above can fail. `--shared-dir` is
+    // cfg(android/linux) and the Windows parser accepts it as an unknown argument.
     let spec = LaunchSpec::headless_m0(Backend::Whpx, &scratch(), 3072, "phone");
     let mut argv: Vec<std::ffi::OsString> = spec.argv();
-    let kernel = argv.pop().expect("kernel posisional");
+    let kernel = argv.pop().expect("positional kernel");
     argv.push("--shared-dir".into());
-    argv.push("C:\\tidak-ada".into());
+    argv.push("C:\\does-not-exist".into());
     argv.push(kernel);
 
     let text = output_of(argv);
     assert!(
         text.contains("arg parsing failed"),
-        "kontrol negatif tidak menangkap flag yang tidak ada:\n{text}"
+        "the negative control did not catch the missing flag:\n{text}"
     );
 }

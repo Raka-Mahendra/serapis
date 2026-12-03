@@ -1,22 +1,22 @@
-//! Bingkai untuk kanal kontrol `hvc3`.
+//! Framing for the `hvc3` control channel.
 //!
-//! Virtio-console adalah aliran byte, bukan aliran pesan. Tanpa bingkai, dua pesan yang
-//! dikirim berdekatan akan terbaca sebagai satu pesan rusak — dan itu terjadi tepat pada
-//! saat yang paling sulit didiagnosis, yaitu ketika guest sedang sibuk.
+//! Virtio-console is a byte stream, not a message stream. Without framing, two messages sent
+//! back to back read as one corrupt message, and that happens exactly when it is hardest to
+//! diagnose: when the guest is busy.
 //!
-//! Format: `[panjang: u32 LE][jenis: u8][payload]`, dengan `panjang` mencakup jenis dan
-//! payload. Panjang maksimum adalah batas keras, bukan saran: satu frame besar tidak boleh
-//! bisa menghabiskan memori host.
+//! Format: `[length: u32 LE][kind: u8][payload]`, where `length` covers the kind and the
+//! payload. The maximum length is a hard limit, not a suggestion: one large frame must not be
+//! able to exhaust host memory.
 
 use std::fmt;
 
-/// Batas keras satu frame, termasuk byte jenis.
+/// The hard limit for one frame, including the kind byte.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
-/// Batas payload saja.
+/// The payload limit alone.
 pub const MAX_PAYLOAD_BYTES: usize = MAX_FRAME_BYTES - 1;
 
-/// Jenis frame. Nilainya adalah kontrak: jangan pernah dipakai ulang untuk arti lain.
+/// Frame kind. The values are a contract: never reuse one for a different meaning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Kind {
@@ -85,7 +85,10 @@ impl fmt::Display for EncodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             EncodeError::PayloadTooLarge(size) => {
-                write!(f, "payload {size} byte melebihi batas {MAX_PAYLOAD_BYTES}")
+                write!(
+                    f,
+                    "payload {size} bytes exceeds the {MAX_PAYLOAD_BYTES} limit"
+                )
             }
         }
     }
@@ -95,25 +98,25 @@ impl std::error::Error for EncodeError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecodeError {
-    /// Buffer belum memuat satu frame penuh. Bukan kesalahan; tunggu byte berikutnya.
+    /// The buffer does not hold a whole frame yet. Not an error; wait for the next byte.
     Incomplete,
-    /// Panjang yang dideklarasikan melebihi batas. Ini serangan atau bug, bukan kebetulan.
+    /// A declared length over the limit. This is an attack or a bug, not a coincidence.
     Oversized { declared: u32 },
-    /// Frame kosong: panjang 0 tidak mungkin berasal dari pengirim yang benar.
+    /// Empty frame: length 0 cannot come from a correct sender.
     Empty,
-    /// Jenis tidak dikenal. Kemungkinan versi agent tidak cocok.
+    /// Unknown kind. Likely an agent version mismatch.
     UnknownKind(u8),
 }
 
 impl fmt::Display for DecodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            DecodeError::Incomplete => f.write_str("frame belum lengkap"),
+            DecodeError::Incomplete => f.write_str("frame is incomplete"),
             DecodeError::Oversized { declared } => {
-                write!(f, "panjang {declared} melebihi batas {MAX_FRAME_BYTES}")
+                write!(f, "length {declared} exceeds the {MAX_FRAME_BYTES} limit")
             }
-            DecodeError::Empty => f.write_str("frame kosong"),
-            DecodeError::UnknownKind(value) => write!(f, "jenis frame {value} tidak dikenal"),
+            DecodeError::Empty => f.write_str("empty frame"),
+            DecodeError::UnknownKind(value) => write!(f, "unknown frame kind {value}"),
         }
     }
 }
@@ -126,17 +129,17 @@ pub fn encode(frame: &Frame) -> Result<Vec<u8>, EncodeError> {
     }
     let length = 1 + frame.payload.len();
     let mut out = Vec::with_capacity(4 + length);
-    // Aman: `length` ≤ 1 MiB, jauh di bawah u32::MAX.
+    // Safe: `length` is at most 1 MiB, far below u32::MAX.
     out.extend_from_slice(&(length as u32).to_le_bytes());
     out.push(frame.kind.to_u8());
     out.extend_from_slice(&frame.payload);
     Ok(out)
 }
 
-/// Mengurai satu frame dari awal `buffer`.
+/// Parses one frame from the start of `buffer`.
 ///
-/// Mengembalikan frame dan jumlah byte yang terpakai, sehingga sisa buffer bisa dipakai
-/// untuk frame berikutnya tanpa menyalin.
+/// Returns the frame and the number of bytes it used, so the rest of the buffer can be used
+/// for the next frame without copying.
 pub fn decode(buffer: &[u8]) -> Result<(Frame, usize), DecodeError> {
     let Some(header) = buffer.get(0..4) else {
         return Err(DecodeError::Incomplete);

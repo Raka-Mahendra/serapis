@@ -1,60 +1,60 @@
-//! Klasifikasi kegagalan jalur GPU.
+//! Classifying GPU path failures.
 //!
-//! "gfxstream tidak jalan" adalah diagnosis yang tidak bisa ditindaklanjuti. Empat
-//! kegagalan di bawah punya biaya perbaikan yang berbeda dan harus dibedakan sebelum
-//! keputusan M0 diambil (riset penutupan pertanyaan terbuka §1).
+//! "gfxstream does not work" is a diagnosis nobody can act on. The four failures below have
+//! different repair costs and have to be told apart before the M0 decision is made (open
+//! question closure research §1).
 //!
-//! Modul ini hanya membaca bukti yang sudah dikumpulkan; ia tidak menjalankan apa pun.
+//! This module only reads evidence that was already collected; it runs nothing.
 
 use std::fmt;
 
-/// Hasil yang mungkin dari satu percobaan peluncuran.
+/// The possible outcome of one launch attempt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hypothesis {
-    /// A — konteks rutabaga/gfxstream gagal dibuat sebelum guest boot.
+    /// A: the rutabaga/gfxstream context fails to be created before the guest boots.
     ContextInit,
-    /// B — konteks dibuat, tetapi pemetaan memori bersama gagal.
+    /// B: the context is created, but the shared memory mapping fails.
     SharedMemory,
-    /// C — guest render normal dan `screencap` benar, tetapi jendela host kosong.
+    /// C: the guest renders normally and `screencap` is correct, but the host window is blank.
     Present,
-    /// D — semuanya jalan, fps terlalu rendah untuk dipakai.
+    /// D: everything works, the fps is too low to use.
     Performance,
-    /// Tidak ada kegagalan GPU yang terdeteksi.
+    /// No GPU failure was detected.
     Ok,
-    /// Guest gagal boot tanpa jejak GPU. Bukan urusan modul ini.
+    /// The guest failed to boot with no GPU trace. Not this module's concern.
     NotGpu,
 }
 
 impl Hypothesis {
     pub fn as_str(self) -> &'static str {
         match self {
-            Hypothesis::ContextInit => "A-konteks",
-            Hypothesis::SharedMemory => "B-memori-bersama",
+            Hypothesis::ContextInit => "A-context",
+            Hypothesis::SharedMemory => "B-shared-memory",
             Hypothesis::Present => "C-present",
-            Hypothesis::Performance => "D-performa",
-            Hypothesis::Ok => "lulus",
-            Hypothesis::NotGpu => "bukan-gpu",
+            Hypothesis::Performance => "D-performance",
+            Hypothesis::Ok => "pass",
+            Hypothesis::NotGpu => "not-gpu",
         }
     }
 
-    /// Tindakan berikutnya. Sengaja berupa satu kalimat, bukan daftar.
+    /// The next action. Deliberately one sentence, not a list.
     pub fn advice(self) -> &'static str {
         match self {
             Hypothesis::ContextInit => {
-                "Periksa fitur rutabaga di build crosvm; bila konteks tidak bisa dibuat di WHPX, jalankan kriteria mati M0."
+                "Check the rutabaga feature in the crosvm build; if the context cannot be created on WHPX, run the M0 kill criterion."
             }
             Hypothesis::SharedMemory => {
-                "Kegagalan ada di pemetaan memori, bukan di grafis. Uji dengan --shared-dir dimatikan dan memori lebih kecil."
+                "The failure is in the memory mapping, not in graphics. Test with --shared-dir disabled and less memory."
             }
             Hypothesis::Present => {
-                "Guest sudah benar. Perbaiki jalur present ke jendela host; jangan menyentuh guest."
+                "The guest is fine. Fix the present path to the host window; do not touch the guest."
             }
             Hypothesis::Performance => {
-                "Fungsional lulus. Catat p50/p95 fps lalu putuskan apakah Windows tetap target v1."
+                "Functionally passing. Record p50/p95 fps, then decide whether Windows stays a v1 target."
             }
-            Hypothesis::Ok => "Lanjut ke pengukuran latensi input-ke-frame.",
+            Hypothesis::Ok => "Continue to the input-to-frame latency measurement.",
             Hypothesis::NotGpu => {
-                "Baca serial.log: kegagalan sebelum GPU. Perbaiki boot dulu, jangan menyimpulkan apa pun soal gfxstream."
+                "Read serial.log: the failure is before the GPU. Fix the boot first, and conclude nothing about gfxstream."
             }
         }
     }
@@ -66,30 +66,30 @@ impl fmt::Display for Hypothesis {
     }
 }
 
-/// Bukti satu percobaan. Semua bidang wajib diisi; nilai default berarti "belum diukur"
-/// dan harus dibedakan dari "diukur, hasilnya nol".
+/// The evidence from one attempt. Every field is required; a default value means "not
+/// measured" and has to be told apart from "measured, the result is zero".
 #[derive(Debug, Clone, Default)]
 pub struct Evidence<'a> {
-    /// Isi log crosvm, apa adanya.
+    /// The crosvm log contents, as they are.
     pub log: &'a str,
-    /// `sys.boot_completed` terlihat di kanal event.
+    /// `sys.boot_completed` appeared on the event channel.
     pub guest_booted: bool,
-    /// `screencap` menghasilkan gambar yang tidak seluruhnya hitam.
+    /// `screencap` produced an image that is not entirely black.
     pub screenshot_nonblank: bool,
-    /// Jumlah frame yang benar-benar sampai ke jendela host.
+    /// The number of frames that actually reached the host window.
     pub window_frames: u32,
-    /// fps terukur pada app GLES referensi, bila ada.
+    /// The measured fps on the reference GLES app, when available.
     pub fps: Option<f32>,
 }
 
 impl Evidence<'_> {
-    /// Ambang D. Satu angka, di satu tempat, supaya tidak bisa disesuaikan setelah
-    /// angkanya terlihat.
+    /// Threshold D. One number, in one place, so it cannot be adjusted after the number
+    /// is seen.
     pub const MIN_USABLE_FPS: f32 = 15.0;
 }
 
-/// Putusan beserta baris log yang mendasarinya. Baris disimpan agar putusan bisa
-/// diperiksa ulang tanpa menjalankan VM lagi.
+/// The verdict together with the log lines behind it. The lines are kept so the verdict
+/// can be checked again without running the VM once more.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verdict {
     pub hypothesis: Hypothesis,
@@ -102,8 +102,8 @@ impl Verdict {
     }
 }
 
-/// Urutan pemeriksaan adalah bagian dari kontrak: kegagalan yang lebih awal menutupi
-/// yang lebih akhir. Konteks yang gagal tidak boleh dilaporkan sebagai masalah present.
+/// The order of the checks is part of the contract: an earlier failure hides a later one.
+/// A failed context must not be reported as a present problem.
 pub fn assess(evidence: &Evidence<'_>) -> Verdict {
     if !evidence.guest_booted {
         if let Some(line) = first_error_line(evidence.log, &CONTEXT_MARKERS) {
@@ -120,21 +120,21 @@ pub fn assess(evidence: &Evidence<'_>) -> Verdict {
         }
         return Verdict {
             hypothesis: Hypothesis::NotGpu,
-            evidence: vec!["guest tidak boot dan tidak ada jejak kegagalan GPU".to_owned()],
+            evidence: vec!["the guest did not boot and there is no GPU failure trace".to_owned()],
         };
     }
 
     if !evidence.screenshot_nonblank {
         return Verdict {
             hypothesis: Hypothesis::NotGpu,
-            evidence: vec!["guest boot tetapi layar guest kosong".to_owned()],
+            evidence: vec!["the guest booted but the guest screen is blank".to_owned()],
         };
     }
 
     if evidence.window_frames == 0 {
         return Verdict {
             hypothesis: Hypothesis::Present,
-            evidence: vec!["screencap berisi, jendela host menerima 0 frame".to_owned()],
+            evidence: vec!["screencap is nonblank, the host window received 0 frames".to_owned()],
         };
     }
 
@@ -145,24 +145,27 @@ pub fn assess(evidence: &Evidence<'_>) -> Verdict {
         },
         _ => Verdict {
             hypothesis: Hypothesis::Ok,
-            evidence: vec![format!("{} frame diterima jendela", evidence.window_frames)],
+            evidence: vec![format!(
+                "{} frames reached the window",
+                evidence.window_frames
+            )],
         },
     }
 }
 
-/// Apakah log guest benar-benar menunjukkan Android selesai boot.
+/// Whether the guest log really shows Android finishing its boot.
 ///
-/// Dipakai `serapis-m0 assess` untuk menolak klaim `--booted` yang tidak didukung
-/// berkas yang diberikan. Polos "boot" tidak cukup: log gagal pun menyebut booting.
+/// Used by `serapis-m0 assess` to reject a `--booted` claim that the given file does not
+/// support. The bare word "boot" is not enough: even a failed log mentions booting.
 pub fn log_shows_boot(log: &str) -> bool {
     let lower = log.to_ascii_lowercase();
     const MARKERS: [&str; 3] = ["sys.boot_completed", "boot_completed=1", "surfaceflinger"];
     MARKERS.iter().any(|marker| lower.contains(marker))
 }
 
-/// Kata yang menandai konteks GPU dibuat atau gagal dibuat.
+/// Words that mark a GPU context being created or failing to be created.
 const CONTEXT_MARKERS: [&str; 4] = ["rutabaga", "gfxstream", "gpu context", "virglrenderer"];
-/// Kata yang menandai pemetaan memori, bukan pembuatan konteks.
+/// Words that mark a memory mapping, not a context creation.
 const MAPPING_MARKERS: [&str; 5] = [
     "failed to map",
     "mmap",
@@ -171,8 +174,8 @@ const MAPPING_MARKERS: [&str; 5] = [
     "dmabuf",
 ];
 
-/// Baris pertama yang memuat penanda **dan** kata kegagalan. Penanda saja tidak cukup:
-/// log sukses juga menyebut rutabaga.
+/// The first line that contains a marker **and** a failure word. A marker alone is not
+/// enough: a successful log mentions rutabaga too.
 fn first_error_line(log: &str, markers: &[&str]) -> Option<String> {
     log.lines()
         .map(str::trim)

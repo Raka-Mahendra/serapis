@@ -54,7 +54,7 @@ At the first check there was no Linux host and no WSL installed. After that, a l
 | Tools | `git 2.43.0`, `curl 8.5.0`, `python3 3.12.3`, `cargo 1.100.0`, `adb 1.0.41`, `socat`, `xdotool`, `import`, `clang 18` | Passed |
 | GPU / Display in the VM | `InnoTek Systemberatung GmbH VirtualBox Graphics Adapter`; only `/dev/dri/card0` (no `renderD128`) | **Limited**: no Vulkan passthrough for Intel UHD 620 for Task 8 |
 
-Evidence: `bash ./tools/m0/preflight-linux.sh` exits `0` ("Host siap untuk M0 Tugas 1", the
+Evidence: `bash ./tools/m0/preflight-linux.sh` exits `0` ("The host is ready for M0 Task 1", the
 script's own wording) and `cargo xtask ci` exits `0` inside the VM `serapis-m0-linux`.
 
 ## 4. Prerequisite verdict

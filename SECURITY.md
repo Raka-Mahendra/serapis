@@ -53,7 +53,7 @@ As designed, every surface above has a test and a failure mechanism defined in
 The following are **not** vulnerabilities and will not be handled as security reports:
 
 - An app that refuses to run because of Play Integrity or root/VM detection. This is a
-  limitation already documented in [README](README.md#batasan-yang-diterima).
+  limitation already documented in [README](README.md#accepted-limitations).
 - A VPN app that does not work. User-mode NAT does not support TUN.
 - Apps that detect they are running in a VM.
 - Attempts to break DRM (Widevine L1 is not available).

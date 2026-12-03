@@ -1,18 +1,18 @@
-//! Tugas pengembangan yang tidak layak menjadi skrip shell terpisah per OS.
+//! Development tasks that are not worth a separate shell script per OS.
 //!
-//! `cargo xtask <tugas>` berjalan dari mana saja di dalam repositori.
+//! `cargo xtask <task>` runs from anywhere inside the repository.
 
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 const USAGE: &str = "\
-cargo xtask <tugas>
+cargo xtask <task>
 
-  docs   periksa tautan, encoding, dan akhir baris seluruh dokumentasi
-  fmt    rapikan format seluruh workspace
-  ci     jalankan gerbang yang sama dengan CI: fmt, clippy, test, docs
-  help   tampilkan pesan ini";
+  docs   check links, encoding, and line endings across the documentation
+  fmt    format the whole workspace
+  ci     run the same gate as CI: fmt, clippy, test, docs
+  help   print this message";
 
 fn main() -> ExitCode {
     let task = env::args().nth(1).unwrap_or_else(|| "help".to_owned());
@@ -25,7 +25,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         other => {
-            eprintln!("tugas tidak dikenal: {other}\n\n{USAGE}");
+            eprintln!("unknown task: {other}\n\n{USAGE}");
             ExitCode::from(2)
         }
     }
@@ -34,7 +34,7 @@ fn main() -> ExitCode {
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
-        .expect("xtask selalu berada di dalam workspace")
+        .expect("xtask is always inside the workspace")
         .to_path_buf()
 }
 
@@ -47,7 +47,7 @@ fn exit(code: i32) -> ExitCode {
 }
 
 fn run_docs() -> ExitCode {
-    // Windows memasang `python`; banyak distro Linux hanya punya `python3`.
+    // Windows installs `python`; many Linux distributions only have `python3`.
     for candidate in ["python", "python3"] {
         let status = Command::new(candidate)
             .args(["-m", "tools.check_docs"])
@@ -61,7 +61,7 @@ fn run_docs() -> ExitCode {
         }
     }
 
-    eprintln!("python tidak ditemukan; pasang Python 3 atau jalankan tools/check_docs.py sendiri");
+    eprintln!("python not found; install Python 3 or run tools/check_docs.py yourself");
     ExitCode::from(3)
 }
 
@@ -91,7 +91,7 @@ fn run_ci() -> ExitCode {
     run_docs()
 }
 
-/// Mengembalikan kode keluar proses anak; `0` berarti lulus.
+/// Returns the child process exit code; `0` means pass.
 fn run(program: &str, args: &[&str]) -> i32 {
     println!("$ {program} {}", args.join(" "));
     match Command::new(program)
@@ -102,7 +102,7 @@ fn run(program: &str, args: &[&str]) -> i32 {
         Ok(status) if status.success() => 0,
         Ok(status) => status.code().unwrap_or(1),
         Err(error) => {
-            eprintln!("gagal menjalankan {program}: {error}");
+            eprintln!("failed to run {program}: {error}");
             3
         }
     }

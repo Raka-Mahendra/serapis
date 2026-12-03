@@ -1,10 +1,10 @@
-"""Menghitung latensi input->frame dari dua keluaran Android.
+"""Compute the input-to-frame latency from two Android outputs.
 
-getevent -lt mencetak stempel waktu kernel dalam detik sejak boot.
-SurfaceFlinger --latency mencetak stempel waktu present dalam nanodetik sejak boot.
-Keduanya memakai jam monotonic yang sama, jadi selisihnya bermakna.
+getevent -lt prints the kernel timestamp in seconds since boot.
+SurfaceFlinger --latency prints present timestamps in nanoseconds since boot.
+Both use the same monotonic clock, so the difference is meaningful.
 
-Batas: hanya sisi guest. Latensi host (jendela, compositor OS) tidak termasuk.
+Limit: guest side only. The host latency (window, OS compositor) is not included.
 """
 
 from __future__ import annotations
@@ -17,9 +17,9 @@ from pathlib import Path
 
 # [   12345.678901] /dev/input/event2: EV_KEY  BTN_TOUCH  DOWN
 EVENT_RE = re.compile(r"^\[\s*(\d+)\.(\d+)\].*EV_KEY\s+BTN_TOUCH\s+DOWN\b")
-# Baris latensi: tiga bilangan; kolom kedua adalah waktu present.
+# The latency line: three numbers; the second column is the present time.
 FRAME_RE = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s*$")
-# Sentinel Android SurfaceFlinger untuk frame yang belum dipresentasikan.
+# The Android SurfaceFlinger sentinel for a frame that has not been presented.
 INT64_MAX = (1 << 63) - 1
 
 
@@ -67,12 +67,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     presses = press_times_ns(args.events)
     frames = frame_times_ns(args.frames)
     if not presses or not frames:
-        print("data kosong: butuh minimal satu tap dan satu frame")
+        print("no data: at least one tap and one frame are required")
         return 1
 
     deltas = compute_deltas_ms(presses, frames)
     if not deltas:
-        print("tidak ada frame setelah tap: pastikan tap terjadi saat layar aktif")
+        print("no frame after the tap: make sure the tap happens while the screen is on")
         return 1
 
     deltas.sort()

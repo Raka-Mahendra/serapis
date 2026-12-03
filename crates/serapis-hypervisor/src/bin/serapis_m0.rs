@@ -1,8 +1,8 @@
-//! Pengemudi M0.
+//! The M0 driver.
 //!
-//! Dua pekerjaan saja: mencetak rencana peluncuran yang bisa diperiksa manusia, dan
-//! menilai bukti satu percobaan. Ia tidak menjalankan crosvm — perintah yang dijalankan
-//! tetap diketik atau dipanggil dari skrip, supaya setiap langkah M0 bisa diulang tangan.
+//! Just two jobs: print a launch plan a human can check, and judge the evidence from one
+//! attempt. It does not run crosvm, the commands that run are still typed or called from a
+//! script, so every M0 step can be repeated by hand.
 
 use std::env;
 use std::fs;
@@ -13,18 +13,18 @@ use serapis_hypervisor::probe::{self, Evidence};
 use serapis_hypervisor::{Backend, GpuMode, LaunchSpec, image};
 
 const USAGE: &str = "\
-serapis-m0 — pengemudi feasibility spike
+serapis-m0 - feasibility spike driver
 
-  serapis-m0 plan --backend <kvm|whpx> --root <dir> [--mem <mb>] [--profile <nama>]
+  serapis-m0 plan --backend <kvm|whpx> --root <dir> [--mem <mb>] [--profile <name>]
                   [--gpu host|guest|none]
-  serapis-m0 assess --log <berkas> [--booted] [--screencap] [--frames <n>] [--fps <n>]
-  serapis-m0 image build --vendor <dir> --out <dir> [--bootconfig <berkas>]
+  serapis-m0 assess --log <file> [--booted] [--screencap] [--frames <n>] [--fps <n>]
+  serapis-m0 image build --vendor <dir> --out <dir> [--bootconfig <file>]
 
-plan    mencetak argumen crosvm dan menulis plan.json di --root
-assess  mengklasifikasikan satu percobaan ke hipotesis A/B/C/D
-image   menyusun kernel, ramdisk, dan disk mentah untuk boot kernel langsung
+plan    prints the crosvm arguments and writes plan.json under --root
+assess  classifies one attempt into hypothesis A/B/C/D
+image   assembles the kernel, ramdisk and raw disk for a direct kernel boot
 
-Kode keluar: 0 lulus, 1 gagal, 2 pemakaian salah, 3 prasyarat tidak terpenuhi.";
+Exit codes: 0 pass, 1 fail, 2 wrong usage, 3 prerequisites not met.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -53,7 +53,7 @@ fn run_plan(args: &[String]) -> ExitCode {
     let mut index = 0;
     while index < args.len() {
         let Some(value) = args.get(index + 1) else {
-            eprintln!("opsi {} butuh nilai", args[index]);
+            eprintln!("option {} needs a value", args[index]);
             return ExitCode::from(2);
         };
         match args[index].as_str() {
@@ -63,7 +63,7 @@ fn run_plan(args: &[String]) -> ExitCode {
             "--profile" => profile.clone_from(value),
             "--gpu" => gpu = GpuMode::from_name(value).unwrap_or(GpuMode::None),
             other => {
-                eprintln!("opsi tidak dikenal: {other}");
+                eprintln!("unknown option: {other}");
                 return ExitCode::from(2);
             }
         }
@@ -71,11 +71,11 @@ fn run_plan(args: &[String]) -> ExitCode {
     }
 
     let (Some(backend), Some(root)) = (backend, root) else {
-        eprintln!("--backend dan --root wajib diisi\n\n{USAGE}");
+        eprintln!("--backend and --root are required\n\n{USAGE}");
         return ExitCode::from(2);
     };
     if !backend.is_crosvm() {
-        eprintln!("backend qemu memakai jalur argumen sendiri; M0 hanya menjalankan crosvm");
+        eprintln!("the qemu backend uses its own argument path; M0 only runs crosvm");
         return ExitCode::from(3);
     }
 
@@ -83,29 +83,29 @@ fn run_plan(args: &[String]) -> ExitCode {
     let violations = spec.validate();
     if !violations.is_empty() {
         for violation in &violations {
-            eprintln!("pelanggaran: {violation:?}");
+            eprintln!("violation: {violation:?}");
         }
         return ExitCode::from(3);
     }
 
     println!("crosvm {}", shell_join(&spec.argv_display()));
     println!(
-        "\n# kendali VMM: crosvm_control ke {}",
+        "\n# VMM control: crosvm_control at {}",
         spec.control_socket.display()
     );
     println!(
-        "# mode grafis: {} (tanpa --gpu berarti tanpa perangkat GPU)",
+        "# graphics mode: {} (no --gpu means no GPU device)",
         spec.gpu
     );
 
     if let Err(error) = fs::create_dir_all(&root) {
-        eprintln!("tidak bisa membuat {}: {error}", root.display());
+        eprintln!("cannot create {}: {error}", root.display());
         return ExitCode::from(1);
     }
 
     let argv = spec.argv_display();
     if let Err(error) = fs::write(root.join("argv.txt"), argv.join("\n") + "\n") {
-        eprintln!("tidak bisa menulis argv.txt: {error}");
+        eprintln!("cannot write argv.txt: {error}");
         return ExitCode::from(1);
     }
     let plan = format!(
@@ -118,7 +118,7 @@ fn run_plan(args: &[String]) -> ExitCode {
         json_array(&spec.argv_display())
     );
     if let Err(error) = fs::write(root.join("plan.json"), plan) {
-        eprintln!("tidak bisa menulis plan.json: {error}");
+        eprintln!("cannot write plan.json: {error}");
         return ExitCode::from(1);
     }
     ExitCode::SUCCESS
@@ -135,7 +135,7 @@ fn run_image(args: &[String]) -> ExitCode {
             "build" => {}
             "--vendor" | "--out" | "--bootconfig" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("opsi {} butuh nilai", args[index]);
+                    eprintln!("option {} needs a value", args[index]);
                     return ExitCode::from(2);
                 };
                 match args[index].as_str() {
@@ -146,7 +146,7 @@ fn run_image(args: &[String]) -> ExitCode {
                 index += 1;
             }
             other => {
-                eprintln!("opsi tidak dikenal: {other}\n\n{USAGE}");
+                eprintln!("unknown option: {other}\n\n{USAGE}");
                 return ExitCode::from(2);
             }
         }
@@ -154,16 +154,16 @@ fn run_image(args: &[String]) -> ExitCode {
     }
 
     let (Some(vendor), Some(out)) = (vendor, out) else {
-        eprintln!("--vendor dan --out wajib diisi\n\n{USAGE}");
+        eprintln!("--vendor and --out are required\n\n{USAGE}");
         return ExitCode::from(2);
     };
 
-    // Tanpa --bootconfig, build memakai data/bootconfig.txt yang ikut dikompilasi.
+    // Without --bootconfig, the build uses the compiled-in data/bootconfig.txt.
     let override_text = match bootconfig {
         Some(path) => match fs::read(&path) {
             Ok(text) => Some(text),
             Err(error) => {
-                eprintln!("tidak bisa membaca {}: {error}", path.display());
+                eprintln!("cannot read {}: {error}", path.display());
                 return ExitCode::from(1);
             }
         },
@@ -200,7 +200,7 @@ fn run_assess(args: &[String]) -> ExitCode {
             "--screencap" => screencap_claimed = true,
             "--frames" | "--fps" | "--log" => {
                 let Some(value) = args.get(index + 1) else {
-                    eprintln!("opsi {} butuh nilai", args[index]);
+                    eprintln!("option {} needs a value", args[index]);
                     return ExitCode::from(2);
                 };
                 match args[index].as_str() {
@@ -211,7 +211,7 @@ fn run_assess(args: &[String]) -> ExitCode {
                 index += 1;
             }
             other => {
-                eprintln!("opsi tidak dikenal: {other}");
+                eprintln!("unknown option: {other}");
                 return ExitCode::from(2);
             }
         }
@@ -219,38 +219,38 @@ fn run_assess(args: &[String]) -> ExitCode {
     }
 
     let Some(path) = log_path else {
-        eprintln!("--log wajib diisi\n\n{USAGE}");
+        eprintln!("--log is required\n\n{USAGE}");
         return ExitCode::from(2);
     };
     let log = match fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) => {
-            eprintln!("tidak bisa membaca {}: {error}", path.display());
+            eprintln!("cannot read {}: {error}", path.display());
             return ExitCode::from(1);
         }
     };
 
-    // Klaim pemanggil harus bisa dibuktikan berkas yang diberikan. Tanpa gerbang ini,
-    // `--booted --screencap --frames 1` mencetak `lulus` untuk run yang tidak pernah boot.
+    // The caller's claim has to be provable from the given file. Without this gate,
+    // `--booted --screencap --frames 1` prints `pass` for a run that never booted.
     if evidence.window_frames > 0 && !screencap_claimed {
         eprintln!(
-            "--frames {} tanpa --screencap tidak bermakna",
+            "--frames {} without --screencap is meaningless",
             evidence.window_frames
         );
         return ExitCode::from(2);
     }
     if boot_claimed && !probe::log_shows_boot(&log) {
         eprintln!(
-            "--booted diberikan, tetapi {} tidak memuat penanda boot \
-             (boot_completed atau SurfaceFlinger yang selesai membaca); \
-             jalankan ulang tanpa --booted atau pakai log guest yang lain",
+            "--booted was given, but {} does not contain a boot marker \
+             (boot_completed or a finished SurfaceFlinger read); \
+             rerun without --booted or use another guest log",
             path.display()
         );
         return ExitCode::from(2);
     }
     if boot_claimed && !log.contains("zygote") {
         eprintln!(
-            "{} memuat penanda boot tanpa jejak zygote; bukan log guest lengkap",
+            "{} contains a boot marker without a zygote trace; not a complete guest log",
             path.display()
         );
         return ExitCode::from(2);
@@ -261,11 +261,11 @@ fn run_assess(args: &[String]) -> ExitCode {
     evidence.screenshot_nonblank = screencap_claimed;
 
     let verdict = probe::assess(&evidence);
-    println!("hipotesis: {}", verdict.hypothesis);
+    println!("hypothesis: {}", verdict.hypothesis);
     for line in &verdict.evidence {
-        println!("bukti:     {line}");
+        println!("evidence:   {line}");
     }
-    println!("tindakan:  {}", verdict.hypothesis.advice());
+    println!("action:     {}", verdict.hypothesis.advice());
 
     if verdict.is_pass() {
         ExitCode::SUCCESS

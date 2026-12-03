@@ -1,12 +1,12 @@
-"""Pemeriksa dokumentasi Serapis.
+"""The Serapis documentation checker.
 
-Memvalidasi:
-  * setiap tautan relatif di Markdown menunjuk ke berkas atau direktori yang ada
-  * tautan tidak keluar dari repositori
-  * setiap SVG dapat di-parse sebagai XML
-  * berkas teks memakai LF, UTF-8, dan diakhiri baris baru
+Validates:
+  * every relative link in Markdown points at a file or directory that exists
+  * no link escapes the repository
+  * every SVG parses as XML
+  * text files use LF, UTF-8, and end with a newline
 
-Tanpa dependensi eksternal.
+No external dependencies.
 
     python -m tools.check_docs
 """
@@ -21,8 +21,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# `run/` berisi artefak lokal (help, log, image) yang tidak masuk git; isinya
-# mengikuti alat yang menghasilkannya dan tidak tunduk pada aturan dokumentasi.
+# `run/` holds local artifacts (help text, logs, images) that do not enter git; its
+# contents follow the tool that produced them and are not subject to the documentation
+# rules.
 IGNORED_DIRS = {
     ".git",
     "node_modules",
@@ -36,7 +37,7 @@ IGNORED_DIRS = {
 TEXT_SUFFIXES = {".md", ".yml", ".yaml", ".py", ".toml", ".txt", ".json", ".rs"}
 SKIP_PREFIXES = ("http://", "https://", "mailto:", "tel:")
 
-# Menangkap target pada [teks](target) maupun ![alt](target).
+# Matches the target in [text](target) as well as ![alt](target).
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*([^)\s]+)")
 
 
@@ -68,10 +69,10 @@ def check_links(path: Path) -> list[str]:
             try:
                 resolved.relative_to(ROOT)
             except ValueError:
-                errors.append(f"{rel(path)}:{lineno} tautan keluar repositori: {target}")
+                errors.append(f"{rel(path)}:{lineno} link escapes the repository: {target}")
                 continue
             if not resolved.exists():
-                errors.append(f"{rel(path)}:{lineno} target tidak ada: {target}")
+                errors.append(f"{rel(path)}:{lineno} target does not exist: {target}")
     return errors
 
 
@@ -81,7 +82,7 @@ def check_svgs() -> list[str]:
         try:
             ET.parse(path)
         except ET.ParseError as exc:
-            errors.append(f"{rel(path)} SVG tidak valid: {exc}")
+            errors.append(f"{rel(path)} invalid SVG: {exc}")
     return errors
 
 
@@ -90,13 +91,13 @@ def check_text_encoding() -> list[str]:
     for path in iter_files(TEXT_SUFFIXES):
         data = path.read_bytes()
         if b"\r\n" in data:
-            errors.append(f"{rel(path)} memakai CRLF, seharusnya LF")
+            errors.append(f"{rel(path)} uses CRLF, expected LF")
         if data and not data.endswith(b"\n"):
-            errors.append(f"{rel(path)} tidak diakhiri baris baru")
+            errors.append(f"{rel(path)} does not end with a newline")
         try:
             data.decode("utf-8")
         except UnicodeDecodeError as exc:
-            errors.append(f"{rel(path)} bukan UTF-8 valid: {exc.reason}")
+            errors.append(f"{rel(path)} is not valid UTF-8: {exc.reason}")
     return errors
 
 
@@ -109,13 +110,13 @@ def main() -> int:
     errors.extend(check_text_encoding())
 
     if errors:
-        print("Pemeriksaan dokumentasi GAGAL:\n")
+        print("Documentation check FAILED:\n")
         for error in errors:
             print(f"  - {error}")
-        print(f"\n{len(errors)} masalah ditemukan.")
+        print(f"\n{len(errors)} problems found.")
         return 1
 
-    print(f"OK — {len(markdown)} berkas Markdown, seluruh tautan relatif valid.")
+    print(f"OK: {len(markdown)} Markdown files, all relative links valid.")
     return 0
 
 

@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Tugas pengembangan Serapis: pemeriksaan dokumentasi dan gerbang CI lokal"
+description = "Serapis development tasks: documentation checks and the local CI gate"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

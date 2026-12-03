@@ -1,4 +1,4 @@
-# Normalisasi akhir baris lintas platform
+# Line-ending normalization across platforms
 * text=auto eol=lf
 
 *.svg  text
@@ -9,7 +9,7 @@
 *.img  binary
 *.qcow2 binary
 
-# Skrip yang harus tetap LF agar jalan di Linux
+# Scripts that must stay LF to run on Linux
 *.sh   text eol=lf
 *.py   text eol=lf
 *.rs   text eol=lf

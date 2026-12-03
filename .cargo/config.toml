@@ -1,4 +1,4 @@
-# Alias tunggal supaya perintah pengembangan sama di Windows dan Linux.
-# Semua yang dirujuk di docs/plans/ memakai `cargo xtask ...`, bukan jalur skrip.
+# Single alias so the development commands are the same on Windows and Linux.
+# Everything referenced in docs/plans/ uses `cargo xtask ...`, not a script path.
 [alias]
 xtask = "run --quiet --package xtask --"

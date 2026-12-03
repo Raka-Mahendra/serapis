@@ -1,4 +1,4 @@
-"""Uji unit untuk tools/m0/latency.py."""
+"""Unit tests for tools/m0/latency.py."""
 
 from __future__ import annotations
 

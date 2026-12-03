@@ -8,7 +8,7 @@ indent_style = space
 
 [*.{md,markdown}]
 indent_size = 2
-# Dua spasi di akhir baris adalah line break yang disengaja di Markdown.
+# Two trailing spaces are an intentional line break in Markdown.
 trim_trailing_whitespace = false
 
 [*.{yml,yaml,json,toml}]

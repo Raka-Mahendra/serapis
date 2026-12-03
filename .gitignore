@@ -14,11 +14,11 @@ target/
 dist/
 out/
 
-# Jalur kerja M0: hasil pengukuran dan log mentah tidak masuk repo
+# M0 working area: measurement output and raw logs do not enter the repo
 run/
 *.snap/
 
-# Artefak besar: tidak pernah masuk repo
+# Large artifacts: never enter the repo
 *.img
 *.qcow2
 *.iso

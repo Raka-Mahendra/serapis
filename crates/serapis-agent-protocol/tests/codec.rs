@@ -12,8 +12,8 @@ fn every_kind_round_trips_with_its_payload() {
         Kind::Heartbeat,
     ] {
         let frame = Frame::new(kind, b"{\"method\":\"getStatus\"}".to_vec());
-        let bytes = encode(&frame).expect("muat");
-        let (decoded, consumed) = decode(&bytes).expect("terurai");
+        let bytes = encode(&frame).expect("fits");
+        let (decoded, consumed) = decode(&bytes).expect("parses");
 
         assert_eq!(decoded, frame);
         assert_eq!(consumed, bytes.len());
@@ -78,7 +78,7 @@ fn an_unknown_kind_is_named_in_the_error() {
 #[test]
 fn the_largest_legal_payload_is_accepted_and_one_byte_more_is_not() {
     let exact = Frame::new(Kind::RpcResponse, vec![0xAB; MAX_PAYLOAD_BYTES]);
-    let bytes = encode(&exact).expect("payload maksimum harus muat");
+    let bytes = encode(&exact).expect("the maximum payload must fit");
     assert_eq!(bytes.len(), 4 + MAX_FRAME_BYTES);
     assert_eq!(decode(&bytes).unwrap().0, exact);
 
@@ -91,8 +91,8 @@ fn the_largest_legal_payload_is_accepted_and_one_byte_more_is_not() {
 
 #[test]
 fn a_deterministic_sweep_round_trips_every_length() {
-    // Generator sederhana dan deterministik: tes ini harus memberi hasil yang sama di
-    // mesin mana pun, tanpa dependensi.
+    // A simple, deterministic generator: this test has to give the same result on
+    // any machine, with no dependencies.
     let mut state: u32 = 0x5eed_1234;
     for length in 0..=512usize {
         let payload: Vec<u8> = (0..length)

@@ -10,8 +10,8 @@ license = "Apache-2.0"
 repository = "https://github.com/Raka-Mahendra/Serapis"
 
 [workspace.lints.rust]
-# `deny`, bukan `forbid`: satu crate FFI (crosvm_control) perlu `unsafe`, dan
-# pengecualiannya harus terlihat sebagai `#![allow(unsafe_code)]` di berkas itu saja.
+# `deny`, not `forbid`: one FFI crate (`serapis-vmm-control`) needs `unsafe`, and the
+# exception has to be visible as `#![allow(unsafe_code)]` in that file alone.
 unsafe_code = "deny"
 missing_debug_implementations = "warn"
 

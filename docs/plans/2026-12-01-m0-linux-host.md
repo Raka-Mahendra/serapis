@@ -44,7 +44,7 @@ cd ~/serapis
 ./tools/m0/preflight-linux.sh
 ```
 
-The script does not change the system. It prints `ok`, `GAGAL`, or `catat` per requirement,
+The script does not change the system. It prints `ok`, `FAIL`, or `note` per requirement,
 then prints the fix commands for Debian/Ubuntu, Fedora, and Arch. Repeat until it exits 0.
 
 After that:

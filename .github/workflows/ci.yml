@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   test:
-    name: uji / ${{ matrix.os }}
+    name: test / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pasang toolchain dari rust-toolchain.toml
+      - name: Install the toolchain from rust-toolchain.toml
         run: rustup show
 
       - uses: Swatinem/rust-cache@v2
@@ -42,5 +42,5 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Tes
+      - name: Test
         run: cargo test --workspace

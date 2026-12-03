@@ -299,7 +299,7 @@ cargo run -p serapis-hypervisor --bin serapis-m0 -- \
 ```
 
 Expected: one `crosvm run ...` line printed, and `run/m0/plan.json` written.
-If `pelanggaran:` is printed, stop and fix `LaunchSpec` first.
+If `violation:` is printed, stop and fix `LaunchSpec` first.
 
 - [x] **Step 2: Run without a GPU**
 
@@ -640,8 +640,8 @@ cargo run -p serapis-hypervisor --bin serapis-m0 -- assess \
   --frames 1 --fps <number from step 4>
 ```
 
-Expected on KVM: `hipotesis: lulus`. If not, record the hypothesis that comes out together with
-its evidence line; do not draw your own conclusion.
+Expected on KVM: `hypothesis: pass`. If not, record the hypothesis that comes out together
+with its evidence line; do not draw your own conclusion.
 
 - [ ] **Step 6: Commit**
 
@@ -786,16 +786,16 @@ cargo run -p serapis-hypervisor --bin serapis-m0 -- assess `
   --booted --screencap --frames <0 or 1> --fps <number>
 ```
 
-Expected: `hipotesis:` contains **A**, **B**, **C**, or **D**, not a guess. The
-`bukti:` line that is printed is copied as-is into the evidence file.
+Expected: `hypothesis:` contains **A**, **B**, **C**, or **D**, not a guess. The
+`evidence:` line that is printed is copied as-is into the evidence file.
 
 - [ ] **Step 4: Apply the kill criteria**
 
 | Result | Action |
 |---|---|
-| `lulus` | Windows stays the v1 target; continue to Task 12 |
-| `C-present` or `D-performa` | the guest is already correct; fix the present path or lower the fps target, record it as a risk |
-| `A-konteks` or `B-memori-bersama` | run the 5-day clock for gfxstream; if it runs out, v1 is Linux-only and Windows becomes v1.5 |
+| `pass` | Windows stays the v1 target; continue to Task 12 |
+| `C-present` or `D-performance` | the guest is already correct; fix the present path or lower the fps target, record it as a risk |
+| `A-context` or `B-shared-memory` | run the 5-day clock for gfxstream; if it runs out, v1 is Linux-only and Windows becomes v1.5 |
 
 - [ ] **Step 5: Commit**
 
@@ -994,6 +994,7 @@ git commit -m "docs(m0): record the feasibility verdict"
 | 2026-12-01 | `--adb-port` removed from Tasks 8/11; the Windows LLVM requirement is marked optional for the basic binary; note on the Task 4 dependency | `--adb-port` is not implemented while Task 4 is blocked; `crosvm.exe` already builds without LLVM |
 | 2026-12-01 | §0.3 artifact source updated to the `aosp-android-latest-release` branch (`aosp_cf_x86_64_only_phone-userdebug`); note on `--memory_mb=2048` / `--mem 2048` for the 4 GB VM | `ci.android.com` returns `targets: null` on `aosp-main` as of 2026-12-01; the `serapis-m0-linux` VM has 3.8 GiB of RAM |
 | 2026-12-03 | Closeout points to ADR-0010 (twenty console ports) and ADR-0011 (M1 is Linux only, Windows is v1.5); the Windows task results stay `fail` | the 2026-12-03 Windows boots and the twenty-port sensors requirement changed the entry conditions for M1 without changing a gate number |
+| 2026-12-03 | `assess` result values updated to the English the tool now prints (`pass`, `A-context`, `B-shared-memory`, `C-present`, `D-performance`, `hypothesis:`, `evidence:`, `violation:`) | the CLI and the probe were translated to English; the tokens are the same states, only renamed |
 
 This plan changes only for the reasons written in the table above. A gate change requires an ADR,
 not a revision of the table.

@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   check:
-    name: Periksa dokumentasi
+    name: Check documentation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,5 +19,5 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validasi tautan, aset, dan encoding
+      - name: Validate links, assets and encoding
         run: python -m tools.check_docs

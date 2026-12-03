@@ -1,7 +1,7 @@
-//! Kontrak `LaunchSpec` terhadap CLI crosvm yang benar-benar terpasang.
+//! The `LaunchSpec` contract against the crosvm CLI that is actually installed.
 //!
-//! Setiap nama flag di sini berasal dari `crosvm run --help` pada pin
-//! `80376d9` (lihat `docs/reference/crosvm-flags.md`), bukan dari ingatan.
+//! Every flag name here comes from `crosvm run --help` at pin
+//! `80376d9` (see `docs/reference/crosvm-flags.md`), not from memory.
 
 use std::path::{Path, PathBuf};
 
@@ -13,7 +13,7 @@ fn spec() -> LaunchSpec {
     LaunchSpec::headless_m0(Backend::Kvm, Path::new("/tmp/run"), 3072, "phone")
 }
 
-/// Nilai setelah setiap `--serial`, berurutan.
+/// The value after each `--serial`, in order.
 fn serial_values(argv: &[String]) -> Vec<String> {
     let mut out = Vec::new();
     for (index, arg) in argv.iter().enumerate() {
@@ -37,7 +37,7 @@ fn headless_plan_is_valid_and_has_no_vsock() {
     let argv = spec.argv_display();
     assert!(
         !argv.iter().any(|arg| arg.contains("vsock")),
-        "vsock tidak boleh ada di jalur wajib: {argv:?}"
+        "vsock must not be on the mandatory path: {argv:?}"
     );
 }
 
@@ -51,7 +51,7 @@ fn kernel_is_the_trailing_positional_argument() {
     assert_eq!(
         argv.last(),
         Some(&spec.kernel.to_string_lossy().into_owned()),
-        "kernel harus menjadi argumen posisional terakhir: {argv:?}"
+        "the kernel must be the last positional argument: {argv:?}"
     );
 }
 
@@ -65,7 +65,7 @@ fn all_five_console_ports_are_emitted_in_number_order() {
     assert_eq!(
         values.len(),
         6,
-        "5 virtio-console + 1 serial mentah: {values:?}"
+        "5 virtio-console + 1 raw serial: {values:?}"
     );
 
     let consoles: Vec<&String> = values
@@ -74,10 +74,13 @@ fn all_five_console_ports_are_emitted_in_number_order() {
         .collect();
     assert_eq!(consoles.len(), 5, "{values:?}");
 
-    // `num` 1-based di crosvm; guest melihatnya sebagai `hvc{num-1}`.
+    // `num` is 1-based in crosvm; the guest sees it as `hvc{num-1}`.
     for (index, value) in consoles.iter().enumerate() {
         let expected = format!("num={},name=hvc{}", index + 1, index);
-        assert!(value.contains(&expected), "{value} tidak memuat {expected}");
+        assert!(
+            value.contains(&expected),
+            "{value} does not contain {expected}"
+        );
     }
     assert!(consoles[0].contains("type=file"), "{:?}", consoles[0]);
     assert!(consoles[0].contains("path="), "{:?}", consoles[0]);
@@ -91,7 +94,7 @@ fn raw_serial_log_uses_the_8250_backend() {
     let raw = serial_values(&argv)
         .into_iter()
         .find(|value| value.contains("hardware=serial"))
-        .expect("ada satu serial mentah");
+        .expect("there is one raw serial");
     assert!(raw.contains("type=file"), "{raw}");
     assert!(
         raw.contains(&spec.serial.to_string_lossy().into_owned()),
@@ -106,7 +109,7 @@ fn block_device_uses_block_not_the_deprecated_disk_flag() {
 
     assert!(!argv.iter().any(|arg| arg == "--disk"));
     assert!(!argv.iter().any(|arg| arg == "--rwdisk"));
-    let block = value_after(&argv, "--block").expect("--block ada");
+    let block = value_after(&argv, "--block").expect("--block is present");
     assert_eq!(block, &format!("path={}", spec.disk.display()));
 }
 
@@ -133,7 +136,7 @@ fn gpu_host_asks_for_gfxstream_and_none_asks_for_nothing() {
     assert_eq!(
         value_after(&argv, "--gpu").map(String::as_str),
         Some("backend=gfxstream"),
-        "nilai telanjang ditolak crosvm: {argv:?}"
+        "crosvm rejects a bare value: {argv:?}"
     );
 
     let mut guest = spec();
@@ -149,14 +152,14 @@ fn gpu_host_asks_for_gfxstream_and_none_asks_for_nothing() {
 
 #[test]
 fn argv_never_emits_net_because_crosvm_needs_a_tap() {
-    // `crosvm run --net` hanya menerima tap-name/tap-fd/host-ip. `slirp` bukan
-    // nilai yang sah dan flag ini tidak ada di build Windows.
+    // `crosvm run --net` only accepts tap-name/tap-fd/host-ip. `slirp` is not a
+    // valid value and the flag does not exist in Windows builds.
     for mode in [NetMode::Slirp, NetMode::None] {
         let mut spec = spec();
         spec.net = mode;
         assert!(
             !spec.argv_display().iter().any(|arg| arg == "--net"),
-            "mode {mode:?} tidak boleh memaksa flag jaringan: {:?}",
+            "mode {mode:?} must not force a network flag: {:?}",
             spec.argv_display()
         );
     }
@@ -181,7 +184,7 @@ fn shared_dir_is_emitted_on_kvm_and_rejected_on_whpx() {
     );
     assert!(
         !whpx.argv_display().iter().any(|arg| arg == "--shared-dir"),
-        "jangan kirim flag yang tidak dikenal binary Windows"
+        "do not send a flag the Windows binary does not know"
     );
 }
 
@@ -200,7 +203,7 @@ fn a_path_that_cannot_be_embedded_in_a_key_value_list_is_rejected() {
         .consoles
         .iter_mut()
         .find(|port| port.hvc == HVC_KERNEL_LOG)
-        .expect("kanal 0 ada");
+        .expect("channel 0 is present");
     port.path = PathBuf::from("/tmp/run/hvc,0.log");
 
     assert_eq!(spec.validate(), vec![Violation::PathNotEncodable]);

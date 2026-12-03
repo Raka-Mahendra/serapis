@@ -1,13 +1,13 @@
-//! Batas antara supervisor dan hypervisor.
+//! The boundary between the supervisor and the hypervisor.
 //!
-//! Modul ini tidak menjalankan VM. Ia menyusun deskripsi peluncuran dan
-//! menerjemahkannya menjadi argumen crosvm, sehingga bagian yang paling mahal
-//! diubah — nomor kanal `hvc`, mode grafis, batas memori — dapat diuji tanpa
-//! hypervisor, tanpa image, dan tanpa Windows.
+//! This module does not run a VM. It builds the launch description and translates it into
+//! crosvm arguments, so the parts that are most expensive to change (the `hvc` channel
+//! numbers, the graphics mode, the memory limit) can be tested without a hypervisor, without
+//! an image, and without Windows.
 //!
-//! Nama argumen crosvm di sini adalah **hipotesis yang divalidasi di M0** terhadap
-//! `crosvm run --help` dari binary yang benar-benar dipakai. Yang tidak boleh
-//! berubah adalah invariannya, bukan ejaan flag-nya: lihat [`LaunchSpec::validate`].
+//! The crosvm argument names here are a **hypothesis validated in M0** against `crosvm run
+//! --help` from the binary that is actually used. What must not change is the invariant, not
+//! the spelling of the flag: see [`LaunchSpec::validate`].
 
 pub mod image;
 pub mod probe;
@@ -16,24 +16,24 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// Kanal RPC host↔guest. Nomornya adalah kontrak (ADR-0004, R15).
+/// Host-to-guest RPC channel. The number is a contract (ADR-0004, R15).
 pub const HVC_KERNEL_LOG: u8 = 0;
 pub const HVC_CONSOLE: u8 = 1;
 pub const HVC_LOGCAT: u8 = 2;
 pub const HVC_RPC: u8 = 3;
 pub const HVC_EVENT: u8 = 4;
 
-/// Seluruh kanal yang wajib ada pada mode akselerasi.
+/// Every channel that must exist in acceleration mode.
 pub const REQUIRED_CHANNELS: [u8; 5] =
     [HVC_KERNEL_LOG, HVC_CONSOLE, HVC_LOGCAT, HVC_RPC, HVC_EVENT];
 
-/// RAM guest minimum yang masih bisa menjalankan Android 15 dengan UI.
+/// The minimum guest RAM that can still run Android 15 with a UI.
 pub const MIN_MEMORY_MB: u32 = 1024;
 
-/// Batas atas yang diterima supervisor tanpa peringatan eksplisit.
+/// The upper limit the supervisor accepts without an explicit warning.
 pub const MEMORY_WARN_MB: u32 = 8192;
 
-/// Hypervisor yang bisa dipakai. QEMU adalah fallback Windows (dokumen desain §1).
+/// The hypervisors that can be used. QEMU is the Windows fallback (design document §1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Backend {
     Kvm,
@@ -61,15 +61,15 @@ impl Backend {
         }
     }
 
-    /// Dokumentasi crosvm menandai WHPX "Tested upstream: no".
-    /// Nilai ini dipakai untuk memutuskan apakah kegagalan boleh disebut bug
-    /// lingkungan atau harus dilaporkan sebagai risiko proyek.
+    /// The crosvm documentation marks WHPX "Tested upstream: no".
+    /// This value decides whether a failure may be called an environment bug
+    /// or has to be reported as a project risk.
     pub fn upstream_tested(self) -> bool {
         matches!(self, Backend::Kvm)
     }
 
-    /// Hanya crosvm yang punya `trait Hypervisor` di sini; QEMU adalah backend
-    /// terpisah yang tidak memakai jalur argumen yang sama.
+    /// Only crosvm has a `trait Hypervisor` here; QEMU is a separate backend
+    /// that does not use the same argument path.
     pub fn is_crosvm(self) -> bool {
         !matches!(self, Backend::Qemu)
     }
@@ -81,14 +81,14 @@ impl fmt::Display for Backend {
     }
 }
 
-/// Mode grafis. Pemetaan ke flag crosvm mengikuti Cuttlefish.
+/// Graphics mode. The mapping to crosvm flags follows Cuttlefish.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GpuMode {
-    /// gfxstream ke GPU host. Jalur default; satu-satunya yang butuh pengukuran M0.
+    /// gfxstream to the host GPU. The default path; the only one that needs an M0 measurement.
     Host,
-    /// SwiftShader di dalam guest. Satu-satunya mode yang boleh dipakai snapshot.
+    /// SwiftShader inside the guest. The only mode the snapshot may use.
     Guest,
-    /// Tanpa perangkat GPU. Dipakai untuk langkah boot headless di M0.
+    /// No GPU device. Used for the headless boot step in M0.
     None,
 }
 
@@ -110,7 +110,7 @@ impl GpuMode {
         }
     }
 
-    /// `--gpu` crosvm; `None` berarti flag tidak dikirim sama sekali.
+    /// crosvm `--gpu`; `None` means the flag is not sent at all.
     pub fn crosvm_backend(self) -> Option<&'static str> {
         match self {
             GpuMode::Host => Some("gfxstream"),
@@ -126,14 +126,14 @@ impl fmt::Display for GpuMode {
     }
 }
 
-/// Satu port virtio-console. `hvc` adalah nomor yang dilihat guest sebagai `/dev/hvcN`.
+/// One virtio-console port. `hvc` is the number the guest sees as `/dev/hvcN`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsolePort {
     pub hvc: u8,
     pub path: PathBuf,
 }
 
-/// Mode jaringan. Tidak ada mode yang mendengarkan di antarmuka host.
+/// Network mode. No mode listens on a host interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NetMode {
     Slirp,
@@ -157,7 +157,7 @@ impl NetMode {
     }
 }
 
-/// Kegagalan validasi. Setiap varian harus bisa dipetakan ke satu pesan pengguna.
+/// A validation failure. Every variant has to map to one user-facing message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Violation {
     DuplicateChannel(u8),
@@ -168,23 +168,23 @@ pub enum Violation {
     NoCpu,
     TooManyCpus(u8),
     VsockOnMandatoryPath,
-    /// `--shared-dir` tidak ada di `crosvm run --help` Windows (cfg android/linux).
+    /// `--shared-dir` is not in `crosvm run --help` on Windows (cfg android/linux).
     SharedDirNeedsUnix,
-    /// Jalur dipakai di dalam daftar `key=value` yang dipisah koma.
+    /// The path is used inside a comma-separated `key=value` list.
     PathNotEncodable,
 }
 
-/// Deskripsi satu peluncuran VM. Nilainya tidak bergantung pada OS, kecuali jalur.
+/// The description of one VM launch. The values do not depend on the OS, except for the paths.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchSpec {
     pub backend: Backend,
     pub kernel: PathBuf,
     pub initrd: PathBuf,
     pub disk: PathBuf,
-    /// Soket kendali yang dibaca `crosvm_control` (ADR-0004).
+    /// The control socket read by `crosvm_control` (ADR-0004).
     pub control_socket: PathBuf,
-    /// Log serial mentah. Satu-satunya bukti yang tersisa saat kernel panic sebelum
-    /// virtio-console hidup.
+    /// The raw serial log. The only evidence left when the kernel panics before
+    /// virtio-console is up.
     pub serial: PathBuf,
     pub consoles: Vec<ConsolePort>,
     pub kernel_cmdline: String,
@@ -196,7 +196,7 @@ pub struct LaunchSpec {
 }
 
 impl LaunchSpec {
-    /// Peluncuran M0 langkah 2: boot headless, tanpa GPU, tanpa folder bersama.
+    /// M0 launch step 2: headless boot, no GPU, no shared folder.
     pub fn headless_m0(backend: Backend, root: &Path, memory_mb: u32, profile: &str) -> Self {
         Self {
             backend,
@@ -224,9 +224,9 @@ impl LaunchSpec {
         }
     }
 
-    /// Mengganti mode grafis sekaligus memperbarui properti boot yang dilihat guest.
-    /// Tanpa ini, guest akan melaporkan `gpu_mode=none` pada percobaan gfxstream, dan
-    /// laporan M0 menjadi bohong.
+    /// Replaces the graphics mode and updates the boot property the guest sees.
+    /// Without this, the guest reports `gpu_mode=none` in the gfxstream attempt, and
+    /// the M0 report is a lie.
     pub fn with_gpu(mut self, gpu: GpuMode) -> Self {
         self.gpu = gpu;
         self.kernel_cmdline = self.kernel_cmdline.replace(
@@ -236,7 +236,7 @@ impl LaunchSpec {
         self
     }
 
-    /// Melanggar invarian berarti VM tidak boleh dijalankan sama sekali.
+    /// Violating an invariant means the VM must not be started at all.
     pub fn validate(&self) -> Vec<Violation> {
         let mut out = Vec::new();
 
@@ -268,19 +268,19 @@ impl LaunchSpec {
         if self.vcpus > 32 {
             out.push(Violation::TooManyCpus(self.vcpus));
         }
-        // vsock bukan bagian dari jalur wajib; munculnya di sini berarti ada yang
-        // menyalin konfigurasi lama ke kode baru.
+        // vsock is not part of the mandatory path; its appearance here means someone
+        // copied an old configuration into new code.
         if self.kernel_cmdline.to_ascii_lowercase().contains("vsock") {
             out.push(Violation::VsockOnMandatoryPath);
         }
 
-        // `crosvm run --help` Windows tidak memuat `--shared-dir`; sumbernya
+        // `crosvm run --help` on Windows does not list `--shared-dir`; its source is
         // `#[cfg(any(target_os = "android", target_os = "linux"))]`.
         if self.backend == Backend::Whpx && self.shared_dir.is_some() {
             out.push(Violation::SharedDirNeedsUnix);
         }
 
-        // `--block` dan `--serial` menanam jalur di dalam daftar dipisah koma.
+        // `--block` and `--serial` embed the path inside a comma-separated list.
         let embedded = std::iter::once(&self.disk)
             .chain(std::iter::once(&self.serial))
             .chain(self.consoles.iter().map(|port| &port.path));
@@ -291,10 +291,11 @@ impl LaunchSpec {
         out
     }
 
-    /// Argumen `crosvm`, tanpa nama program. Urutan deterministik supaya bisa di-snapshot.
+    /// The crosvm arguments, without the program name. Deterministic order so it can be
+    /// snapshotted.
     ///
-    /// Ejaan setiap flag berasal dari `crosvm run --help` pada pin `80376d9`
-    /// (lihat `docs/reference/crosvm-flags.md`).
+    /// The spelling of every flag comes from `crosvm run --help` at pin `80376d9`
+    /// (see `docs/reference/crosvm-flags.md`).
     pub fn argv(&self) -> Vec<OsString> {
         let mut args: Vec<OsString> = vec!["run".into()];
 
@@ -324,22 +325,22 @@ impl LaunchSpec {
             args.push("--gpu".into());
             args.push(format!("backend={backend}").into());
         }
-        // `--shared-dir` hanya ada di build Linux/Android.
+        // `--shared-dir` only exists in Linux/Android builds.
         if self.backend == Backend::Kvm {
             if let Some(dir) = &self.shared_dir {
                 push(&mut args, "--shared-dir", dir);
             }
         }
-        // `--net` sengaja tidak dikirim: crosvm hanya menerima TAP/host-ip, dan
-        // flag itu tidak ada di build Windows. Kebijakan jaringan diputuskan di
-        // lapisan supervisor, bukan di sini.
+        // `--net` is deliberately not sent: crosvm only accepts TAP/host-ip, and the
+        // flag does not exist in Windows builds. The network policy is decided in the
+        // supervisor layer, not here.
 
         args.push(self.kernel.as_os_str().to_owned());
 
         args
     }
 
-    /// Argumen sebagai teks, hanya untuk log dan laporan. Jangan dipakai untuk `exec`.
+    /// The arguments as text, for logs and reports only. Do not use for `exec`.
     pub fn argv_display(&self) -> Vec<String> {
         self.argv()
             .iter()
@@ -353,9 +354,9 @@ fn push(args: &mut Vec<OsString>, flag: &str, value: &Path) {
     args.push(value.as_os_str().to_owned());
 }
 
-/// Satu `--serial` untuk virtio-console.
+/// One `--serial` for virtio-console.
 ///
-/// `num` 1-based dan dipetakan guest ke `/dev/hvc{num-1}` (`arch/src/serial.rs`).
+/// `num` is 1-based and the guest maps it to `/dev/hvc{num-1}` (`arch/src/serial.rs`).
 fn console_serial(port: &ConsolePort) -> String {
     format!(
         "hardware=virtio-console,num={},name=hvc{},type=file,path={}",
@@ -365,7 +366,7 @@ fn console_serial(port: &ConsolePort) -> String {
     )
 }
 
-/// `key=value` dipisah koma, jadi koma di dalam jalur akan memecah daftar.
+/// `key=value` is comma-separated, so a comma inside a path breaks the list.
 fn embeddable(path: &Path) -> bool {
     path.to_str().is_some_and(|text| !text.contains(','))
 }
