@@ -1396,7 +1396,12 @@ git commit -m "feat(guest): add the hvc agent skeleton"
 **Files:**
 - Create: `crates/serapis-supervisor/src/watchdog.rs`
 - Create: `crates/serapis-supervisor/tests/watchdog.rs`
-- Change: `crates/serapis-supervisor/Cargo.toml` (add `tokio`)
+- Create: `crates/serapis-supervisor/src/link.rs`
+- Create: `crates/serapis-supervisor/src/handshake.rs`
+- Create: `crates/serapis-supervisor/tests/handshake.rs`
+- Create: `crates/serapis-supervisor/src/session.rs`
+- Create: `crates/serapis-supervisor/tests/session.rs`
+- Change: `crates/serapis-supervisor/Cargo.toml` (add `tokio` and `serapis-agent-protocol`)
 
 The watchdog uses `tokio::time::Instant`, not `std::time::Instant`. A paused-clock test can only
 advance tokio's clock; `Instant::elapsed` on the std clock would never move, so the plan's tests
@@ -1520,21 +1525,36 @@ the result is `Restart`. Make sure `interval * misses_before_restart` is compute
 cargo test -p serapis-supervisor
 ```
 
-- [ ] **Step 5: Wire it into the supervisor: waits for the supervisor loop**
+- [x] **Step 5: The handshake and the boot loop**
 
-The supervisor calls `poll()` every 500 ms. `Restart` calls `VmmControl::resume` when the guest
-is dozing, and restarts the process otherwise.
+The two pieces the supervisor loop needs are built and unit-tested over in-memory streams; no
+VM is required.
 
-Blocked: the step lists no file or test, and there is no supervisor loop yet to call `poll()`.
-The watchdog state machine is unit-tested; the wiring arrives with the supervisor loop and a
-VM to run it against. The handshake and doze behaviour in the task title is likewise not in
-these steps.
+| File | Responsibility |
+|---|---|
+| `src/link.rs` | read or write one frame over an async stream |
+| `src/handshake.rs` | send the token on `hvc3`, retry a silent agent, reject a wrong echo |
+| `src/session.rs` | handshake, then wait for `boot_completed` on `hvc4` |
 
-- [x] **Step 6: Commit**
+The handshake wire form is provisional and local: one `Kind::Event` frame whose payload is the
+8-byte little-endian token, echoed back unchanged. It has to be reconciled with the Kotlin agent
+in Task 7 before either side is frozen. A silent agent is retried up to the attempt budget; a
+wrong echo is rejected at once (control-api.md §1).
+
+- [ ] **Step 6: Wire the loop into the running supervisor: waits for a VM**
+
+The supervisor polls the watchdog every 500 ms. `Restart` resumes a dozing guest through
+`VmmControl::resume`, or restarts the process otherwise. The handshake and the boot event start
+the loop, and the doze transition moves an idle guest to `ShuttingDown` after 7 minutes.
+
+Open: there is no long-running supervisor process yet, and no VM to run it against. The
+watchdog, handshake, and session each have unit tests; the timer that calls them does not.
+
+- [x] **Step 7: Commit**
 
 ```bash
 git add Cargo.lock crates/serapis-supervisor docs/reference/dependencies.md
-git commit -s -m "feat(supervisor): add the guest watchdog"
+git commit -s -m "feat(supervisor): add the handshake and the boot loop"
 ```
 
 ---
@@ -2319,6 +2339,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 13 executed. The `contract` job and `nightly.yml` are added, `vm-test` is written, `setup-python` is added to the job, and the hosted red run is captured in the evidence | the plan's job ran the Python checkers without setting Python up, and listed a crate that did not exist yet; Task 9 later created it |
 | 2026-12-03 | Task 9 executed. `serapis-cli` gains a library target and `serapis-core` gains `AppError`; `dev adb` and the `--log-level`, `--no-window`, `--gpu` globals are added to match cli.md; `cargo test -p serapis-cli` joins the contract job | the plan's integration test cannot import a binary-only crate, `exit.rs` used an `AppError` that did not exist, and the surface omitted commands that cli.md lists |
 | 2026-12-03 | Task 8 executed. `tokio` is registered; the watchdog uses `tokio::time::Instant`, and the plan code block is updated; the wiring step waits for the supervisor loop | the plan used `std::time::Instant`, which a paused-clock test cannot advance, so its own tests could not pass; the step lists no artifact and there is no loop yet |
+| 2026-12-03 | Task 8 follow-up. `link`, `handshake`, and `session` are added with fake-stream tests; the token echo over `Kind::Event` is recorded as provisional until Task 7; the timer step stays open | the plan's Step 5 named no artifact, and no document specifies the handshake wire form, so it is marked provisional instead of invented as final |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
