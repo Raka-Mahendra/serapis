@@ -31,6 +31,8 @@ pub enum Event {
     ShutdownRequested,
     BootTimeout,
     AgentDied,
+    /// A restart was requested (a missed heartbeat, not a boot timeout).
+    Restart,
 }
 
 #[derive(Debug)]
@@ -73,6 +75,9 @@ impl Supervisor {
             }
             (State::Booting, Event::BootTimeout) => State::Failed,
             (State::Restarting, Event::Spawned) => State::Booting,
+            (State::Booting, Event::Restart)
+            | (State::Ready, Event::Restart)
+            | (State::Dozing, Event::Restart) => State::Restarting,
             (State::Ready, Event::Idle) => State::Dozing,
             (State::Dozing, Event::Wake) => State::Ready,
             (State::Dozing, Event::ShutdownRequested) => State::ShuttingDown,

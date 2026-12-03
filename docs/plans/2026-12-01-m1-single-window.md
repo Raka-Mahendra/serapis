@@ -1398,7 +1398,10 @@ git commit -m "feat(guest): add the hvc agent skeleton"
 - Create: `crates/serapis-supervisor/tests/handshake.rs`
 - Create: `crates/serapis-supervisor/src/session.rs`
 - Create: `crates/serapis-supervisor/tests/session.rs`
-- Change: `crates/serapis-supervisor/Cargo.toml` (add `tokio` and `serapis-agent-protocol`)
+- Create: `crates/serapis-supervisor/src/driver.rs`
+- Create: `crates/serapis-supervisor/tests/driver.rs`
+- Change: `crates/serapis-supervisor/Cargo.toml` (add `tokio`, `serapis-agent-protocol`, `serapis-core`, `serapis-vmm-control`)
+- Change: `crates/serapis-core/src/state.rs` (add `Event::Restart`)
 
 The watchdog uses `tokio::time::Instant`, not `std::time::Instant`. A paused-clock test can only
 advance tokio's clock; `Instant::elapsed` on the std clock would never move, so the plan's tests
@@ -1538,14 +1541,28 @@ The handshake wire form is provisional and local: one `Kind::Event` frame whose 
 in Task 7 before either side is frozen. A silent agent is retried up to the attempt budget; a
 wrong echo is rejected at once (control-api.md §1).
 
-- [ ] **Step 6: Wire the loop into the running supervisor: waits for a VM**
+- [x] **Step 6: Wire the loop into the running supervisor**
 
-The supervisor polls the watchdog every 500 ms. `Restart` resumes a dozing guest through
-`VmmControl::resume`, or restarts the process otherwise. The handshake and the boot event start
-the loop, and the doze transition moves an idle guest to `ShuttingDown` after 7 minutes.
+`crates/serapis-supervisor/src/driver.rs` owns the timer. The caller drives it:
 
-Open: there is no long-running supervisor process yet, and no VM to run it against. The
-watchdog, handshake, and session each have unit tests; the timer that calls them does not.
+| Call | Effect |
+|---|---|
+| `on_provisioned` / `on_spawned` / `on_boot_completed` | advance the state machine; `on_spawned` arms the watchdog so time before the spawn is not silence |
+| `on_heartbeat` | reset the watchdog deadline |
+| `on_idle` | `Ready` to `Dozing`, pause the guest through `VmmControl::pause` |
+| `on_wake` | `Dozing` to `Ready`, resume the guest through `VmmControl::resume` |
+| `tick` every 500 ms | return `Step::Restart`, `Step::Shutdown`, or `Step::None` |
+
+While `Dozing` the watchdog is not polled: the guest is paused on purpose, so its silence is not
+a hang. A watchdog restart moves `Booting`/`Ready` to `Restarting` through the new
+`Event::Restart`; the caller restarts crosvm and calls `on_spawned` again. Doze shuts down after
+7 minutes.
+
+The plan said a restart would resume a dozing guest. It resumes on wake instead: polling the
+watchdog while the guest is paused for doze would treat that pause as a hang.
+
+Still open: the supervisor binary that spawns crosvm, owns the console transport, and calls
+`tick` on a 500 ms timer. The decisions are tested; the process around them is not.
 
 - [x] **Step 7: Commit**
 
@@ -2338,6 +2355,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 8 executed. `tokio` is registered; the watchdog uses `tokio::time::Instant`, and the plan code block is updated; the wiring step waits for the supervisor loop | the plan used `std::time::Instant`, which a paused-clock test cannot advance, so its own tests could not pass; the step lists no artifact and there is no loop yet |
 | 2026-12-03 | Task 8 follow-up. `link`, `handshake`, and `session` are added with fake-stream tests; the token echo over `Kind::Event` is recorded as provisional until Task 7; the timer step stays open | the plan's Step 5 named no artifact, and no document specifies the handshake wire form, so it is marked provisional instead of invented as final |
 | 2026-12-03 | Task 4 step 5 passed on a live crosvm. Nested KVM works again in `serapis-m0-linux` with Hyper-V off, and the `real_vm` probe returned `ok` | the earlier block was a host configuration, not a code defect |
+| 2026-12-03 | Task 8 step 6 executed. `driver` runs the watchdog and doze timer; `Event::Restart` moves `Booting`/`Ready` to `Restarting`; the guest is resumed on wake | the plan's resume-on-restart would treat a paused dozing guest as hung, and the state machine had no event to enter `Restarting` from `Ready` |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

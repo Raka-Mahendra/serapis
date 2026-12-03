@@ -47,9 +47,23 @@ fn doze_returns_to_ready_without_restarting_the_vm() {
     assert_eq!(supervisor.restarts(), 0);
 }
 
+#[test]
+fn a_watchdog_restart_moves_ready_to_restarting_and_spawns_again() {
+    let mut supervisor = booting();
+    supervisor.apply(Event::BootCompleted);
+    assert_eq!(supervisor.state(), State::Ready);
+
+    supervisor.apply(Event::Restart);
+    assert_eq!(supervisor.state(), State::Restarting);
+
+    supervisor.apply(Event::Spawned);
+    assert_eq!(supervisor.state(), State::Booting);
+    assert_eq!(supervisor.restarts(), 0);
+}
+
 proptest! {
     #[test]
-    fn ready_is_only_entered_from_booting_or_dozing(events in prop::collection::vec(0u8..9, 0..40)) {
+    fn ready_is_only_entered_from_booting_or_dozing(events in prop::collection::vec(0u8..10, 0..40)) {
         let mut supervisor = Supervisor::new();
         for code in events {
             let event = match code {
@@ -61,7 +75,8 @@ proptest! {
                 5 => Event::Wake,
                 6 => Event::ShutdownRequested,
                 7 => Event::BootTimeout,
-                _ => Event::AgentDied,
+                8 => Event::AgentDied,
+                _ => Event::Restart,
             };
             let previous = supervisor.state();
             supervisor.apply(event);
