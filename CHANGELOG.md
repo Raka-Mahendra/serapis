@@ -89,5 +89,5 @@ release sets the specification and the project governance.
 - The logo uses the Android robot head under CC BY 3.0, with attribution and trademark limits
   stated explicitly.
 
-[Unreleased]: https://github.com/Raka-Mahendra/Serapis/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/Raka-Mahendra/Serapis/releases/tag/v0.1.0
+[Unreleased]: https://github.com/rakamhndra/Serapis/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/rakamhndra/Serapis/releases/tag/v0.1.0
