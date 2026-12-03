@@ -8,7 +8,7 @@ Attribution 3.0 License (CC BY 3.0)**.
 
 | | |
 |---|---|
-| **Original work** | Android robot, <https://source.android.com/docs/setup/about/logo> |
+| **Original work** | Android robot, <https://developer.android.com/distribute/marketing-tools/brand-guidelines?hl=id#android_robot> |
 | **License** | CC BY 3.0, <https://creativecommons.org/licenses/by/3.0/> |
 | **Copyright holder** | Google LLC |
 | **Used in** | [`assets/brand/serapis-lockup.svg`](assets/brand/serapis-lockup.svg), [`assets/brand/serapis-symbol.svg`](assets/brand/serapis-symbol.svg) |
