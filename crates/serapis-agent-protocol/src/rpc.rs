@@ -15,7 +15,7 @@ pub enum Method {
     GetProperties,
     ListPackages,
     InstallPackage,
-    LaunchApp,
+    LaunchAppX,
     StopApp,
     GetScreenshot,
     SendTouch,
