@@ -89,11 +89,13 @@ Work order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 
 - Create: `crates/serapis-core/tests/profile.rs`
 - Change: `Cargo.toml` (workspace members come in automatically via `crates/*`)
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `crates/serapis-core/tests/profile.rs`:
 
 ```rust
+use std::path::PathBuf;
+
 use serapis_core::profile::Profile;
 
 const PHONE: &str = include_str!("../../../profiles/phone.json");
@@ -107,22 +109,31 @@ fn the_shipped_phone_profile_parses() {
 
 #[test]
 fn a_name_that_does_not_match_the_file_is_rejected() {
-    let broken = PHONE.replace("\"phone\"", "\"tablet\"");
-    let error = Profile::from_json(&broken).unwrap_err();
-    assert!(error.to_string().contains("phone"));
+    let broken = PHONE.replace("\"name\": \"phone\"", "\"name\": \"tablet\"");
+    let path = fixture("phone.json", &broken);
+    let error = Profile::from_file(&path).unwrap_err();
+    assert!(error.to_string().contains("tablet"));
+    std::fs::remove_file(path).ok();
 }
 
 #[test]
 fn snapshot_requires_guest_graphics() {
-    let broken = PHONE
-        .replace("\"gpu_mode\": \"host\"", "\"gpu_mode\": \"host\"")
-        .replace("\"snapshot_ok\": false", "\"snapshot_ok\": true");
-
+    let broken = PHONE.replace("\"snapshot_ok\": false", "\"snapshot_ok\": true");
     assert!(Profile::from_json(&broken).is_err());
+}
+
+fn fixture(name: &str, contents: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("serapis-profile-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("create the fixture directory");
+    let path = dir.join(name);
+    std::fs::write(&path, contents).expect("write the fixture");
+    path
 }
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+The file-name rule needs a file name, so it is checked by `from_file`, not `from_json`.
+
+- [x] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-core
@@ -130,14 +141,19 @@ cargo test -p serapis-core
 
 Expected: it fails because the crate and the types do not exist yet.
 
-- [ ] **Step 3: Write the types and the loader**
+- [x] **Step 3: Write the types and the loader**
 
 `crates/serapis-core/src/profile.rs`:
 
 ```rust
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Display {
     pub width: u32,
     pub height: u32,
@@ -146,12 +162,14 @@ pub struct Display {
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Resources {
     pub vcpus: u8,
     pub memory_mb: u32,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct Profile {
     pub name: String,
     #[serde(default)]
@@ -174,6 +192,12 @@ pub enum GpuMode {
 pub enum ProfileError {
     #[error("invalid profile JSON: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("cannot read profile {path:?}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("profile named {name:?} breaks a rule: {reason}")]
     Rule { name: String, reason: &'static str },
 }
@@ -182,6 +206,17 @@ impl Profile {
     pub fn from_json(json: &str) -> Result<Self, ProfileError> {
         let profile: Profile = serde_json::from_str(json)?;
         profile.check()?;
+        Ok(profile)
+    }
+
+    pub fn from_file(path: impl AsRef<Path>) -> Result<Self, ProfileError> {
+        let path = path.as_ref();
+        let json = fs::read_to_string(path).map_err(|source| ProfileError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        let profile: Profile = Self::from_json(&json)?;
+        profile.check_file_name(path)?;
         Ok(profile)
     }
 
@@ -207,6 +242,20 @@ impl Profile {
         Ok(())
     }
 
+    fn check_file_name(&self, path: &Path) -> Result<(), ProfileError> {
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        if stem == self.name {
+            return Ok(());
+        }
+        Err(ProfileError::Rule {
+            name: self.name.clone(),
+            reason: "name must match the file name (profiles/README.md rule 1)",
+        })
+    }
+
     /// The legal file name for this profile.
     pub fn file_name(&self) -> String {
         format!("{}.json", self.name)
@@ -214,7 +263,10 @@ impl Profile {
 }
 ```
 
-- [ ] **Step 4: Run the tests**
+`deny_unknown_fields` implements `profiles/README.md` rule 3: a profile that stores a host path
+is rejected instead of silently ignored.
+
+- [x] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-core
@@ -222,10 +274,10 @@ cargo test -p serapis-core
 
 Expected: three tests pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
-git add Cargo.toml crates/serapis-core
+git add Cargo.toml Cargo.lock crates/serapis-core docs/reference/dependencies.md
 git commit -m "feat(core): load and validate device profiles"
 ```
 
@@ -1852,6 +1904,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-01 | Initial version | written alongside the workspace scaffold |
 | 2026-12-01 | Prerequisites + Tasks 11 and 12 aligned with the crosvm pin `80376d9` findings (`--virtio-snd`, `--shared-dir` Linux only, no `--net slirp`) | output of `run --help` on Windows and parser tests on the pinned binary |
 | 2026-12-03 | M1 is Linux x64 only; prerequisites, measurement host and the two-OS exit row follow ADR-0011 and ADR-0010 | M0 returned fail on boot time, gfxstream fps and Windows; the Windows backend moves to v1.5 |
+| 2026-12-03 | Task 1 executed. Its file-name test now calls `Profile::from_file`, the no-op replace in the snapshot test is removed, and `deny_unknown_fields` implements profiles README rule 3 | the test as written could not pass: `from_json` has no file name to compare, so the rule needs a path. Dependencies are registered in `docs/reference/dependencies.md` |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

@@ -1,0 +1,24 @@
+# Approved dependencies
+
+The dependency policy in the [M1 plan](../plans/2026-12-01-m1-single-window.md) (§2) says every
+third-party crate has to be named in an ADR or in this directory before it is added. This file
+is that register. Add a row in the same commit that adds the dependency.
+
+Rules:
+
+1. A crate is listed before `Cargo.toml` uses it.
+2. The license must be MIT, Apache-2.0, or a compatible dual license. See the component
+   license matrix in [design §9.1](../design/2026-12-01-serapis-design.md).
+3. No crate may pull in a second networking stack. The network path is decided by
+   [ADR-0008](../adr/0008-network-mechanism.md).
+4. `unsafe` stays out of these crates. Only `serapis-vmm-control` may use it, and only with
+   `#![allow(unsafe_code)]` and a written reason.
+
+| Crate | Version | License | Used by | Reason |
+|---|---|---|---|---|
+| `serde` | 1.0 | MIT or Apache-2.0 | `serapis-core` and later crates | derive `Deserialize` for profiles and RPC types |
+| `serde_json` | 1.0 | MIT or Apache-2.0 | `serapis-core` and later crates | the profile files and the RPC payloads are JSON |
+| `thiserror` | 2.0 | MIT or Apache-2.0 | `serapis-core` and later crates | named error variants without hand-written `Display` |
+
+Planned and named in the M1 plan, not yet added: `tokio`, `sha2`, `eframe`, `rfd`. Each one
+gets a row here before its task starts.
