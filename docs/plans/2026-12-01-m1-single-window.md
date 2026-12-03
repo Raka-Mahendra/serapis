@@ -496,11 +496,12 @@ git commit -m "feat(core): add the supervisor state machine"
 **Files:**
 - Create: `crates/serapis-provision/Cargo.toml`
 - Create: `crates/serapis-provision/src/lib.rs`
+- Create: `crates/serapis-provision/src/channel.rs`
 - Create: `crates/serapis-provision/tests/channel.rs`
 
 The channel contract lives in [image and distribution channels](../reference/images.md).
 
-- [ ] **Step 1: Write the entry selection tests**
+- [x] **Step 1: Write the entry selection tests**
 
 ```rust
 use serapis_provision::channel::{Channel, Entry};
@@ -535,20 +536,84 @@ fn a_non_https_url_is_rejected() {
 }
 ```
 
-- [ ] **Step 2: Run it and watch it fail**
+- [x] **Step 2: Run it and watch it fail**
 
 ```bash
 cargo test -p serapis-provision
 ```
 
-- [ ] **Step 3: Write the channel and the verification path**
+- [x] **Step 3: Write the channel and the verification path**
+
+`crates/serapis-provision/src/channel.rs`:
+
+```rust
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct Entry {
+    pub datetime: i64,
+    pub id: String,
+    pub url: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct Channel {
+    pub response: Vec<Entry>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ChannelError {
+    #[error("invalid channel JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("entry {id:?} uses a URL that is not HTTPS: {url:?}")]
+    NotHttps { id: String, url: String },
+    #[error("the channel has no entries")]
+    Empty,
+}
+
+impl Channel {
+    pub fn from_json(json: &str) -> Result<Self, ChannelError> {
+        let channel: Channel = serde_json::from_str(json)?;
+        channel.check()?;
+        Ok(channel)
+    }
+
+    fn check(&self) -> Result<(), ChannelError> {
+        if self.response.is_empty() {
+            return Err(ChannelError::Empty);
+        }
+        for entry in &self.response {
+            if !entry.url.to_ascii_lowercase().starts_with("https://") {
+                return Err(ChannelError::NotHttps {
+                    id: entry.id.clone(),
+                    url: entry.url.clone(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    pub fn newest(&self) -> Option<&Entry> {
+        self.response.iter().max_by_key(|entry| entry.datetime)
+    }
+
+    pub fn should_download(&self, current: Option<&Entry>) -> bool {
+        match (self.newest(), current) {
+            (None, _) => false,
+            (Some(_), None) => true,
+            (Some(newest), Some(current)) => newest.datetime > current.datetime,
+        }
+    }
+}
+```
 
 `crates/serapis-provision/src/lib.rs`:
 
 ```rust
 pub mod channel;
 
-use std::io::Read;
+use std::io::{self, Read, Write};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
@@ -560,7 +625,7 @@ pub enum ProvisionError {
     #[error("SHA-256 mismatch for {path}")]
     Digest { path: String },
     #[error("failed to read {path}: {source}")]
-    Io { path: String, source: std::io::Error },
+    Io { path: String, source: io::Error },
 }
 
 /// Copies `reader` into `target` while hashing SHA-256 and counting bytes.
@@ -580,61 +645,98 @@ pub fn verify_to(
 
     let mut buffer = [0u8; 64 * 1024];
     loop {
-        let read = reader.read(&mut buffer).map_err(|source| ProvisionError::Io {
-            path: target.display().to_string(),
-            source,
-        })?;
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|source| ProvisionError::Io {
+                path: target.display().to_string(),
+                source,
+            })?;
         if read == 0 {
             break;
         }
         hasher.update(&buffer[..read]);
-        std::io::Write::write_all(&mut file, &buffer[..read]).map_err(|source| {
-            ProvisionError::Io { path: target.display().to_string(), source }
-        })?;
+        file.write_all(&buffer[..read])
+            .map_err(|source| ProvisionError::Io {
+                path: target.display().to_string(),
+                source,
+            })?;
         written += read as u64;
     }
     drop(file);
 
     if written != expected_size {
         let _ = std::fs::remove_file(target);
-        return Err(ProvisionError::Size { expected: expected_size, actual: written });
+        return Err(ProvisionError::Size {
+            expected: expected_size,
+            actual: written,
+        });
     }
     let digest = format!("{:x}", hasher.finalize());
     if !digest.eq_ignore_ascii_case(expected_sha256) {
         let _ = std::fs::remove_file(target);
-        return Err(ProvisionError::Digest { path: target.display().to_string() });
+        return Err(ProvisionError::Digest {
+            path: target.display().to_string(),
+        });
     }
     Ok(())
 }
 ```
 
-- [ ] **Step 4: Write the verification test**
+- [x] **Step 4: Write the verification tests**
 
-Add this to `tests/channel.rs`:
+Add these to `tests/channel.rs`:
 
 ```rust
 #[test]
 fn a_corrupt_download_is_deleted_not_kept() {
-    let dir = std::env::temp_dir().join(format!("serapis-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("system.zip");
+    let target = temp_target("corrupt");
+    let result = verify_to(&b"hello"[..], &target, 5, "deadbeef");
 
-    let result = serapis_provision::verify_to(&b"hello"[..], &target, 5, "deadbeef");
     assert!(result.is_err());
-    assert!(!target.exists(), "a file that fails verification must be deleted");
+    assert!(
+        !target.exists(),
+        "a file that fails verification must be deleted"
+    );
+}
+
+#[test]
+fn a_truncated_download_is_deleted() {
+    let target = temp_target("truncated");
+    let result = verify_to(&b"hell"[..], &target, 5, "deadbeef");
+
+    assert!(result.is_err());
+    assert!(!target.exists());
+}
+
+#[test]
+fn a_valid_download_is_kept() {
+    // SHA-256 of "hello".
+    const HELLO_SHA256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+    let target = temp_target("valid");
+
+    verify_to(&b"hello"[..], &target, 5, HELLO_SHA256).unwrap();
+
+    assert_eq!(std::fs::read(&target).unwrap(), b"hello");
+    std::fs::remove_file(target).ok();
+}
+
+fn temp_target(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("serapis-provision-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("create the fixture directory");
+    dir.join(format!("{name}.zip"))
 }
 ```
 
-- [ ] **Step 5: Run the tests**
+- [x] **Step 5: Run the tests**
 
 ```bash
 cargo test -p serapis-provision
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
-git add crates/serapis-provision
+git add Cargo.lock crates/serapis-provision docs/reference/dependencies.md
 git commit -m "feat(provision): verify image channels and digests"
 ```
 
@@ -1931,6 +2033,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | Task 1 executed. Its file-name test now calls `Profile::from_file`, the no-op replace in the snapshot test is removed, and `deny_unknown_fields` implements profiles README rule 3 | the test as written could not pass: `from_json` has no file name to compare, so the rule needs a path. Dependencies are registered in `docs/reference/dependencies.md` |
 | 2026-12-03 | The Windows v1.5 scope includes Windows 10 22H2+ as well as Windows 11 | the only measured Windows host is Windows 10 build 19045, so it is a valid target instead of an exception |
 | 2026-12-03 | Task 2 executed. The transition tests send `ProvisionStart` before `Provisioned`, and the property states both entries into `Ready` | the tests as written stayed in `Unprovisioned`, and the property asserted `Ready` for a `BootCompleted` that the table ignores |
+| 2026-12-03 | Task 3 executed. The plan now shows `channel.rs`, and it tests the corrupt, truncated and valid downloads | the plan listed the `Channel` tests but not the type; only the digest failure had a test |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

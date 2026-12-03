@@ -20,6 +20,7 @@ Rules:
 | `serde_json` | 1.0 | MIT or Apache-2.0 | `serapis-core` and later crates | the profile files and the RPC payloads are JSON |
 | `thiserror` | 2.0 | MIT or Apache-2.0 | `serapis-core` and later crates | named error variants without hand-written `Display` |
 | `proptest` | 1 | MIT or Apache-2.0 | `serapis-core` dev-dependency | property tests over event sequences in the state machine |
+| `sha2` | 0.10 | MIT or Apache-2.0 | `serapis-provision` | SHA-256 of a downloaded image, compared with the channel `id` |
 
-Planned and named in the M1 plan, not yet added: `tokio`, `sha2`, `eframe`, `rfd`. Each one
-gets a row here before its task starts.
+Planned and named in the M1 plan, not yet added: `tokio`, `eframe`, `rfd`. Each one gets a
+row here before its task starts.
