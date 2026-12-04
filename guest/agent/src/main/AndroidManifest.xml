@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sharedUserId="android.uid.system">
 
     <!-- Signature or privileged permissions: the agent runs as a system app. -->
     <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" />
@@ -8,8 +9,7 @@
     <application
         android:label="Serapis Agent"
         android:allowBackup="false"
-        android:persistent="true"
-        android:sharedUserId="android.uid.system">
+        android:persistent="true">
 
         <service
             android:name=".AgentService"
