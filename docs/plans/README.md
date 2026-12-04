@@ -20,7 +20,7 @@ gives the steps, the files they touch, and how each step is tested.
 | Milestone | File | Status | Can start |
 |---|---|---|---|
 | M0 | [2026-12-01-m0-feasibility.md](2026-12-01-m0-feasibility.md) | **Failed: boot 293 s, gfxstream presents no updates, Windows reaches the framework but not `boot_completed`; the direct boot, dm-verity, the sensors service and the twenty-port console layout work** | see the [M0 verdict](../evidence/2026-12-01-m0-decision.md) |
-| M1 | [2026-12-01-m1-single-window.md](2026-12-01-m1-single-window.md) | **Detailed, entry conditions settled** | yes for tasks 1-3, 6, 9, 13; task 7 can start, its proof needs a KVM host ([ADR-0011](../adr/0011-m1-scope-after-m0.md)) |
+| M1 | [2026-12-01-m1-single-window.md](2026-12-01-m1-single-window.md) | **Not accepted: the guest control plane is proven (handshake, status, launch, shot, install); the shell window, audio, the `session` lifecycle and the acceptance rows still need the shell wiring and the non-nested GPU host ([M1 acceptance](../evidence/2026-12-01-m1-acceptance.md))** | after the non-nested KVM host with a GPU ([ADR-0011](../adr/0011-m1-scope-after-m0.md)) |
 | M2 | [2026-12-01-m2-google-layer.md](2026-12-01-m2-google-layer.md) | Outline | after M5 or a real request |
 | M3 | [2026-12-01-m3-per-app-windows.md](2026-12-01-m3-per-app-windows.md) | Outline plus prototype | after M1 stabilises |
 | M4 | [2026-12-01-m4-container-backend.md](2026-12-01-m4-container-backend.md) | Outline | after M3 |
