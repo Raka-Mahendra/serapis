@@ -7,24 +7,26 @@ supervisor handshake end to end.
 ## Summary
 
 The signed agent is injected into the Android system image offline, scanned as a
-system app, and started. The supervisor boots Android to `sys.boot_completed=1`,
-completes the handshake, and receives the agent's `boot_completed` event.
+system app, and started. The supervisor boots Android, completes the handshake,
+and receives the agent's `boot_completed` event.
 
 ## Result
 
+Latest run, after the watchdog fix:
+
 ```
-== wait for boot_completed
-booted t=295s
 == wait for the handshake
 HANDSHAKE OK t=10s
 == supervisor result
+handshake=1 alive=yes
 handshake complete; the guest reported boot_completed
-outcome: Restart
 ```
 
 `handshake complete` is printed by `run` only after `boot` returns, that is,
 after the token was echoed on `hvc3` and the `boot_completed` event arrived on
-`hvc4`. The handshake is verified end to end against the signed agent.
+`hvc4`. `alive=yes` means the supervisor stayed in `Ready` and kept running
+instead of restarting. The handshake is verified end to end against the signed
+agent.
 
 ## What is proven
 
@@ -71,13 +73,15 @@ The last point was the missing piece. The agent now runs
 `exec < /dev/hvcN; stty raw -echo -icanon; exec sleep ...` and leaves that shell
 holding the descriptor.
 
-## Open item
+## Watchdog fix
 
-The supervisor logged `outcome: Restart` shortly after the handshake. The cause
-was not the heartbeats: `Driver::on_boot_completed` did not restart the watchdog
-clock, which was armed at spawn. A boot longer than
-`heartbeat_interval * misses_before_restart` (3 s) made the first tick see the
-whole boot as silence and restart. The driver now re-arms the watchdog when the
-boot event arrives, with the regression test `boot_time_does_not_count_as_silence`.
-A live run should confirm the supervisor stays in `Ready`; the handshake itself is
-verified.
+The first verified run ended with `outcome: Restart` shortly after the handshake.
+The cause was not the heartbeats: `Driver::on_boot_completed` did not restart the
+watchdog clock, which was armed at spawn. A boot longer than
+`heartbeat_interval * misses_before_restart` (3 s) made the first tick after the
+handshake see the whole boot as silence and restart. The driver now re-arms the
+clock when the boot event arrives, guarded by `boot_time_does_not_count_as_silence`
+and `the_watchdog_still_restarts_after_a_long_boot`. The live run above reports
+`alive=yes`, so the supervisor stayed in `Ready` and kept running. The heartbeat
+path is therefore exercised live as well; the 2-hour stability gate is still
+open.
