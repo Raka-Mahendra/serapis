@@ -33,6 +33,10 @@ purpose: their content depends on the M0 result (the Windows backend) and the M1
 
 Execution order: **M0 → M1 → M3 → M4 → M5**. M2 is off the critical path (ADR-0003).
 
+The remaining M1 work (the shell session, the ownership spike, in-guest audio, a real `adb`
+session and the acceptance run) starts from the [M1 handoff](2026-12-05-m1-handoff.md), which
+lists the measurement host and the open steps in order.
+
 ## M0 decision gates
 
 M0 is a decision gate. Three decisions come out of it:

@@ -137,7 +137,9 @@ Linux-only. M0 applied the second criterion: Windows moves to v1.5. The detail i
 [ADR-0011](docs/adr/0011-m1-scope-after-m0.md).
 
 Runnable plans live in [docs/plans/](docs/plans/). M0 and M1 are written down to the
-command, and M2-M5 are outlines with gates fixed in advance.
+command, and M2-M5 are outlines with gates fixed in advance. A contributor picking up the
+remaining M1 work starts from the
+[M1 handoff](docs/plans/2026-12-05-m1-handoff.md).
 
 ## What we do not build
 
@@ -171,7 +173,7 @@ docs/adr/         architecture decision records
 docs/reference/   contracts: boot properties, CLI, control API, images
 docs/research/    evidence and prior art that changed a decision
 profiles/         device profiles (phone, tablet, desktop, snapshot)
-tools/            documentation checks and M0 probes
+tools/            documentation checks, M0 probes, and the M1 image tools
 ```
 
 Crates that exist today: `serapis-hypervisor` (the `LaunchSpec` model and the M0
