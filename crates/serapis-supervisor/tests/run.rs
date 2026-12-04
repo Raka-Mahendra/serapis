@@ -40,16 +40,16 @@ async fn a_silent_guest_after_boot_asks_for_a_restart() {
     let (events_host, mut events_agent) = tokio::io::duplex(1024);
 
     tokio::spawn(async move {
-        let frame = read_frame(&mut rpc_agent).await.unwrap();
-        write_frame(&mut rpc_agent, &Frame::new(Kind::Event, frame.payload))
-            .await
-            .unwrap();
         write_frame(
             &mut events_agent,
             &Frame::new(Kind::Event, b"sys.boot_completed=1".to_vec()),
         )
         .await
         .unwrap();
+        let frame = read_frame(&mut rpc_agent).await.unwrap();
+        write_frame(&mut rpc_agent, &Frame::new(Kind::Event, frame.payload))
+            .await
+            .unwrap();
         park().await;
     });
 
@@ -86,16 +86,16 @@ async fn an_invalid_frame_after_boot_is_an_error() {
     let (events_host, mut events_agent) = tokio::io::duplex(1024);
 
     tokio::spawn(async move {
-        let frame = read_frame(&mut rpc_agent).await.unwrap();
-        write_frame(&mut rpc_agent, &Frame::new(Kind::Event, frame.payload))
-            .await
-            .unwrap();
         write_frame(
             &mut events_agent,
             &Frame::new(Kind::Event, b"sys.boot_completed=1".to_vec()),
         )
         .await
         .unwrap();
+        let frame = read_frame(&mut rpc_agent).await.unwrap();
+        write_frame(&mut rpc_agent, &Frame::new(Kind::Event, frame.payload))
+            .await
+            .unwrap();
         // An oversized declared length is rejected from the header alone.
         events_agent
             .write_all(&[0xFF, 0xFF, 0xFF, 0xFF])

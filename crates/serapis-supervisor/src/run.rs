@@ -88,6 +88,7 @@ where
         Err(_) => return Err(RunError::BootTimeout),
     }
     driver.on_boot_completed();
+    println!("handshake complete; the guest reported boot_completed");
 
     // Read the event stream on its own task: a timeout around `read_frame` would cancel it
     // halfway through a frame and desynchronise the stream.

@@ -1,7 +1,9 @@
-//! The boot loop (design §3.1): the handshake on `hvc3`, then `boot_completed` on `hvc4`.
+//! The boot loop (design §3.1): `boot_completed` on `hvc4`, then the handshake on `hvc3`.
 //!
-//! The two channels are separate virtio-console ports, so they are two streams. The loop stops
-//! as soon as the boot event arrives; a stream that ends first is an error, not a quiet stop.
+//! The two channels are separate virtio-console ports, so they are two streams. The order is
+//! deliberate: a virtio-console port is a tty that echoes input until the agent opens it and sets
+//! raw mode, so a token written before the agent is up is echoed back and breaks the framing. The
+//! agent writes `boot_completed` once its ports are open, so the handshake follows it.
 
 use std::time::Duration;
 
@@ -33,8 +35,9 @@ where
     R: AsyncRead + AsyncWrite + Unpin,
     E: AsyncRead + Unpin,
 {
+    wait_for_boot(events).await?;
     handshake(rpc, token, per_attempt, attempts).await?;
-    wait_for_boot(events).await
+    Ok(())
 }
 
 async fn wait_for_boot<E>(events: &mut E) -> Result<(), SessionError>

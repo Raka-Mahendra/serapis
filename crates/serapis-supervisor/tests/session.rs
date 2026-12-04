@@ -11,21 +11,21 @@ async fn park() {
 }
 
 #[tokio::test]
-async fn the_handshake_then_the_boot_event_finish_the_session() {
+async fn the_boot_event_then_the_handshake_finish_the_session() {
     let (mut rpc_host, mut rpc_agent) = tokio::io::duplex(1024);
     let (mut events_host, mut events_agent) = tokio::io::duplex(1024);
 
     tokio::spawn(async move {
-        let frame = read_frame(&mut rpc_agent).await.unwrap();
-        write_frame(&mut rpc_agent, &Frame::new(Kind::Event, frame.payload))
-            .await
-            .unwrap();
         write_frame(
             &mut events_agent,
             &Frame::new(Kind::Event, b"sys.boot_completed=1".to_vec()),
         )
         .await
         .unwrap();
+        let frame = read_frame(&mut rpc_agent).await.unwrap();
+        write_frame(&mut rpc_agent, &Frame::new(Kind::Event, frame.payload))
+            .await
+            .unwrap();
         park().await;
     });
 
