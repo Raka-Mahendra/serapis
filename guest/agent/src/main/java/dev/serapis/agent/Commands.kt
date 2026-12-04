@@ -1,10 +1,11 @@
 package dev.serapis.agent
 
+import android.content.Context
 import android.util.Base64
 import org.json.JSONObject
 
 /** M1 serves three methods. The rest of `control-api.md` §2 arrives when a task needs it. */
-object Commands {
+class Commands(private val context: Context) {
     fun dispatch(payload: ByteArray): ByteArray {
         val request = try {
             Json.parse(payload)
@@ -35,7 +36,7 @@ object Commands {
         if (packageName.isEmpty()) {
             return Json.error(request.id, "package is required")
         }
-        Shell.launch(packageName)
+        Shell.launch(context, packageName)
         return Json.result(request.id, "ok")
     }
 

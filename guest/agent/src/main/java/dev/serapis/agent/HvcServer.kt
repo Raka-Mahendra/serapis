@@ -21,7 +21,7 @@ private const val TAG = "SerapisAgent"
  * A [KIND_EVENT] frame is the handshake: the host sends an 8-byte token and expects the same
  * bytes back. Any other frame is a [KIND_RPC_REQUEST] and its reply is a [KIND_RPC_RESPONSE].
  */
-class HvcServer(private val device: File) {
+class HvcServer(private val device: File, private val commands: Commands) {
     fun run() {
         Log.i(TAG, "opening ${device.absolutePath}")
         DataInputStream(device.inputStream().buffered()).use { input ->
@@ -49,7 +49,7 @@ class HvcServer(private val device: File) {
         when (kind) {
             KIND_EVENT -> writeFrame(output, KIND_EVENT, payload)
             KIND_RPC_REQUEST -> {
-                val reply = Commands.dispatch(payload)
+                val reply = commands.dispatch(payload)
                 if (reply != null) {
                     writeFrame(output, KIND_RPC_RESPONSE, reply)
                 }

@@ -16,7 +16,7 @@ class AgentService : Service() {
         makeRaw(hvc3)
         makeRaw(hvc4)
         thread(name = "serapis-hvc3", isDaemon = true) {
-            HvcServer(hvc3).run()
+            HvcServer(hvc3, Commands(applicationContext)).run()
         }
         thread(name = "serapis-hvc4", isDaemon = true) {
             EventWriter(hvc4).run()
