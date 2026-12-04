@@ -13,7 +13,9 @@ mod imp {
     use std::process::ExitCode;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use serapis_hypervisor::{Backend, ConsoleKind, ConsolePort, GpuMode, LaunchSpec, NetMode};
+    use serapis_hypervisor::{
+        AudioMode, Backend, ConsoleKind, ConsolePort, GpuMode, LaunchSpec, NetMode,
+    };
     use serapis_supervisor::process;
     use serapis_supervisor::run::{RunConfig, run};
     use serapis_vmm_control::{ControlError, VmmControl};
@@ -61,6 +63,7 @@ mod imp {
         transfer_port: Option<u8>,
         transfer_input: Option<PathBuf>,
         shared_dir: Option<PathBuf>,
+        audio: Option<AudioMode>,
         print_argv: bool,
     }
 
@@ -89,6 +92,7 @@ mod imp {
             let mut transfer_port: Option<u8> = None;
             let mut transfer_input = None;
             let mut shared_dir = None;
+            let mut audio = None;
             let mut print_argv = false;
 
             let mut args = std::env::args().skip(1);
@@ -139,6 +143,14 @@ mod imp {
                     }
                     "--transfer-input" => transfer_input = Some(PathBuf::from(value()?)),
                     "--shared-dir" => shared_dir = Some(PathBuf::from(value()?)),
+                    "--audio" => {
+                        audio = match value()?.as_str() {
+                            "none" => None,
+                            "null" => Some(AudioMode::Null),
+                            "default" => Some(AudioMode::Default),
+                            other => return Err(format!("unknown --audio value: {other}")),
+                        }
+                    }
                     "--print-argv" => print_argv = true,
                     "--mem" => {
                         memory_mb = value()?
@@ -185,6 +197,7 @@ mod imp {
                 transfer_port,
                 transfer_input,
                 shared_dir,
+                audio,
                 print_argv,
             })
         }
@@ -366,6 +379,7 @@ mod imp {
             disable_sandbox: args.disable_sandbox,
             shared_dir: args.shared_dir.clone(),
             net: NetMode::Slirp,
+            audio: args.audio,
         };
 
         if args.print_argv {
