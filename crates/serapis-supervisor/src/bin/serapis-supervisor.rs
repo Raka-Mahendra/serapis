@@ -393,14 +393,9 @@ mod imp {
         println!("control socket {}", control_path.display());
         let (client_tx, mut client_rx) = tokio::sync::mpsc::channel(4);
         tokio::spawn(async move {
-            loop {
-                match control_listener.accept().await {
-                    Ok((stream, _)) => {
-                        if client_tx.send(stream).await.is_err() {
-                            break;
-                        }
-                    }
-                    Err(_) => break,
+            while let Ok((stream, _)) = control_listener.accept().await {
+                if client_tx.send(stream).await.is_err() {
+                    break;
                 }
             }
         });
