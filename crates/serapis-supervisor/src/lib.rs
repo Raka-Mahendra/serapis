@@ -1,6 +1,7 @@
 //! The supervisor: it owns the crosvm process and the guest lifecycle.
 
 pub mod control;
+pub mod devbridge;
 pub mod driver;
 pub mod handshake;
 pub mod link;

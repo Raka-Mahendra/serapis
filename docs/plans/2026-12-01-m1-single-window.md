@@ -2081,7 +2081,7 @@ networking ADR, not `--net slirp`, because that flag does not exist in `80376d9`
 vsock and no snapshot. The work here is connection management: the supervisor opens, watches,
 and closes `adb` sessions.
 
-- [ ] **Step 1: Write the rescheduling tests**
+- [x] **Step 1: Write the rescheduling tests**
 
 ```rust
 use std::time::Duration;
@@ -2115,7 +2115,7 @@ fn a_successful_connection_resets_the_counter() {
 cargo test -p serapis-supervisor devbridge
 ```
 
-- [ ] **Step 3: Write the connection manager**
+- [x] **Step 3: Write the connection manager**
 
 `crates/serapis-supervisor/src/devbridge.rs` has no new dependencies. It decides when to run
 `adb connect` and leaves the command itself to the supervisor, behind a `trait AdbRunner`, so
@@ -2165,7 +2165,7 @@ impl DevBridge {
 }
 ```
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 ```bash
 cargo test -p serapis-supervisor
@@ -2435,6 +2435,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-04 | `app install` works: the CLI sends the APK in 512 KiB chunks inside the 1 MiB frame cap, and the agent installs it with `pm install -r` as the system uid | a multi-MB APK does not fit one frame, so it is chunked; `pm list packages` shows the installed `dev.serapis.mini` ([evidence](../evidence/2026-12-04-m1-control-plane.md)) |
 | 2026-12-05 | Task 10 starts with the VM-free part: `crates/serapis-shell` builds on `eframe` and `window::map_pointer` has corner, center and reject unit tests | the A-vs-C spike measures p95 latency and keyboard loss, which the nested host cannot produce (ADR-0011), so the spike, its evidence and ADR-0007 stay open ([evidence](../evidence/2026-12-01-m1-window-spike.md)) |
 | 2026-12-05 | Task 11 code is in: `AudioMode` emits `--virtio-snd backend=null` (CI) or `backend=file` (Linux) and is rejected on WHPX, `ClipboardSync` is off by default with one `set_clipboard_sync` per toggle, and a picked path with `..` is rejected | the plan's in-guest audio test and the `rfd` picker wait for the shell transport and audio hardware ([evidence](../evidence/2026-12-05-m1-devices.md)) |
+| 2026-12-05 | Task 12 code is in: `DevBridge` reconnects up to `max_attempts` then gives up, `backoff()` grows with the attempts, and `AdbRunner` keeps `adb` out of the tests | Step 5 (a real `adb` session) waits for `session start` and the guest loopback path (M0 Task 4); ADR-0003 keeps `adb` off vsock ([evidence](../evidence/2026-12-05-m1-devbridge.md)) |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
