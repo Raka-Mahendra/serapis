@@ -12,6 +12,9 @@ pub struct Cli {
     pub profile: String,
     #[arg(long, global = true)]
     pub data_dir: Option<PathBuf>,
+    /// Path to the supervisor control socket. Defaults to `<data-dir>/control.sock`.
+    #[arg(long, global = true)]
+    pub control: Option<PathBuf>,
     #[arg(
         long,
         global = true,

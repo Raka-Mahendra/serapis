@@ -1,4 +1,6 @@
 //! The `serapis` command line interface.
 
 pub mod cli;
+pub mod client;
+pub mod commands;
 pub mod exit;
