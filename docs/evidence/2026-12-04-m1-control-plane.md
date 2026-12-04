@@ -10,7 +10,8 @@ Task: connect the host control plane and drive the Guest Agent from the CLI.
 | `serapis status` | `state: ready`, `agent: 0.1.0` |
 | `serapis status --json` | `{"boot_state":"ready","agent_version":"0.1.0"}` |
 | `serapis app launch com.android.settings` | `launched com.android.settings` |
-| `serapis app shot com.android.settings -o shot.png` | `saved /tmp/shot.png (707082 bytes)`; `file` reports PNG 720 x 1280 RGBA |
+| `serapis app shot com.android.settings -o shot.png` | `saved /tmp/shot.png (709149 bytes)`; `file` reports PNG 720 x 1280 RGBA |
+| `serapis app install /tmp/mini/mini.apk` | `installed /tmp/mini/mini.apk (Success)`; `pm list packages` shows `dev.serapis.mini` |
 
 All three commands work end to end. The CLI writes an `RpcRequest` frame to the
 supervisor control socket, the supervisor forwards it on `hvc3`, the agent
@@ -39,6 +40,15 @@ new method only changes the CLI and the agent.
 After the fixes, `dumpsys package` shows the agent in `android.uid.system`, and
 `screencap` returns a 707082-byte PNG both as root and through the agent.
 
+## Install transfer
+
+`app install` reads the APK on the host and sends it as `install_package`
+requests: `begin` (name and size), one `chunk` per 512 KiB of raw bytes encoded
+as base64 inside the frame, then `commit`. The supervisor forwards each request
+unchanged. On commit the agent closes the cache file, runs `pm install -r` as the
+system uid, deletes the file, and returns the `pm` output. A unit test keeps one
+full chunk under the 1 MiB frame cap.
+
 ## Agent tty fix confirmed
 
 The handshake completed (`handshake complete; the guest reported boot_completed`)
@@ -47,6 +57,7 @@ the shell keeps the descriptor open.
 
 ## Next step
 
-`app install` is still absent: the agent does not handle `install_package`, and the
-APK transfer needs a plan because `hvc3` frames cap at 1 MB (chunk the file or use
-the shared directory).
+The control plane, status, launch, shot and install are all verified. The rest of
+M1 is the window and input (Task 10), which needs the non-nested KVM host with a
+GPU for the frame-rate and latency gates, then audio/clipboard (Task 11), the
+developer bridge (Task 12) and the acceptance run (Task 14).
