@@ -24,18 +24,22 @@ class AgentService : Service() {
     }
 
     /**
-     * A virtio-console port appears as a tty, and a tty echoes input by default. The frame
-     * protocol on hvc3 is byte-exact, so the echo has to go before anything reads the port.
-     * There is no Java termios call, so `stty` is run with the device as its stdin.
+     * A virtio-console port appears as a tty, and a tty cooks and echoes input by default. The
+     * frame protocol is byte-exact, so the port has to stay in raw mode. Closing the fd that set
+     * raw mode lets the tty fall back to its default, so a small shell holds the fd open for the
+     * lifetime of the service instead.
      */
     private fun makeRaw(device: File) {
         try {
-            val process = ProcessBuilder("/system/bin/stty", "raw", "-echo", "-icanon")
-                .redirectInput(device)
+            ProcessBuilder(
+                "/system/bin/sh",
+                "-c",
+                "exec < ${device.absolutePath}; " +
+                    "/system/bin/stty raw -echo -icanon; " +
+                    "exec /system/bin/sleep 1000000000",
+            )
                 .redirectErrorStream(true)
                 .start()
-            process.inputStream.readBytes()
-            process.waitFor()
         } catch (error: Exception) {
             Log.e(TAG, "stty failed for ${device.absolutePath}", error)
         }
