@@ -276,7 +276,7 @@ mod imp {
             };
         }
 
-        if let Some(input) = &args.console_input {
+        let _console_keepalive = if let Some(input) = &args.console_input {
             make_fifo(input)?;
             consoles[0] = ConsolePort {
                 hvc: 0,
@@ -286,7 +286,18 @@ mod imp {
                 },
                 console: true,
             };
-        }
+            // A FIFO read-open blocks until a writer exists, and crosvm opens the input for
+            // reading. Holding one writer open lets crosvm start; an outside writer can still
+            // append commands.
+            Some(
+                std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(input)?,
+            )
+        } else {
+            None
+        };
 
         let spec = LaunchSpec {
             backend: Backend::Kvm,
