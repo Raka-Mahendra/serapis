@@ -58,6 +58,8 @@ mod imp {
         sensors: bool,
         sensors_host: PathBuf,
         console_input: Option<PathBuf>,
+        transfer_port: Option<u8>,
+        transfer_input: Option<PathBuf>,
     }
 
     impl Args {
@@ -82,6 +84,8 @@ mod imp {
             let mut sensors = false;
             let mut sensors_host = PathBuf::from("tools/m0/sensors_host.py");
             let mut console_input = None;
+            let mut transfer_port: Option<u8> = None;
+            let mut transfer_input = None;
 
             let mut args = std::env::args().skip(1);
             while let Some(flag) = args.next() {
@@ -122,6 +126,14 @@ mod imp {
                     "--sensors" => sensors = true,
                     "--sensors-host" => sensors_host = PathBuf::from(value()?),
                     "--console-input" => console_input = Some(PathBuf::from(value()?)),
+                    "--transfer-port" => {
+                        transfer_port = Some(
+                            value()?
+                                .parse()
+                                .map_err(|_| "--transfer-port needs a number".to_owned())?,
+                        );
+                    }
+                    "--transfer-input" => transfer_input = Some(PathBuf::from(value()?)),
                     "--mem" => {
                         memory_mb = value()?
                             .parse()
@@ -164,6 +176,8 @@ mod imp {
                 sensors,
                 sensors_host,
                 console_input,
+                transfer_port,
+                transfer_input,
             })
         }
     }
@@ -298,6 +312,27 @@ mod imp {
         } else {
             None
         };
+
+        let _transfer_keepalive =
+            if let (Some(port), Some(input)) = (args.transfer_port, &args.transfer_input) {
+                make_fifo(input)?;
+                consoles[port as usize] = ConsolePort {
+                    hvc: port,
+                    path: args.root.join(format!("hvc{port}.log")),
+                    kind: ConsoleKind::FileTwoWay {
+                        input: input.clone(),
+                    },
+                    console: false,
+                };
+                Some(
+                    std::fs::OpenOptions::new()
+                        .read(true)
+                        .write(true)
+                        .open(input)?,
+                )
+            } else {
+                None
+            };
 
         let spec = LaunchSpec {
             backend: Backend::Kvm,
