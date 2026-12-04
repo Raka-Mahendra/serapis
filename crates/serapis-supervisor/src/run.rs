@@ -16,6 +16,10 @@ use crate::session::{SessionError, boot};
 /// How often the driver runs its timer.
 pub const TICK: Duration = Duration::from_millis(500);
 
+/// The longest a single control call may hold the loop. `control-api.md` forbids an unbounded
+/// call; this is the supervisor-side backstop so a stuck client cannot freeze the heartbeat loop.
+const CONTROL_DEADLINE: Duration = Duration::from_secs(35);
+
 /// What the caller should do when the loop ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -57,16 +61,18 @@ impl RunConfig {
     }
 }
 
-pub async fn run<R, E, C>(
+pub async fn run<R, E, C, L>(
     rpc: &mut R,
     mut events: E,
     control: C,
+    clients: &mut tokio::sync::mpsc::Receiver<L>,
     config: RunConfig,
 ) -> Result<Outcome, RunError>
 where
     R: AsyncRead + AsyncWrite + Unpin,
     E: AsyncRead + Unpin + Send + 'static,
     C: VmmControl,
+    L: AsyncRead + AsyncWrite + Unpin,
 {
     let mut driver = Driver::new(control, config.driver);
     driver.on_provisioned();
@@ -110,6 +116,26 @@ where
     });
 
     let outcome = loop {
+        // A control client is served without waiting for the tick. A bad client is logged and
+        // dropped; it must not stop the guest.
+        match clients.try_recv() {
+            Ok(mut client) => {
+                match tokio::time::timeout(
+                    CONTROL_DEADLINE,
+                    crate::control::forward(rpc, &mut client),
+                )
+                .await
+                {
+                    Ok(Ok(())) => {}
+                    Ok(Err(error)) => eprintln!("control client error: {error}"),
+                    Err(_) => eprintln!("control client exceeded the deadline"),
+                }
+                continue;
+            }
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty) => {}
+            Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => {}
+        }
+
         match tokio::time::timeout(TICK, receiver.recv()).await {
             Ok(Some(Ok(frame))) => {
                 if frame.kind == Kind::Heartbeat {

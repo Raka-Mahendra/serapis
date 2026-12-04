@@ -385,6 +385,26 @@ mod imp {
         let rpc_listener = UnixListener::bind(&rpc_path)?;
         let events_listener = UnixListener::bind(&events_path)?;
 
+        // The control socket is how the CLI and the Shell reach the guest. The supervisor is a
+        // transparent hop: it forwards each request on the hvc3 stream it already owns.
+        let control_path = args.root.join("control.sock");
+        let _ = std::fs::remove_file(&control_path);
+        let control_listener = UnixListener::bind(&control_path)?;
+        println!("control socket {}", control_path.display());
+        let (client_tx, mut client_rx) = tokio::sync::mpsc::channel(4);
+        tokio::spawn(async move {
+            loop {
+                match control_listener.accept().await {
+                    Ok((stream, _)) => {
+                        if client_tx.send(stream).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+
         let mut child = process::command(&spec, &args.crosvm).spawn()?;
         println!("crosvm pid {}", child.id());
 
@@ -408,7 +428,7 @@ mod imp {
         config.handshake_timeout = Duration::from_secs(args.handshake_timeout);
         config.handshake_attempts = args.handshake_attempts;
         config.boot_timeout = Duration::from_secs(args.boot_timeout);
-        let outcome = run(&mut rpc, events, NoopControl, config).await;
+        let outcome = run(&mut rpc, events, NoopControl, &mut client_rx, config).await;
 
         // The clean stop is the control socket; it arrives with the shell (Task 10).
         let _ = child.kill();
@@ -419,6 +439,7 @@ mod imp {
         }
         let _ = std::fs::remove_file(&rpc_path);
         let _ = std::fs::remove_file(&events_path);
+        let _ = std::fs::remove_file(&control_path);
 
         match outcome {
             Ok(outcome) => {
