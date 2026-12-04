@@ -39,7 +39,7 @@ project. The only valid evidence is `/dev/kvm` opening inside the machine that w
 ## 3. Bootstrap
 
 ```bash
-git clone https://github.com/Raka-Mahendra/Serapis.git ~/serapis
+git clone https://github.com/rakamhndra/Serapis.git ~/serapis
 cd ~/serapis
 ./tools/m0/preflight-linux.sh
 ```

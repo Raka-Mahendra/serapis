@@ -60,7 +60,7 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the maintainer responsible for enforcement at
-[@Raka-Mahendra](https://github.com/Raka-Mahendra) on GitHub.
+[@rakamhndra](https://github.com/rakamhndra) on GitHub.
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

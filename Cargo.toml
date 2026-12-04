@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
-repository = "https://github.com/Raka-Mahendra/Serapis"
+repository = "https://github.com/rakamhndra/Serapis"
 
 [workspace.lints.rust]
 # `deny`, not `forbid`: one FFI crate (`serapis-vmm-control`) needs `unsafe`, and the

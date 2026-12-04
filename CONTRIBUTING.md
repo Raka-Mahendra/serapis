@@ -102,5 +102,5 @@ python -m tools.i18n_audit
 
 ## Questions
 
-Open a [Discussion](https://github.com/Raka-Mahendra/Serapis/discussions) for open questions, or
+Open a [Discussion](https://github.com/rakamhndra/Serapis/discussions) for open questions, or
 an issue for something actionable.

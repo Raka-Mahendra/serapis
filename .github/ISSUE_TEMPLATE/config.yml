@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Open questions
-    url: https://github.com/Raka-Mahendra/Serapis/discussions
+    url: https://github.com/rakamhndra/Serapis/discussions
     about: For discussions, questions, and ideas that are not yet clear.
   - name: Security report
-    url: https://github.com/Raka-Mahendra/Serapis/security/advisories/new
+    url: https://github.com/rakamhndra/Serapis/security/advisories/new
     about: Do not open a public issue for a vulnerability. Use private reporting.
   - name: Read the design first
-    url: https://github.com/Raka-Mahendra/Serapis/blob/main/docs/design/2026-12-01-serapis-design.md
+    url: https://github.com/rakamhndra/Serapis/blob/main/docs/design/2026-12-01-serapis-design.md
     about: Most early questions are already answered in the design document.
