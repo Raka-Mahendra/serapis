@@ -130,6 +130,24 @@ impl fmt::Display for GpuMode {
     }
 }
 
+/// The audio device the guest sees. `Null` is the CI sink; `Default` is the Linux backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioMode {
+    Default,
+    Null,
+}
+
+impl AudioMode {
+    /// The `backend=` value the pinned crosvm accepts. `cras` is rejected on a default
+    /// build (`docs/reference/crosvm-flags.md` §2), so `Default` uses `file`.
+    pub fn backend(self) -> &'static str {
+        match self {
+            AudioMode::Default => "file",
+            AudioMode::Null => "null",
+        }
+    }
+}
+
 /// How a virtio-console port is wired on the host side.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConsoleKind {
@@ -193,6 +211,8 @@ pub enum Violation {
     VsockOnMandatoryPath,
     /// `--shared-dir` is not in `crosvm run --help` on Windows (cfg android/linux).
     SharedDirNeedsUnix,
+    /// `--virtio-snd backend=file` is a Linux backend; Windows audio is v1.5.
+    AudioNeedsUnix,
     /// The path is used inside a comma-separated `key=value` list.
     PathNotEncodable,
 }
@@ -233,6 +253,8 @@ pub struct LaunchSpec {
     pub disable_sandbox: bool,
     pub shared_dir: Option<PathBuf>,
     pub net: NetMode,
+    /// `--virtio-snd` when set. `Null` is the CI sink; `Default` is the Linux backend.
+    pub audio: Option<AudioMode>,
 }
 
 impl LaunchSpec {
@@ -270,6 +292,7 @@ impl LaunchSpec {
             disable_sandbox: false,
             shared_dir: None,
             net: NetMode::Slirp,
+            audio: None,
         }
     }
 
@@ -282,6 +305,12 @@ impl LaunchSpec {
             "androidboot.serapis_gpu_mode=none",
             &format!("androidboot.serapis_gpu_mode={gpu}"),
         );
+        self
+    }
+
+    /// Adds `--virtio-snd`. `Null` is the CI sink; `Default` is the Linux backend.
+    pub fn audio(mut self, mode: AudioMode) -> Self {
+        self.audio = Some(mode);
         self
     }
 
@@ -327,6 +356,11 @@ impl LaunchSpec {
         // `#[cfg(any(target_os = "android", target_os = "linux"))]`.
         if self.backend == Backend::Whpx && self.shared_dir.is_some() {
             out.push(Violation::SharedDirNeedsUnix);
+        }
+
+        // Windows audio is `backend=winaudio` and arrives in v1.5 (ADR-0011).
+        if self.backend == Backend::Whpx && self.audio == Some(AudioMode::Default) {
+            out.push(Violation::AudioNeedsUnix);
         }
 
         // `--block` and `--serial` embed the path inside a comma-separated list.
@@ -410,6 +444,10 @@ impl LaunchSpec {
         }
         if self.disable_sandbox {
             args.push("--disable-sandbox".into());
+        }
+        if let Some(mode) = self.audio {
+            args.push("--virtio-snd".into());
+            args.push(format!("backend={}", mode.backend()).into());
         }
         // `--shared-dir` only exists in Linux/Android builds.
         if self.backend == Backend::Kvm {

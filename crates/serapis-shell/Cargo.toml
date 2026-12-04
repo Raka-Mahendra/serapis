@@ -16,3 +16,4 @@ path = "src/main.rs"
 
 [dependencies]
 eframe = "0.32.3"
+serapis-agent-protocol = { path = "../serapis-agent-protocol" }

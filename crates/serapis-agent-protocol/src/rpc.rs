@@ -22,6 +22,7 @@ pub enum Method {
     SendKey,
     GetClipboard,
     SetClipboard,
+    SetClipboardSync,
     StreamLogcat,
 }
 

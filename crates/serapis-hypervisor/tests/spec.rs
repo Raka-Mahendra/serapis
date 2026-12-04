@@ -6,8 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use serapis_hypervisor::{
-    Backend, ConsoleKind, ConsolePort, GpuMode, HVC_EVENT, HVC_KERNEL_LOG, HVC_RPC, LaunchSpec,
-    MAX_CONSOLE_PORT, NetMode, Violation,
+    AudioMode, Backend, ConsoleKind, ConsolePort, GpuMode, HVC_EVENT, HVC_KERNEL_LOG, HVC_RPC,
+    LaunchSpec, MAX_CONSOLE_PORT, NetMode, Violation,
 };
 
 fn spec() -> LaunchSpec {
@@ -351,6 +351,50 @@ fn shared_dir_is_emitted_on_kvm_and_rejected_on_whpx() {
         !whpx.argv_display().iter().any(|arg| arg == "--shared-dir"),
         "do not send a flag the Windows binary does not know"
     );
+}
+
+#[test]
+fn a_null_sink_emits_virtio_snd_null() {
+    let argv = spec().audio(AudioMode::Null).argv_display();
+    assert_eq!(
+        value_after(&argv, "--virtio-snd").map(String::as_str),
+        Some("backend=null")
+    );
+}
+
+#[test]
+fn the_default_audio_emits_the_linux_backend() {
+    let argv = spec().audio(AudioMode::Default).argv_display();
+    assert_eq!(
+        value_after(&argv, "--virtio-snd").map(String::as_str),
+        Some("backend=file")
+    );
+}
+
+#[test]
+fn no_audio_flag_without_an_audio_mode() {
+    assert!(
+        !spec()
+            .argv_display()
+            .iter()
+            .any(|arg| arg == "--virtio-snd"),
+        "audio is opt-in"
+    );
+}
+
+#[test]
+fn default_audio_is_rejected_on_whpx_but_the_null_sink_is_not() {
+    let mut whpx = LaunchSpec::headless_m0(Backend::Whpx, Path::new(r"C:\run"), 3072, "phone");
+    whpx = whpx.audio(AudioMode::Default);
+    assert!(
+        whpx.validate().contains(&Violation::AudioNeedsUnix),
+        "Windows audio is v1.5: {:?}",
+        whpx.validate()
+    );
+
+    let mut null = LaunchSpec::headless_m0(Backend::Whpx, Path::new(r"C:\run"), 3072, "phone");
+    null = null.audio(AudioMode::Null);
+    assert!(!null.validate().contains(&Violation::AudioNeedsUnix));
 }
 
 #[test]

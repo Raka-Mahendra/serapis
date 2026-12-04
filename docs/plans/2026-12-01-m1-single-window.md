@@ -2023,7 +2023,7 @@ git commit -m "feat(shell): host the guest surface and map input"
 - Create: `crates/serapis-shell/src/clipboard.rs`
 - Create: `crates/serapis-supervisor/tests/devices.rs`
 
-- [ ] **Step 1: Audio**
+- [x] **Step 1: Audio**
 
 The audio backend already exists in crosvm. Linux uses CRAS or a file; the Windows `win_audio`
 backend (`--virtio-snd backend=winaudio`) returns in v1.5. `--sound` is the VioS server socket
@@ -2034,7 +2034,7 @@ Test: `LaunchSpec::audio(AudioMode::Null)` produces `--virtio-snd backend=null`,
 `AudioMode::Default` produces the Linux default backend (the Linux options were verified in M0
 tasks 1 and 2).
 
-- [ ] **Step 2: Clipboard sync**
+- [x] **Step 2: Clipboard sync**
 
 Rule: clipboard sync is off by default. The user turns it on in settings. This follows
 scrcpy's `--no-clipboard-autosync` and keeps host clipboard contents from reaching an app that
@@ -2434,6 +2434,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-04 | `app shot` works: the agent joins `android.uid.system` once `sharedUserId` is on `<manifest>`, and the CLI decodes the base64 `result` directly | the attribute was on `<application>`, where PackageManager ignores it, so `screencap` ran as an unprivileged app uid; the CLI also parsed the base64 as a second JSON string ([evidence](../evidence/2026-12-04-m1-control-plane.md)) |
 | 2026-12-04 | `app install` works: the CLI sends the APK in 512 KiB chunks inside the 1 MiB frame cap, and the agent installs it with `pm install -r` as the system uid | a multi-MB APK does not fit one frame, so it is chunked; `pm list packages` shows the installed `dev.serapis.mini` ([evidence](../evidence/2026-12-04-m1-control-plane.md)) |
 | 2026-12-05 | Task 10 starts with the VM-free part: `crates/serapis-shell` builds on `eframe` and `window::map_pointer` has corner, center and reject unit tests | the A-vs-C spike measures p95 latency and keyboard loss, which the nested host cannot produce (ADR-0011), so the spike, its evidence and ADR-0007 stay open ([evidence](../evidence/2026-12-01-m1-window-spike.md)) |
+| 2026-12-05 | Task 11 code is in: `AudioMode` emits `--virtio-snd backend=null` (CI) or `backend=file` (Linux) and is rejected on WHPX, `ClipboardSync` is off by default with one `set_clipboard_sync` per toggle, and a picked path with `..` is rejected | the plan's in-guest audio test and the `rfd` picker wait for the shell transport and audio hardware ([evidence](../evidence/2026-12-05-m1-devices.md)) |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
