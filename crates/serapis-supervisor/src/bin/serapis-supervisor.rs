@@ -57,6 +57,7 @@ mod imp {
         disable_sandbox: bool,
         sensors: bool,
         sensors_host: PathBuf,
+        console_input: Option<PathBuf>,
     }
 
     impl Args {
@@ -80,6 +81,7 @@ mod imp {
             let mut disable_sandbox = false;
             let mut sensors = false;
             let mut sensors_host = PathBuf::from("tools/m0/sensors_host.py");
+            let mut console_input = None;
 
             let mut args = std::env::args().skip(1);
             while let Some(flag) = args.next() {
@@ -119,6 +121,7 @@ mod imp {
                     "--disable-sandbox" => disable_sandbox = true,
                     "--sensors" => sensors = true,
                     "--sensors-host" => sensors_host = PathBuf::from(value()?),
+                    "--console-input" => console_input = Some(PathBuf::from(value()?)),
                     "--mem" => {
                         memory_mb = value()?
                             .parse()
@@ -160,6 +163,7 @@ mod imp {
                 disable_sandbox,
                 sensors,
                 sensors_host,
+                console_input,
             })
         }
     }
@@ -269,6 +273,18 @@ mod imp {
                     input: data_in.clone(),
                 },
                 console: false,
+            };
+        }
+
+        if let Some(input) = &args.console_input {
+            make_fifo(input)?;
+            consoles[0] = ConsolePort {
+                hvc: 0,
+                path: args.root.join("hvc0.log"),
+                kind: ConsoleKind::FileTwoWay {
+                    input: input.clone(),
+                },
+                console: true,
             };
         }
 
