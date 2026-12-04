@@ -31,15 +31,33 @@ class AgentService : Service() {
      */
     private fun makeRaw(device: File) {
         try {
-            ProcessBuilder(
+            val process = ProcessBuilder(
                 "/system/bin/sh",
                 "-c",
                 "exec < ${device.absolutePath}; " +
-                    "/system/bin/stty raw -echo -icanon; " +
+                    "/system/bin/stty raw -echo -icanon && echo READY; " +
                     "exec /system/bin/sleep 1000000000",
             )
                 .redirectErrorStream(true)
                 .start()
+
+            // Wait until stty has actually run, then leave the shell holding the descriptor.
+            // Without the wait, the boot event can reach the supervisor before the port is raw.
+            val ready = java.util.concurrent.CountDownLatch(1)
+            thread(name = "serapis-raw-${device.name}", isDaemon = true) {
+                try {
+                    process.inputStream.bufferedReader().useLines { lines ->
+                        for (line in lines) {
+                            if (line.trim() == "READY") {
+                                ready.countDown()
+                                break
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            ready.await(2, java.util.concurrent.TimeUnit.SECONDS)
         } catch (error: Exception) {
             Log.e(TAG, "stty failed for ${device.absolutePath}", error)
         }
