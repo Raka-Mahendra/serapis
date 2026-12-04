@@ -9,7 +9,7 @@ Task: connect the host control plane and drive the Guest Agent from the CLI.
 |---|---|
 | `serapis status` | `state: ready`, `agent: 0.1.0` |
 | `serapis status --json` | `{"boot_state":"ready","agent_version":"0.1.0"}` |
-| `serapis app launch com.android.settings` | guest error: `monkey ... exited 137` |
+| `serapis app launch com.android.settings` | `launched com.android.settings` |
 | `serapis app shot com.android.settings -o shot.png` | guest error: `screencap ... Failed to take take screenshot. Capturing failed.` |
 
 The transport is verified end to end. The CLI writes an `RpcRequest` frame to the
@@ -45,10 +45,16 @@ new method only changes the CLI and the agent.
 | signer | `c8a2e9bc...`, the same certificate as `framework-res.apk` |
 
 So the APK is platform-signed and privileged, and both signature permissions are
-granted, but PackageManager did not place it in the `android.uid.system` shared
-uid: `appId=10039` and the SELinux domain is `platform_app`. The shell helpers
-run with the app uid, and fail: `monkey` exits 137 (SIGKILL) and `screencap`
-cannot capture.
+granted, but PackageManager keeps it at `appId=10039` instead of the
+`android.uid.system` shared uid. The SELinux domain is `platform_app`.
+
+Launch does not need that uid. `Shell.launch` now resolves the package's launch
+intent and calls `startActivity` in-process, which runs as the agent itself; the
+old `monkey` path ran as the app uid and was killed with exit 137.
+
+The shot is still blocked. `screencap` as root produces a 703431-byte PNG, so the
+2D backend captures fine. The same command as the app uid fails, so the problem
+is the app's ability to call the capture, not the display backend.
 
 ## Agent tty fix confirmed
 
@@ -59,9 +65,9 @@ event could overtake raw mode and the token frame was cooked again.
 
 ## Next step
 
-1. Find why PackageManager rejects `sharedUserId=android.uid.system` despite the
-   matching certificate (read the PackageManager boot log and `packages.xml`), or
-   drop the shared uid and use the Java APIs that the granted permissions cover:
-   `ActivityTaskManager` for launch and a privileged capture API for the shot.
-2. Re-check `screencap` on the 2D backend once the uid is fixed; the capture
-   failure may also be a display-backend limit rather than permissions.
+1. Give the agent an in-process capture path: reflection onto
+   `SurfaceControl`/`ScreenCapture` shares the caller's `READ_FRAME_BUFFER` check.
+   If that still fails, find why the granted permission is not effective for the
+   app uid (the shared-uid rejection and the capture denial may share a cause).
+2. `app install` still needs `install_package` in the agent and an APK transfer;
+   `hvc3` frames cap at 1 MB, so chunk the file or use the shared directory.
