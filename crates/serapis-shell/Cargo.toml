@@ -1,0 +1,18 @@
+[package]
+name = "serapis-shell"
+description = "The one host window that shows the guest surface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "serapis-shell"
+path = "src/main.rs"
+
+[dependencies]
+eframe = "0.32.3"

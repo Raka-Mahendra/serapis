@@ -1972,7 +1972,7 @@ measured latency, and the choice. Without this file, ADR-0007 stays in its curre
 Write the decision, the reason, and the consequences. If C wins, add the copy cost to the
 latency figures and update §3.3 of the design document.
 
-- [ ] **Step 4: Write the minimum window**
+- [x] **Step 4: Write the minimum window**
 
 `crates/serapis-shell/src/main.rs`:
 
@@ -1993,7 +1993,7 @@ fn main() -> eframe::Result<()> {
 }
 ```
 
-- [ ] **Step 5: Map input**
+- [x] **Step 5: Map input**
 
 | Host input | Guest event |
 |---|---|
@@ -2433,6 +2433,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-04 | `app launch` works through the framework (`getLaunchIntentForPackage` + `startActivity`); `app shot` still fails only for the app uid | `monkey` ran as the app uid and was killed (exit 137); `screencap` produces a PNG as root but fails as the app, so the capture failure is the app capability, not the 2D backend ([evidence](../evidence/2026-12-04-m1-control-plane.md)) |
 | 2026-12-04 | `app shot` works: the agent joins `android.uid.system` once `sharedUserId` is on `<manifest>`, and the CLI decodes the base64 `result` directly | the attribute was on `<application>`, where PackageManager ignores it, so `screencap` ran as an unprivileged app uid; the CLI also parsed the base64 as a second JSON string ([evidence](../evidence/2026-12-04-m1-control-plane.md)) |
 | 2026-12-04 | `app install` works: the CLI sends the APK in 512 KiB chunks inside the 1 MiB frame cap, and the agent installs it with `pm install -r` as the system uid | a multi-MB APK does not fit one frame, so it is chunked; `pm list packages` shows the installed `dev.serapis.mini` ([evidence](../evidence/2026-12-04-m1-control-plane.md)) |
+| 2026-12-05 | Task 10 starts with the VM-free part: `crates/serapis-shell` builds on `eframe` and `window::map_pointer` has corner, center and reject unit tests | the A-vs-C spike measures p95 latency and keyboard loss, which the nested host cannot produce (ADR-0011), so the spike, its evidence and ADR-0007 stay open ([evidence](../evidence/2026-12-01-m1-window-spike.md)) |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.
