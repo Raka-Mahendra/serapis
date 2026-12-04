@@ -60,6 +60,7 @@ mod imp {
         console_input: Option<PathBuf>,
         transfer_port: Option<u8>,
         transfer_input: Option<PathBuf>,
+        shared_dir: Option<PathBuf>,
     }
 
     impl Args {
@@ -86,6 +87,7 @@ mod imp {
             let mut console_input = None;
             let mut transfer_port: Option<u8> = None;
             let mut transfer_input = None;
+            let mut shared_dir = None;
 
             let mut args = std::env::args().skip(1);
             while let Some(flag) = args.next() {
@@ -134,6 +136,7 @@ mod imp {
                         );
                     }
                     "--transfer-input" => transfer_input = Some(PathBuf::from(value()?)),
+                    "--shared-dir" => shared_dir = Some(PathBuf::from(value()?)),
                     "--mem" => {
                         memory_mb = value()?
                             .parse()
@@ -178,6 +181,7 @@ mod imp {
                 console_input,
                 transfer_port,
                 transfer_input,
+                shared_dir,
             })
         }
     }
@@ -356,7 +360,7 @@ mod imp {
             gpu_argument: args.gpu_argument.clone(),
             x_display: args.x_display.clone(),
             disable_sandbox: args.disable_sandbox,
-            shared_dir: None,
+            shared_dir: args.shared_dir.clone(),
             net: NetMode::Slirp,
         };
 
