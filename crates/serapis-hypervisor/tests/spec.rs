@@ -337,7 +337,7 @@ fn shared_dir_is_emitted_on_kvm_and_rejected_on_whpx() {
     assert!(kvm.validate().is_empty(), "{:?}", kvm.validate());
     assert_eq!(
         value_after(&kvm.argv_display(), "--shared-dir").map(String::as_str),
-        Some("/tmp/run/emulated/0")
+        Some("/tmp/run/emulated/0:shared:type=fs")
     );
 
     let mut whpx = LaunchSpec::headless_m0(Backend::Whpx, Path::new(r"C:\run"), 3072, "phone");

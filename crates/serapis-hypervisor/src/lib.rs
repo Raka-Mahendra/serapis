@@ -414,7 +414,8 @@ impl LaunchSpec {
         // `--shared-dir` only exists in Linux/Android builds.
         if self.backend == Backend::Kvm {
             if let Some(dir) = &self.shared_dir {
-                push(&mut args, "--shared-dir", dir);
+                args.push("--shared-dir".into());
+                args.push(format!("{}:shared:type=fs", dir.display()).into());
             }
         }
         // `--net` is deliberately not sent: crosvm only accepts TAP/host-ip, and the
