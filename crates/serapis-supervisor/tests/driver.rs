@@ -40,6 +40,43 @@ fn ready_driver() -> (Driver<FakeControl>, Rc<RefCell<Vec<&'static str>>>) {
     (driver, calls)
 }
 
+/// A driver whose guest has spawned but has not finished booting.
+fn spawned_driver() -> (Driver<FakeControl>, Rc<RefCell<Vec<&'static str>>>) {
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let control = FakeControl {
+        calls: Rc::clone(&calls),
+    };
+    let mut driver = Driver::new(control, DriverConfig::default());
+    driver.on_provisioned();
+    driver.on_spawned();
+    assert_eq!(driver.state(), State::Booting);
+    (driver, calls)
+}
+
+#[tokio::test(start_paused = true)]
+async fn boot_time_does_not_count_as_silence() {
+    let (mut driver, _) = spawned_driver();
+
+    // A real boot takes minutes. The guest cannot heartbeat until the agent is up, so the
+    // watchdog must restart its clock when boot completes instead of treating the boot as a hang.
+    tokio::time::advance(Duration::from_secs(300)).await;
+    driver.on_boot_completed();
+    assert_eq!(driver.state(), State::Ready);
+
+    assert_eq!(driver.tick(), Step::None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_watchdog_still_restarts_after_a_long_boot() {
+    let (mut driver, _) = spawned_driver();
+
+    tokio::time::advance(Duration::from_secs(300)).await;
+    driver.on_boot_completed();
+    tokio::time::advance(Duration::from_secs(5)).await;
+
+    assert_eq!(driver.tick(), Step::Restart);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_silent_guest_is_restarted_once() {
     let (mut driver, _) = ready_driver();

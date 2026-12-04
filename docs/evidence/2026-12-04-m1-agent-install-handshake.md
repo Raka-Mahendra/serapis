@@ -73,7 +73,11 @@ holding the descriptor.
 
 ## Open item
 
-The supervisor logs `outcome: Restart` shortly after the handshake. That is the
-watchdog path: `run` reached `Ready` and the driver asked for a restart, which
-means the one-second heartbeats on `hvc4` were not seen. The handshake itself is
-verified; the live heartbeat path needs its own run.
+The supervisor logged `outcome: Restart` shortly after the handshake. The cause
+was not the heartbeats: `Driver::on_boot_completed` did not restart the watchdog
+clock, which was armed at spawn. A boot longer than
+`heartbeat_interval * misses_before_restart` (3 s) made the first tick see the
+whole boot as silence and restart. The driver now re-arms the watchdog when the
+boot event arrives, with the regression test `boot_time_does_not_count_as_silence`.
+A live run should confirm the supervisor stays in `Ready`; the handshake itself is
+verified.

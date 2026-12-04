@@ -2428,6 +2428,7 @@ M1 closes only when every row below holds. The numbers are written before they a
 | 2026-12-03 | The supervisor boots Android to `sys.boot_completed=1` at 355.5 s with the composite disks, 2D backend, and sensors responder | the M0 layout is reproduced; only the agent handshake is missing ([evidence](../evidence/2026-12-01-m1-supervisor-boot.md)) |
 | 2026-12-04 | The session order is `boot_completed` on `hvc4`, then the handshake on `hvc3`, and the agent sets both `hvc` ttys to raw mode before reading | a virtio-console tty echoes input buffered before the agent opens the port, which broke the framed handshake; waiting for the agent's event and setting raw mode keep the stream byte-exact |
 | 2026-12-04 | The handshake is verified end to end: the agent holds each hvc fd open in raw mode, so the tty cannot fall back to cooked mode between reads, and the supervisor logs `handshake complete` | closing the fd that set raw mode let the tty cook the next read, so the token frame was corrupted ([evidence](../evidence/2026-12-04-m1-agent-install-handshake.md)) |
+| 2026-12-04 | The watchdog clock restarts when `boot_completed` arrives | it was armed at spawn, so a boot longer than `interval * misses` (3 s) restarted the guest on the first tick after a successful handshake ([evidence](../evidence/2026-12-04-m1-agent-install-handshake.md)) |
 
 This plan is revised after the M0 gate is decided. Revisions go into this table before work
 starts.

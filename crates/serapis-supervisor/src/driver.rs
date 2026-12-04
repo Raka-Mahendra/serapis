@@ -85,6 +85,10 @@ impl<C: VmmControl> Driver<C> {
     /// The handshake finished and the boot event arrived.
     pub fn on_boot_completed(&mut self) {
         self.state.apply(Event::BootCompleted);
+        // Boot time is not silence: the guest cannot heartbeat until the agent is up, so the
+        // watchdog clock restarts when the boot event arrives. Without this, a boot longer than
+        // `heartbeat_interval * misses_before_restart` restarts the guest on the first tick.
+        self.watchdog.heartbeat(Heartbeat::now());
     }
 
     pub fn on_heartbeat(&mut self) {
