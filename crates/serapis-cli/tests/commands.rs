@@ -1,7 +1,8 @@
 use base64::Engine;
 use serapis_agent_protocol::rpc::{Method, Response};
 use serapis_cli::commands::{
-    decode_screenshot, launch_request, screenshot_request, status_request,
+    INSTALL_CHUNK, decode_screenshot, install_begin_request, install_chunk_request,
+    install_commit_request, launch_request, screenshot_request, status_request,
 };
 
 #[test]
@@ -51,4 +52,49 @@ fn an_error_response_is_reported_instead_of_decoded() {
     };
 
     assert_eq!(decode_screenshot(&response).unwrap_err(), "boom");
+}
+
+#[test]
+fn an_install_begin_request_carries_the_size_and_name() {
+    let request = install_begin_request(10, "app.apk", 2_360_517, true);
+    assert_eq!(request.method, Method::InstallPackage);
+    let params: serde_json::Value = serde_json::from_str(&request.params).unwrap();
+    assert_eq!(params["mode"], "begin");
+    assert_eq!(params["name"], "app.apk");
+    assert_eq!(params["size"], 2_360_517);
+    assert_eq!(params["reinstall"], true);
+}
+
+#[test]
+fn an_install_chunk_round_trips_the_bytes() {
+    let raw = vec![0xAB, 0xCD, 0xEF, 0x00, 0xFF];
+    let request = install_chunk_request(11, &raw);
+    let params: serde_json::Value = serde_json::from_str(&request.params).unwrap();
+    assert_eq!(params["mode"], "chunk");
+    let encoded = params["data"].as_str().unwrap();
+    assert_eq!(
+        base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .unwrap(),
+        raw
+    );
+}
+
+#[test]
+fn a_full_install_chunk_stays_under_the_frame_cap() {
+    let chunk = vec![0u8; INSTALL_CHUNK];
+    let request = install_chunk_request(11, &chunk);
+    let bytes = serapis_agent_protocol::rpc::encode_request(&request).unwrap();
+    assert!(
+        bytes.len() <= serapis_agent_protocol::MAX_FRAME_BYTES,
+        "encoded chunk is {} bytes",
+        bytes.len()
+    );
+}
+
+#[test]
+fn an_install_commit_asks_to_commit() {
+    let request = install_commit_request(12);
+    let params: serde_json::Value = serde_json::from_str(&request.params).unwrap();
+    assert_eq!(params["mode"], "commit");
 }

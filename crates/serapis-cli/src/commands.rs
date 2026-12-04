@@ -38,6 +38,46 @@ pub fn screenshot_request(id: u64) -> Request {
     }
 }
 
+/// Raw bytes per install chunk. The base64 frame must stay under the 1 MiB cap.
+pub const INSTALL_CHUNK: usize = 512 * 1024;
+
+pub fn install_begin_request(id: u64, name: &str, size: usize, reinstall: bool) -> Request {
+    Request {
+        id,
+        method: Method::InstallPackage,
+        params: serde_json::json!({
+            "mode": "begin",
+            "name": name,
+            "size": size,
+            "reinstall": reinstall,
+        })
+        .to_string(),
+        deadline_ms: TIMEOUT_MS,
+    }
+}
+
+pub fn install_chunk_request(id: u64, chunk: &[u8]) -> Request {
+    Request {
+        id,
+        method: Method::InstallPackage,
+        params: serde_json::json!({
+            "mode": "chunk",
+            "data": base64::engine::general_purpose::STANDARD.encode(chunk),
+        })
+        .to_string(),
+        deadline_ms: TIMEOUT_MS,
+    }
+}
+
+pub fn install_commit_request(id: u64) -> Request {
+    Request {
+        id,
+        method: Method::InstallPackage,
+        params: serde_json::json!({ "mode": "commit" }).to_string(),
+        deadline_ms: 30_000,
+    }
+}
+
 /// The supervisor control socket. `--control` wins, then `<data-dir>/control.sock`.
 pub fn control_path(cli: &Cli) -> PathBuf {
     if let Some(path) = &cli.control {
@@ -97,8 +137,50 @@ pub fn execute(cli: &Cli) -> Result<(), String> {
             );
             Ok(())
         }
+        Command::App {
+            command: AppCommand::Install { apk, reinstall },
+        } => run_install(&path, apk, *reinstall, cli.json),
         other => Err(format!("not implemented: {other:?}")),
     }
+}
+
+fn run_install(
+    control: &std::path::Path,
+    apk: &std::path::Path,
+    reinstall: bool,
+    json: bool,
+) -> Result<(), String> {
+    let bytes =
+        std::fs::read(apk).map_err(|error| format!("cannot read {}: {error}", apk.display()))?;
+    let name = apk
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("upload.apk")
+        .to_owned();
+
+    call(
+        control,
+        &install_begin_request(10, &name, bytes.len(), reinstall),
+    )
+    .map_err(display)?;
+    for chunk in bytes.chunks(INSTALL_CHUNK) {
+        call(control, &install_chunk_request(11, chunk)).map_err(display)?;
+    }
+    let response = call(control, &install_commit_request(12)).map_err(display)?;
+    let result = payload(&response)?;
+
+    if json {
+        println!("{result}");
+        return Ok(());
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(result).map_err(|error| format!("invalid install JSON: {error}"))?;
+    let output = value
+        .get("output")
+        .and_then(|value| value.as_str())
+        .unwrap_or("ok");
+    println!("installed {} ({output})", apk.display());
+    Ok(())
 }
 
 fn display(error: crate::client::ClientError) -> String {
