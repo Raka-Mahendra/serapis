@@ -61,6 +61,7 @@ mod imp {
         transfer_port: Option<u8>,
         transfer_input: Option<PathBuf>,
         shared_dir: Option<PathBuf>,
+        print_argv: bool,
     }
 
     impl Args {
@@ -88,6 +89,7 @@ mod imp {
             let mut transfer_port: Option<u8> = None;
             let mut transfer_input = None;
             let mut shared_dir = None;
+            let mut print_argv = false;
 
             let mut args = std::env::args().skip(1);
             while let Some(flag) = args.next() {
@@ -137,6 +139,7 @@ mod imp {
                     }
                     "--transfer-input" => transfer_input = Some(PathBuf::from(value()?)),
                     "--shared-dir" => shared_dir = Some(PathBuf::from(value()?)),
+                    "--print-argv" => print_argv = true,
                     "--mem" => {
                         memory_mb = value()?
                             .parse()
@@ -182,6 +185,7 @@ mod imp {
                 transfer_port,
                 transfer_input,
                 shared_dir,
+                print_argv,
             })
         }
     }
@@ -363,6 +367,12 @@ mod imp {
             shared_dir: args.shared_dir.clone(),
             net: NetMode::Slirp,
         };
+
+        if args.print_argv {
+            for arg in spec.argv_display() {
+                println!("{arg}");
+            }
+        }
 
         let violations = spec.validate();
         if !violations.is_empty() {
