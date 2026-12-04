@@ -31,12 +31,11 @@ fn a_screenshot_request_asks_for_the_screenshot() {
 fn a_screenshot_response_is_base64_decoded() {
     let png = b"\x89PNG\r\n\x1a\n".to_vec();
     let encoded = base64::engine::general_purpose::STANDARD.encode(&png);
-    let result = serde_json::to_string(&encoded).unwrap();
     let response = Response {
         id: 3,
         ok: true,
         error: None,
-        result: Some(result),
+        result: Some(encoded),
     };
 
     assert_eq!(decode_screenshot(&response).unwrap(), png);

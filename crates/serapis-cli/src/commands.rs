@@ -145,12 +145,10 @@ fn print_status(response: &Response, json: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// `getScreenshot` returns a JSON string holding base64 PNG bytes.
+/// `getScreenshot` returns the base64 PNG in the response `result` string.
 pub fn decode_screenshot(response: &Response) -> Result<Vec<u8>, String> {
     let result = payload(response)?;
-    let encoded: String = serde_json::from_str(result)
-        .map_err(|error| format!("screenshot is not a JSON string: {error}"))?;
     base64::engine::general_purpose::STANDARD
-        .decode(encoded)
+        .decode(result)
         .map_err(|error| format!("invalid base64: {error}"))
 }
