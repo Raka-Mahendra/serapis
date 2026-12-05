@@ -161,10 +161,11 @@ pub fn execute(cli: &Cli) -> Result<(), Failure> {
             print_status(&response, cli.json)
         }
         Command::App {
-            command: AppCommand::Launch {
-                package,
-                wait_ready,
-            },
+            command:
+                AppCommand::Launch {
+                    package,
+                    wait_ready,
+                },
         } => {
             if *wait_ready {
                 return Err(Failure::general(

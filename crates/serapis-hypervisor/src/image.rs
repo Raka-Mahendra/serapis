@@ -394,7 +394,9 @@ impl VendorBootHeader {
             bootconfig_size: word(image, Self::BOOTCONFIG_SIZE),
         };
         header.cmdline.copy_from_slice(&image[28..28 + 2048]);
-        header.name.copy_from_slice(&image[Self::NAME..Self::NAME + 16]);
+        header
+            .name
+            .copy_from_slice(&image[Self::NAME..Self::NAME + 16]);
         if header.page_size == 0 || !header.page_size.is_power_of_two() {
             return Err(format_error(
                 path,

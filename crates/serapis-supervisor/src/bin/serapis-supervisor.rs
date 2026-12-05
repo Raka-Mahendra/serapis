@@ -235,7 +235,9 @@ mod imp {
         match serve().await {
             Ok(Outcome::Shutdown) => ExitCode::SUCCESS,
             Ok(Outcome::Restart) => {
-                eprintln!("serapis-supervisor: watchdog requested a restart; run the supervisor again");
+                eprintln!(
+                    "serapis-supervisor: watchdog requested a restart; run the supervisor again"
+                );
                 ExitCode::from(1)
             }
             Err(error) => {

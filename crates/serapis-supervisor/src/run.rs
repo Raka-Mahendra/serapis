@@ -124,8 +124,11 @@ where
             Ok(mut client) => {
                 // Reading the client's request touches only the client, so a timeout here is
                 // safe: the client is dropped and the guest stream is untouched.
-                match tokio::time::timeout(CONTROL_DEADLINE, crate::control::read_request(&mut client))
-                    .await
+                match tokio::time::timeout(
+                    CONTROL_DEADLINE,
+                    crate::control::read_request(&mut client),
+                )
+                .await
                 {
                     Ok(Ok(request)) => {
                         // This writes to the shared `hvc3` stream. A timeout can leave a
