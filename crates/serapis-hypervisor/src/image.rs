@@ -37,8 +37,9 @@ const HDRS: &[u8] = b"HdrS";
 /// First bytes of an LZ4 legacy stream.
 const LZ4_LEGACY: &[u8] = b"\x02\x21\x4c\x18";
 
-/// Largest block an LZ4 legacy stream can carry: `LZ4_compressBound(4 MiB)`.
-const LZ4_MAX_BLOCK: usize = 4_198_399;
+/// Largest block an LZ4 legacy stream can carry: `LZ4_compressBound(4 MiB)`, that is
+/// `4 MiB + 4 MiB / 255 + 16`.
+const LZ4_MAX_BLOCK: usize = 4_210_768;
 
 /// First bytes of a sparse (Android ext4) image.
 const SPARSE_MAGIC: u32 = 0xED26_FF3C;
@@ -89,7 +90,7 @@ fn io(path: &Path, source: std::io::Error) -> BuildError {
     }
 }
 
-fn format(path: &Path, detail: impl Into<String>) -> BuildError {
+fn format_error(path: &Path, detail: impl Into<String>) -> BuildError {
     BuildError::Format {
         path: path.display().to_string(),
         detail: detail.into(),
@@ -119,21 +120,21 @@ fn align_to(value: usize, page: usize) -> usize {
 pub fn extract_kernel(boot_img: &[u8]) -> Result<Vec<u8>, BuildError> {
     let path = Path::new("boot.img");
     if boot_img.len() < BOOT_DATA_OFFSET + 64 {
-        return Err(format(path, "shorter than one boot page"));
+        return Err(format_error(path, "shorter than one boot page"));
     }
     if &boot_img[0..8] != b"ANDROID!" {
-        return Err(format(
+        return Err(format_error(
             path,
             std::format!("magic is {:02x?}, expected ANDROID!", &boot_img[0..8]),
         ));
     }
     let kernel_size = word(boot_img, 8) as usize;
     if kernel_size == 0 {
-        return Err(format(path, "kernel_size is 0 in the header"));
+        return Err(format_error(path, "kernel_size is 0 in the header"));
     }
     let end = BOOT_DATA_OFFSET + kernel_size;
     if end > boot_img.len() {
-        return Err(format(
+        return Err(format_error(
             path,
             std::format!(
                 "header says {kernel_size} bytes of kernel, image only has {}",
@@ -147,9 +148,9 @@ pub fn extract_kernel(boot_img: &[u8]) -> Result<Vec<u8>, BuildError> {
     let setup = kernel
         .windows(HDRS.len())
         .position(|window| window == HDRS)
-        .ok_or_else(|| format(path, "kernel has no HdrS setup header"))?;
+        .ok_or_else(|| format_error(path, "kernel has no HdrS setup header"))?;
     if setup < 0x202 {
-        return Err(format(
+        return Err(format_error(
             path,
             "HdrS is too close to the start to be a setup header",
         ));
@@ -341,6 +342,10 @@ impl VendorBootHeader {
     // Field offsets of `struct vendor_boot_img_hdr_v4` in
     // `system/tools/mkbootimg/include/bootimg/bootimg.h`. Read by offset, not by
     // casting the struct, so a C layout mistake cannot shift every later field.
+    /// Offset of `tags_addr`, right after `cmdline[2048]`.
+    const TAGS_ADDR: usize = 2076;
+    /// Offset of `name[16]`, right after `tags_addr`.
+    const NAME: usize = 2080;
     /// Offset of `header_size`; `dtb_size` and the 8 byte `dtb_addr` follow it.
     const V4_FIELDS: usize = 2096;
     /// Offset of `dtb_size`, right after `header_size`.
@@ -360,11 +365,11 @@ impl VendorBootHeader {
     pub fn parse(image: &[u8]) -> Result<Self, BuildError> {
         let path = Path::new("vendor_boot.img");
         if image.len() < Self::BOOTCONFIG_SIZE + 4 || &image[0..8] != b"VNDRBOOT" {
-            return Err(format(path, "not a VNDRBOOT image"));
+            return Err(format_error(path, "not a VNDRBOOT image"));
         }
         let version = word(image, 8);
         if version != 4 {
-            return Err(format(
+            return Err(format_error(
                 path,
                 std::format!("vendor boot header v{version}, only v4 is supported"),
             ));
@@ -378,7 +383,7 @@ impl VendorBootHeader {
             ramdisk_addr: word(image, 20),
             vendor_ramdisk_size: word(image, 24),
             cmdline: [0; 2048],
-            tags_addr: word(image, 2044),
+            tags_addr: word(image, Self::TAGS_ADDR),
             name: [0; 16],
             header_size: word(image, Self::V4_FIELDS),
             dtb_size: word(image, Self::DTB_SIZE),
@@ -389,9 +394,9 @@ impl VendorBootHeader {
             bootconfig_size: word(image, Self::BOOTCONFIG_SIZE),
         };
         header.cmdline.copy_from_slice(&image[28..28 + 2048]);
-        header.name.copy_from_slice(&image[48..64]);
+        header.name.copy_from_slice(&image[Self::NAME..Self::NAME + 16]);
         if header.page_size == 0 || !header.page_size.is_power_of_two() {
-            return Err(format(
+            return Err(format_error(
                 path,
                 std::format!("page size {} is not a power of two", header.page_size),
             ));
@@ -464,10 +469,10 @@ pub fn vendor_ramdisk(vendor_boot: &[u8]) -> Result<Vec<u8>, BuildError> {
     let end = start
         .checked_add(header.vendor_ramdisk_size as usize)
         .filter(|end| *end <= vendor_boot.len())
-        .ok_or_else(|| format(path, "vendor ramdisk runs past the image"))?;
+        .ok_or_else(|| format_error(path, "vendor ramdisk runs past the image"))?;
     let decoded =
-        decode_fragment(&vendor_boot[start..end]).map_err(|detail| format(path, detail))?;
-    let length = cpio_length(&decoded).map_err(|detail| format(path, detail))?;
+        decode_fragment(&vendor_boot[start..end]).map_err(|detail| format_error(path, detail))?;
+    let length = cpio_length(&decoded).map_err(|detail| format_error(path, detail))?;
     Ok(gzip_stored(&decoded[..length]))
 }
 
@@ -486,7 +491,7 @@ pub fn vendor_bootconfig_text(vendor_boot: &[u8]) -> Result<Vec<u8>, BuildError>
     let end = start
         .checked_add(size)
         .filter(|end| *end <= vendor_boot.len())
-        .ok_or_else(|| format(path, "bootconfig runs past the image"))?;
+        .ok_or_else(|| format_error(path, "bootconfig runs past the image"))?;
     Ok(vendor_boot[start..end].to_vec())
 }
 
@@ -1070,7 +1075,8 @@ pub fn build(
     fs::create_dir_all(out).map_err(|error| io(out, error))?;
     let mut artifacts = Vec::new();
 
-    let boot = fs::read(vendor.join("boot.img")).map_err(|error| io(vendor, error))?;
+    let boot_path = vendor.join("boot.img");
+    let boot = fs::read(&boot_path).map_err(|error| io(&boot_path, error))?;
     let kernel = extract_kernel(&boot)?;
     let kernel_path = out.join("kernel.bin");
     fs::write(&kernel_path, &kernel).map_err(|error| io(&kernel_path, error))?;
@@ -1080,8 +1086,8 @@ pub fn build(
         note: "bzImage from boot.img, at its 4 KiB offset".to_owned(),
     });
 
-    let vendor_boot =
-        fs::read(vendor.join("vendor_boot.img")).map_err(|error| io(vendor, error))?;
+    let vendor_boot_path = vendor.join("vendor_boot.img");
+    let vendor_boot = fs::read(&vendor_boot_path).map_err(|error| io(&vendor_boot_path, error))?;
     let ramdisk = vendor_ramdisk(&vendor_boot)?;
     let vendor_text = vendor_bootconfig_text(&vendor_boot)?;
     let base = bootconfig_override.unwrap_or(DEFAULT_BOOTCONFIG);
