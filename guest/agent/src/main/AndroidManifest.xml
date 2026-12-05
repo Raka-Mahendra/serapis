@@ -7,13 +7,26 @@
     <uses-permission android:name="android.permission.READ_FRAME_BUFFER" />
 
     <application
+        android:name=".AgentApplication"
         android:label="Serapis Agent"
         android:allowBackup="false"
         android:persistent="true">
 
+        <!-- Started by AgentApplication and BootReceiver, so it is not exported. -->
         <service
             android:name=".AgentService"
-            android:exported="true"
+            android:exported="false"
             android:directBootAware="true" />
+
+        <!-- BOOT_COMPLETED is a protected broadcast, so only the system can send it. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true"
+            android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

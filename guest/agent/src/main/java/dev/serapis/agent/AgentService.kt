@@ -57,7 +57,9 @@ class AgentService : Service() {
                 } catch (_: Exception) {
                 }
             }
-            ready.await(2, java.util.concurrent.TimeUnit.SECONDS)
+            if (!ready.await(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                Log.w(TAG, "stty did not confirm raw mode for ${device.absolutePath}")
+            }
         } catch (error: Exception) {
             Log.e(TAG, "stty failed for ${device.absolutePath}", error)
         }

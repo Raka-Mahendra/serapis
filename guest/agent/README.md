@@ -33,8 +33,9 @@ handshake. This form is provisional until the host and the agent are frozen toge
 
 ## RPC
 
-The envelope matches `serapis-agent-protocol::rpc`. M1 serves `get_status`, `launch_app`, and
-`get_screenshot`. A screenshot is PNG bytes, base64-encoded inside the JSON `result` string.
+The envelope matches `serapis-agent-protocol::rpc`. M1 serves `get_status`, `launch_app`,
+`get_screenshot`, and `install_package` (uploaded as `begin`/`chunk`/`commit`). A screenshot is
+PNG bytes, base64-encoded inside the JSON `result` string.
 
 ## Install
 
@@ -42,7 +43,9 @@ The agent needs `MANAGE_ACTIVITY_TASKS`, `READ_FRAME_BUFFER`, and access to `/de
 `/dev/hvc4`. It is a system app (`sharedUserId="android.uid.system"`), so the APK has to be
 signed with the platform key and placed in the system image.
 
-On a userdebug image the manual path is:
+The agent starts at boot from `AgentApplication` (a persistent system app) and the
+`BOOT_COMPLETED` receiver, so the channels open without a manual step. On a userdebug image the
+manual path is a fallback:
 
 ```bash
 adb root

@@ -11,6 +11,7 @@ import org.json.JSONObject
 class Commands(private val context: Context) {
     private var upload: File? = null
     private var uploadOut: OutputStream? = null
+    private var reinstall: Boolean = false
 
     fun dispatch(payload: ByteArray): ByteArray {
         val request = try {
@@ -34,6 +35,7 @@ class Commands(private val context: Context) {
                 else -> Json.error(request.id, "unknown method: ${request.method}")
             }
         } catch (error: Exception) {
+            resetUpload()
             Json.error(request.id, error.message ?: "command failed")
         }
     }
@@ -49,8 +51,13 @@ class Commands(private val context: Context) {
 
     private fun screenshot(request: Json.Request): ByteArray {
         val png = Shell.screenshot()
-        // `result` is a JSON string, so the PNG travels base64-encoded.
-        return Json.result(request.id, Base64.encodeToString(png, Base64.NO_WRAP))
+        val encoded = Base64.encodeToString(png, Base64.NO_WRAP)
+        // The frame limit is 1 MiB. An oversized reply would be rejected by the host and desync
+        // `hvc3`, so report it as an error that still fits in one frame.
+        if (encoded.length + 64 > Frames.MAX_FRAME) {
+            return Json.error(request.id, "screenshot too large for one frame")
+        }
+        return Json.result(request.id, encoded)
     }
 
     /**
@@ -60,9 +67,9 @@ class Commands(private val context: Context) {
     private fun install(request: Json.Request): ByteArray {
         return when (request.params.optString("mode")) {
             "begin" -> {
-                val name = request.params.optString("name", "upload.apk")
-                uploadOut?.close()
-                upload?.delete()
+                resetUpload()
+                val name = safeName(request.params.optString("name", "upload.apk"))
+                reinstall = request.params.optBoolean("reinstall", false)
                 val file = File(context.cacheDir, name)
                 upload = file
                 uploadOut = FileOutputStream(file)
@@ -70,29 +77,57 @@ class Commands(private val context: Context) {
             }
             "chunk" -> {
                 val out = uploadOut ?: return Json.error(request.id, "no upload in progress")
-                val data = request.params.optString("data")
-                out.write(Base64.decode(data, Base64.DEFAULT))
+                try {
+                    out.write(Base64.decode(request.params.optString("data"), Base64.DEFAULT))
+                } catch (error: Exception) {
+                    resetUpload()
+                    return Json.error(request.id, "chunk failed: ${error.message}")
+                }
                 Json.result(request.id, "ok")
             }
-            "commit" -> {
-                val file = upload ?: return Json.error(request.id, "no upload in progress")
-                uploadOut?.close()
-                uploadOut = null
-                upload = null
-                try {
-                    val output = Shell.exec("pm", "install", "-r", file.absolutePath)
-                    Json.result(
-                        request.id,
-                        JSONObject()
-                            .put("success", true)
-                            .put("output", output.trim())
-                            .toString(),
-                    )
-                } finally {
-                    file.delete()
-                }
-            }
+            "commit" -> commit(request)
             else -> Json.error(request.id, "unknown install mode")
         }
+    }
+
+    private fun commit(request: Json.Request): ByteArray {
+        val file = upload ?: return Json.error(request.id, "no upload in progress")
+        val packageName = context.packageManager
+            .getPackageArchiveInfo(file.absolutePath, 0)
+            ?.packageName
+        try {
+            val args = if (reinstall) {
+                arrayOf("pm", "install", "-r", file.absolutePath)
+            } else {
+                arrayOf("pm", "install", file.absolutePath)
+            }
+            val output = Shell.exec(*args)
+            // `pm install` can exit 0 while printing `Failure [reason]`, so success comes from the
+            // output, not the exit code.
+            val success = output.contains("Success", ignoreCase = true)
+            val result = JSONObject()
+                .put("success", success)
+                .put("output", output.trim())
+            packageName?.let { result.put("package_name", it) }
+            if (!success) {
+                result.put("failure_reason", output.trim().lines().lastOrNull() ?: "install failed")
+            }
+            return Json.result(request.id, result.toString())
+        } finally {
+            resetUpload()
+        }
+    }
+
+    /** Keep the uploaded name inside the cache dir: a client must not escape with `../`. */
+    private fun safeName(raw: String): String = File(raw).name.ifBlank { "upload.apk" }
+
+    private fun resetUpload() {
+        try {
+            uploadOut?.close()
+        } catch (_: Exception) {
+        }
+        uploadOut = null
+        upload?.delete()
+        upload = null
     }
 }

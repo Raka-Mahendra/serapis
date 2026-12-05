@@ -14,7 +14,6 @@ object Json {
         val id: Long,
         val method: String,
         val params: JSONObject,
-        val deadlineMs: Long,
     )
 
     fun parse(payload: ByteArray): Request {
@@ -24,7 +23,6 @@ object Json {
             id = root.getLong("id"),
             method = root.getString("method"),
             params = if (rawParams.isEmpty()) JSONObject() else JSONObject(rawParams),
-            deadlineMs = root.optLong("deadline_ms"),
         )
     }
 
