@@ -29,6 +29,9 @@ pub enum Kind {
     Heartbeat = 5,
 }
 
+/// The wire names, indexed by `value - 1`. The kind values are a contract.
+const KIND_NAMES: [&str; 5] = ["rpc-request", "rpc-response", "event", "log", "heartbeat"];
+
 impl Kind {
     pub fn to_u8(self) -> u8 {
         self as u8
@@ -44,18 +47,16 @@ impl Kind {
             _ => None,
         }
     }
+
+    /// The stable wire name. `self as usize` is 1..=5, so the index is 0..=4.
+    pub fn name(self) -> &'static str {
+        KIND_NAMES[(self as usize) - 1]
+    }
 }
 
 impl fmt::Display for Kind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let name = match self {
-            Kind::RpcRequest => "rpc-request",
-            Kind::RpcResponse => "rpc-response",
-            Kind::Event => "event",
-            Kind::Log => "log",
-            Kind::Heartbeat => "heartbeat",
-        };
-        f.write_str(name)
+        f.write_str(self.name())
     }
 }
 

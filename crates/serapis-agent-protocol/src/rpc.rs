@@ -35,6 +35,10 @@ pub struct Request {
     pub deadline_ms: u64,
 }
 
+/// The response envelope.
+///
+/// Invariant: `ok` is true exactly when `error` is `None`, and `result` is set only when `ok`.
+/// A producer must not set `error` and `result` together.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Response {
     pub id: u64,
@@ -53,17 +57,23 @@ pub enum RpcError {
     Json(#[from] serde_json::Error),
     #[error("wrong frame kind: {0}")]
     WrongKind(Kind),
-    #[error("payload too large, or it failed to encode")]
-    Encode,
+    #[error(transparent)]
+    Encode(#[from] crate::EncodeError),
+    #[error("{0} trailing bytes after the frame")]
+    TrailingBytes(usize),
 }
 
 pub fn encode_request(request: &Request) -> Result<Vec<u8>, RpcError> {
     let json = serde_json::to_vec(request)?;
-    encode(&Frame::new(Kind::RpcRequest, json)).map_err(|_| RpcError::Encode)
+    Ok(encode(&Frame::new(Kind::RpcRequest, json))?)
 }
 
 pub fn decode_request(bytes: &[u8]) -> Result<Request, RpcError> {
-    let (frame, _) = decode(bytes)?;
+    let (frame, used) = decode(bytes)?;
+    // A buffer that holds more than one frame would silently lose the rest; reject it instead.
+    if used != bytes.len() {
+        return Err(RpcError::TrailingBytes(bytes.len() - used));
+    }
     if frame.kind != Kind::RpcRequest {
         return Err(RpcError::WrongKind(frame.kind));
     }
@@ -72,11 +82,14 @@ pub fn decode_request(bytes: &[u8]) -> Result<Request, RpcError> {
 
 pub fn encode_response(response: &Response) -> Result<Vec<u8>, RpcError> {
     let json = serde_json::to_vec(response)?;
-    encode(&Frame::new(Kind::RpcResponse, json)).map_err(|_| RpcError::Encode)
+    Ok(encode(&Frame::new(Kind::RpcResponse, json))?)
 }
 
 pub fn decode_response(bytes: &[u8]) -> Result<Response, RpcError> {
-    let (frame, _) = decode(bytes)?;
+    let (frame, used) = decode(bytes)?;
+    if used != bytes.len() {
+        return Err(RpcError::TrailingBytes(bytes.len() - used));
+    }
     if frame.kind != Kind::RpcResponse {
         return Err(RpcError::WrongKind(frame.kind));
     }

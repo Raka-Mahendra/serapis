@@ -3,7 +3,7 @@
 //! The byte form is the `serapis-agent-protocol` frame; this module only adds the async I/O
 //! and turns a short read into an error instead of a partial frame.
 
-use serapis_agent_protocol::{DecodeError, Frame, MAX_FRAME_BYTES, decode, encode};
+use serapis_agent_protocol::{DecodeError, EncodeError, Frame, MAX_FRAME_BYTES, decode, encode};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 #[derive(Debug, thiserror::Error)]
@@ -14,8 +14,8 @@ pub enum LinkError {
     Decode(#[from] DecodeError),
     #[error("the stream closed")]
     Closed,
-    #[error("payload too large, or it failed to encode")]
-    Encode,
+    #[error(transparent)]
+    Encode(#[from] EncodeError),
 }
 
 pub async fn read_frame<S>(link: &mut S) -> Result<Frame, LinkError>
@@ -45,7 +45,7 @@ pub async fn write_frame<S>(link: &mut S, frame: &Frame) -> Result<(), LinkError
 where
     S: AsyncWrite + Unpin,
 {
-    let bytes = encode(frame).map_err(|_| LinkError::Encode)?;
+    let bytes = encode(frame)?;
     link.write_all(&bytes).await?;
     link.flush().await?;
     Ok(())
