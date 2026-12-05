@@ -110,7 +110,10 @@ class Commands(private val context: Context) {
                 .put("output", output.trim())
             packageName?.let { result.put("package_name", it) }
             if (!success) {
-                result.put("failure_reason", output.trim().lines().lastOrNull() ?: "install failed")
+                result.put(
+                    "failure_reason",
+                    output.trim().lines().lastOrNull { it.isNotBlank() } ?: "install failed",
+                )
             }
             return Json.result(request.id, result.toString())
         } finally {
@@ -119,7 +122,8 @@ class Commands(private val context: Context) {
     }
 
     /** Keep the uploaded name inside the cache dir: a client must not escape with `../`. */
-    private fun safeName(raw: String): String = File(raw).name.ifBlank { "upload.apk" }
+    private fun safeName(raw: String): String =
+        File(raw).name.takeUnless { it.isBlank() || it == "." || it == ".." } ?: "upload.apk"
 
     private fun resetUpload() {
         try {

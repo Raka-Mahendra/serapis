@@ -10,7 +10,7 @@ use serapis_agent_protocol::rpc::{Request, Response};
 /// The supervisor bounds one forwarded call at 35 s (`run.rs` `CONTROL_DEADLINE`); the client
 /// waits a little past that so the supervisor's own error arrives first.
 #[cfg(unix)]
-const SUPERVISOR_CALL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(35);
+const SUPERVISOR_CALL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(40);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {

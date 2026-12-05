@@ -36,27 +36,31 @@ where
     Ok(request)
 }
 
-/// Forward one already-read request on `guest` and write the response back to `client`.
+/// Send the request on `guest` and read the response.
 ///
-/// This writes to the shared guest stream, so the caller must not cancel it once it has started:
-/// a half-written frame leaves `hvc3` desynchronised. A timeout here is a fatal condition.
-pub async fn forward_request<G, C>(
-    guest: &mut G,
-    client: &mut C,
-    request: &Frame,
-) -> Result<(), ControlError>
+/// This touches the shared `hvc3` stream, so the caller must not cancel it once it has started: a
+/// half-written frame leaves the stream desynchronised. A timeout here is a fatal condition.
+pub async fn guest_roundtrip<G>(guest: &mut G, request: &Frame) -> Result<Frame, ControlError>
 where
     G: AsyncRead + AsyncWrite + Unpin,
-    C: AsyncRead + AsyncWrite + Unpin,
 {
     write_frame(guest, request).await?;
-
     let response = read_frame(guest).await?;
     if response.kind != Kind::RpcResponse {
         return Err(ControlError::NotResponse(response.kind));
     }
-    write_frame(client, &response).await?;
+    Ok(response)
+}
 
+/// Write a response back to the local client.
+///
+/// This does not touch the guest stream, so a slow or hostile client can be dropped without
+/// hurting `hvc3`.
+pub async fn write_response<C>(client: &mut C, response: &Frame) -> Result<(), ControlError>
+where
+    C: AsyncRead + AsyncWrite + Unpin,
+{
+    write_frame(client, response).await?;
     Ok(())
 }
 
@@ -67,5 +71,6 @@ where
     C: AsyncRead + AsyncWrite + Unpin,
 {
     let request = read_request(client).await?;
-    forward_request(guest, client, &request).await
+    let response = guest_roundtrip(guest, &request).await?;
+    write_response(client, &response).await
 }

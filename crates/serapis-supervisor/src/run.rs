@@ -131,18 +131,35 @@ where
                 .await
                 {
                     Ok(Ok(request)) => {
-                        // This writes to the shared `hvc3` stream. A timeout can leave a
-                        // half-written frame, so a deadline overrun ends the run instead of
+                        // This touches the shared `hvc3` stream, so a timeout can leave a
+                        // half-written frame; a deadline overrun ends the run instead of
                         // continuing on a desynchronised stream.
+                        let response = match tokio::time::timeout(
+                            CONTROL_DEADLINE,
+                            crate::control::guest_roundtrip(rpc, &request),
+                        )
+                        .await
+                        {
+                            Ok(Ok(response)) => response,
+                            Ok(Err(error)) => {
+                                eprintln!("control guest error: {error}");
+                                continue;
+                            }
+                            Err(_) => break Err(RunError::ControlDesync),
+                        };
+                        // Writing to the client cannot desync the guest, so a slow client is only
+                        // dropped, not fatal.
                         match tokio::time::timeout(
                             CONTROL_DEADLINE,
-                            crate::control::forward_request(rpc, &mut client, &request),
+                            crate::control::write_response(&mut client, &response),
                         )
                         .await
                         {
                             Ok(Ok(())) => {}
                             Ok(Err(error)) => eprintln!("control client error: {error}"),
-                            Err(_) => break Err(RunError::ControlDesync),
+                            Err(_) => {
+                                eprintln!("control client did not read the response in time");
+                            }
                         }
                     }
                     Ok(Err(error)) => eprintln!("control client error: {error}"),

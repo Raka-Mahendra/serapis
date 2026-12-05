@@ -4,6 +4,7 @@ import android.util.Log
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import org.json.JSONObject
 
 /**
  * Serves the `hvc3` channel.
@@ -53,11 +54,21 @@ class HvcServer(private val device: File, private val commands: Commands) {
             Frames.RPC_REQUEST -> {
                 val reply = commands.dispatch(payload)
                 if (!Frames.write(output, Frames.RPC_RESPONSE, reply)) {
+                    // An error frame is small and always fits; report the failure so the host is
+                    // not left waiting out its deadline.
                     Log.e(TAG, "reply too large for one frame: ${reply.size} bytes")
+                    val error = Json.error(requestId(payload), "reply too large for one frame")
+                    Frames.write(output, Frames.RPC_RESPONSE, error)
                 }
             }
             else -> Log.w(TAG, "ignoring frame kind $kind")
         }
+    }
+
+    private fun requestId(payload: ByteArray): Long = try {
+        JSONObject(String(payload, Charsets.UTF_8)).optLong("id")
+    } catch (_: Exception) {
+        0L
     }
 
     private companion object {

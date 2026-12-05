@@ -363,9 +363,9 @@ mod imp {
 
         let _transfer_keepalive =
             if let (Some(port), Some(input)) = (args.transfer_port, &args.transfer_input) {
-                make_fifo(input)?;
                 // 3 and 4 carry the RPC and event channels; 18 and 19 carry the sensors. A
-                // transfer port there would replace a working channel with a log file.
+                // transfer port there would replace a working channel with a log file. Validate
+                // before `make_fifo`, so a rejected port leaves no FIFO behind.
                 if matches!(port, 3 | 4) {
                     return Err(std::io::Error::other(format!(
                         "--transfer-port {port} is reserved for the RPC/event channels"
@@ -381,6 +381,7 @@ mod imp {
                 let slot = consoles.get_mut(port as usize).ok_or_else(|| {
                     std::io::Error::other(format!("--transfer-port {port} is out of range (0-19)"))
                 })?;
+                make_fifo(input)?;
                 *slot = ConsolePort {
                     hvc: port,
                     path: args.root.join(format!("hvc{port}.log")),
@@ -399,7 +400,9 @@ mod imp {
                 None
             };
 
-        let gpu_mode = match args.gpu_argument.as_deref() {
+        // crosvm accepts `backend=2d` in any case, so match the argument case-insensitively.
+        let gpu_argument = args.gpu_argument.as_deref().map(str::to_ascii_lowercase);
+        let gpu_mode = match gpu_argument.as_deref() {
             Some(argument) if argument.contains("backend=gfxstream") => GpuMode::Host,
             Some(argument) if argument.contains("backend=2d") => GpuMode::Guest,
             _ => GpuMode::None,

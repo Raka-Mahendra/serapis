@@ -35,9 +35,8 @@ pub fn verify_to(
     let temp = part_path(target);
     match copy_checked(&mut reader, &temp, target, expected_size, expected_sha256) {
         Ok(()) => {
-            // Replace the target only now. `rename` does not replace on Windows, so drop the old
-            // file first; a crash between the two leaves no `target`, which is the safe side.
-            let _ = std::fs::remove_file(target);
+            // `rename` replaces the target atomically on both Unix and Windows (Rust uses
+            // `MOVEFILE_REPLACE_EXISTING`), so a previous valid image is only lost on success.
             std::fs::rename(&temp, target).map_err(|source| {
                 let _ = std::fs::remove_file(&temp);
                 ProvisionError::Io {
@@ -47,7 +46,8 @@ pub fn verify_to(
             })
         }
         Err(error) => {
-            remove_temp(&temp)?;
+            // Keep the real cause; a cleanup failure must not replace it.
+            let _ = remove_temp(&temp);
             Err(error)
         }
     }

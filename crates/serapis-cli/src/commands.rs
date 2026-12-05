@@ -173,7 +173,16 @@ pub fn execute(cli: &Cli) -> Result<(), Failure> {
                 ));
             }
             let response = call(&path, &launch_request(2, package)).map_err(from_client)?;
-            print_ok(&response, &format!("launched {package}"), cli.json)
+            payload(&response).map_err(Failure::general)?;
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::json!({ "package": package, "status": "launched" })
+                );
+            } else {
+                println!("launched {package}");
+            }
+            Ok(())
         }
         Command::App {
             command: AppCommand::Shot { package, output },
@@ -230,13 +239,23 @@ fn run_install(
     }
     let response = call(control, &install_commit_request(12)).map_err(from_client)?;
     let result = payload(&response).map_err(Failure::general)?;
+    let value: serde_json::Value = serde_json::from_str(result)
+        .map_err(|error| Failure::general(format!("invalid install JSON: {error}")))?;
+
+    // The RPC can succeed while `pm install` failed; the exit code must reflect that.
+    if value.get("success").and_then(|value| value.as_bool()) == Some(false) {
+        let reason = value
+            .get("failure_reason")
+            .and_then(|value| value.as_str())
+            .or_else(|| value.get("output").and_then(|value| value.as_str()))
+            .unwrap_or("install failed");
+        return Err(Failure::general(format!("install failed: {reason}")));
+    }
 
     if json {
         println!("{result}");
         return Ok(());
     }
-    let value: serde_json::Value = serde_json::from_str(result)
-        .map_err(|error| Failure::general(format!("invalid install JSON: {error}")))?;
     let output = value
         .get("output")
         .and_then(|value| value.as_str())
@@ -256,16 +275,6 @@ fn payload(response: &Response) -> Result<&str, String> {
         .result
         .as_deref()
         .ok_or_else(|| "the agent returned no result".to_owned())
-}
-
-fn print_ok(response: &Response, message: &str, json: bool) -> Result<(), Failure> {
-    let result = payload(response).map_err(Failure::general)?;
-    if json {
-        println!("{result}");
-    } else {
-        println!("{message}");
-    }
-    Ok(())
 }
 
 fn print_status(response: &Response, json: bool) -> Result<(), Failure> {
