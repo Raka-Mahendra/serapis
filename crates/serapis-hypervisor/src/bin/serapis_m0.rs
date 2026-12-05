@@ -59,9 +59,25 @@ fn run_plan(args: &[String]) -> ExitCode {
         match args[index].as_str() {
             "--backend" => backend = Backend::from_name(value),
             "--root" => root = Some(PathBuf::from(value)),
-            "--mem" => memory_mb = value.parse().unwrap_or(0),
+            "--mem" => {
+                memory_mb = match value.parse() {
+                    Ok(megabytes) => megabytes,
+                    Err(_) => {
+                        eprintln!("--mem needs a number: {value}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
             "--profile" => profile.clone_from(value),
-            "--gpu" => gpu = GpuMode::from_name(value).unwrap_or(GpuMode::None),
+            "--gpu" => {
+                gpu = match GpuMode::from_name(value) {
+                    Some(mode) => mode,
+                    None => {
+                        eprintln!("--gpu must be host, guest or none: {value}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
             other => {
                 eprintln!("unknown option: {other}");
                 return ExitCode::from(2);
@@ -205,8 +221,25 @@ fn run_assess(args: &[String]) -> ExitCode {
                 };
                 match args[index].as_str() {
                     "--log" => log_path = Some(PathBuf::from(value)),
-                    "--frames" => evidence.window_frames = value.parse().unwrap_or(0),
-                    _ => evidence.fps = value.parse().ok(),
+                    "--frames" => {
+                        evidence.window_frames = match value.parse() {
+                            Ok(count) => count,
+                            Err(_) => {
+                                eprintln!("--frames needs a number: {value}");
+                                return ExitCode::from(2);
+                            }
+                        }
+                    }
+                    "--fps" => {
+                        evidence.fps = match value.parse() {
+                            Ok(fps) => Some(fps),
+                            Err(_) => {
+                                eprintln!("--fps needs a number: {value}");
+                                return ExitCode::from(2);
+                            }
+                        }
+                    }
+                    _ => {}
                 }
                 index += 1;
             }

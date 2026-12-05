@@ -34,8 +34,8 @@ pub const REQUIRED_CHANNELS: [u8; 5] =
 /// The minimum guest RAM that can still run Android 15 with a UI.
 pub const MIN_MEMORY_MB: u32 = 1024;
 
-/// The upper limit the supervisor accepts without an explicit warning.
-pub const MEMORY_WARN_MB: u32 = 8192;
+/// The hard upper limit the supervisor accepts for guest memory.
+pub const MEMORY_MAX_MB: u32 = 8192;
 
 /// The hypervisors that can be used. QEMU is the Windows fallback (design document §1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -263,7 +263,7 @@ impl LaunchSpec {
         Self {
             backend,
             kernel: root.join("kernel.bin"),
-            initrd: root.join("vendor_ramdisk.cpio.gz"),
+            initrd: root.join("initramfs.img"),
             blocks: vec![root.join("super.raw")],
             vsock_cid: None,
             no_usb: false,
@@ -337,7 +337,7 @@ impl LaunchSpec {
         if self.memory_mb < MIN_MEMORY_MB {
             out.push(Violation::MemoryTooLow(self.memory_mb));
         }
-        if self.memory_mb > MEMORY_WARN_MB {
+        if self.memory_mb > MEMORY_MAX_MB {
             out.push(Violation::MemoryAboveBudget(self.memory_mb));
         }
         if self.vcpus == 0 {

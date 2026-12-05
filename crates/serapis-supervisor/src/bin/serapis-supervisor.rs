@@ -17,7 +17,7 @@ mod imp {
         AudioMode, Backend, ConsoleKind, ConsolePort, GpuMode, LaunchSpec, NetMode,
     };
     use serapis_supervisor::process;
-    use serapis_supervisor::run::{RunConfig, run};
+    use serapis_supervisor::run::{Outcome, RunConfig, run};
     use serapis_vmm_control::{ControlError, VmmControl};
     use tokio::net::UnixListener;
     use tokio::time::timeout;
@@ -36,6 +36,17 @@ mod imp {
 
         fn inflate(&self, _bytes: u64) -> Result<(), ControlError> {
             Ok(())
+        }
+    }
+
+    /// Kills the sensors child when `serve` returns, however it returns, so an error path does
+    /// not orphan the `python3` process.
+    struct ChildGuard(std::process::Child);
+
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
         }
     }
 
@@ -204,6 +215,15 @@ mod imp {
     }
 
     fn default_token() -> u64 {
+        // A CSPRNG, not the clock: control-api.md defines the token as the session secret.
+        use std::io::Read;
+        let mut bytes = [0u8; 8];
+        if let Ok(mut file) = std::fs::File::open("/dev/urandom") {
+            if file.read_exact(&mut bytes).is_ok() {
+                return u64::from_le_bytes(bytes);
+            }
+        }
+        // Fallback only when /dev/urandom is unavailable; the supervisor still needs a token.
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|elapsed| elapsed.as_nanos() as u64)
@@ -213,7 +233,11 @@ mod imp {
     #[tokio::main]
     pub async fn main() -> ExitCode {
         match serve().await {
-            Ok(()) => ExitCode::SUCCESS,
+            Ok(Outcome::Shutdown) => ExitCode::SUCCESS,
+            Ok(Outcome::Restart) => {
+                eprintln!("serapis-supervisor: watchdog requested a restart; run the supervisor again");
+                ExitCode::from(1)
+            }
             Err(error) => {
                 eprintln!("serapis-supervisor: {error}");
                 ExitCode::from(1)
@@ -221,7 +245,7 @@ mod imp {
         }
     }
 
-    async fn serve() -> Result<(), Box<dyn std::error::Error>> {
+    async fn serve() -> Result<Outcome, Box<dyn std::error::Error>> {
         let args = Args::parse().map_err(std::io::Error::other)?;
         std::fs::create_dir_all(&args.root)?;
 
@@ -232,9 +256,8 @@ mod imp {
             let _ = std::fs::remove_file(path);
         }
 
-        let mut sensors_host = None;
         let mut sensor_fifos = None;
-        if args.sensors {
+        let _sensors_guard = if args.sensors {
             let control_out = args.root.join("sensors_control.out");
             let control_in = args.root.join("sensors_control.in");
             let data_out = args.root.join("sensors_data.out");
@@ -251,9 +274,11 @@ mod imp {
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .spawn()?;
-            sensors_host = Some(child);
             sensor_fifos = Some((control_out, control_in, data_out, data_in));
-        }
+            Some(ChildGuard(child))
+        } else {
+            None
+        };
 
         let mut consoles = Vec::with_capacity(20);
         for hvc in 0..20u8 {
@@ -337,7 +362,24 @@ mod imp {
         let _transfer_keepalive =
             if let (Some(port), Some(input)) = (args.transfer_port, &args.transfer_input) {
                 make_fifo(input)?;
-                consoles[port as usize] = ConsolePort {
+                // 3 and 4 carry the RPC and event channels; 18 and 19 carry the sensors. A
+                // transfer port there would replace a working channel with a log file.
+                if matches!(port, 3 | 4) {
+                    return Err(std::io::Error::other(format!(
+                        "--transfer-port {port} is reserved for the RPC/event channels"
+                    ))
+                    .into());
+                }
+                if args.sensors && matches!(port, 18 | 19) {
+                    return Err(std::io::Error::other(format!(
+                        "--transfer-port {port} is reserved for the sensors channels"
+                    ))
+                    .into());
+                }
+                let slot = consoles.get_mut(port as usize).ok_or_else(|| {
+                    std::io::Error::other(format!("--transfer-port {port} is out of range (0-19)"))
+                })?;
+                *slot = ConsolePort {
                     hvc: port,
                     path: args.root.join(format!("hvc{port}.log")),
                     kind: ConsoleKind::FileTwoWay {
@@ -355,6 +397,11 @@ mod imp {
                 None
             };
 
+        let gpu_mode = match args.gpu_argument.as_deref() {
+            Some(argument) if argument.contains("backend=gfxstream") => GpuMode::Host,
+            Some(argument) if argument.contains("backend=2d") => GpuMode::Guest,
+            _ => GpuMode::None,
+        };
         let spec = LaunchSpec {
             backend: Backend::Kvm,
             kernel: args.kernel.clone(),
@@ -368,12 +415,12 @@ mod imp {
             serial: args.root.join("serial.log"),
             consoles,
             kernel_cmdline: format!(
-                "console=hvc0 androidboot.serapis_profile={} androidboot.serapis_gpu_mode=none",
+                "console=hvc0 androidboot.serapis_profile={} androidboot.serapis_gpu_mode={gpu_mode}",
                 args.profile
             ),
             memory_mb: args.memory_mb,
             vcpus: 4,
-            gpu: GpuMode::None,
+            gpu: gpu_mode,
             gpu_argument: args.gpu_argument.clone(),
             x_display: args.x_display.clone(),
             disable_sandbox: args.disable_sandbox,
@@ -442,10 +489,7 @@ mod imp {
         // The clean stop is the control socket; it arrives with the shell (Task 10).
         let _ = child.kill();
         let _ = child.wait();
-        if let Some(mut sensors) = sensors_host {
-            let _ = sensors.kill();
-            let _ = sensors.wait();
-        }
+        // `_sensors_guard` kills the sensors process when `serve` returns.
         let _ = std::fs::remove_file(&rpc_path);
         let _ = std::fs::remove_file(&events_path);
         let _ = std::fs::remove_file(&control_path);
@@ -453,7 +497,7 @@ mod imp {
         match outcome {
             Ok(outcome) => {
                 println!("outcome: {outcome:?}");
-                Ok(())
+                Ok(outcome)
             }
             Err(error) => Err(Box::new(error)),
         }
