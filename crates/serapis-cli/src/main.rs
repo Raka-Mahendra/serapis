@@ -9,9 +9,9 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     match execute(&cli) {
         Ok(()) => ExitCode::from(Exit::Ok.code()),
-        Err(message) => {
-            eprintln!("{message}");
-            ExitCode::from(Exit::General.code())
+        Err(failure) => {
+            eprintln!("{}", failure.message());
+            ExitCode::from(failure.exit().code())
         }
     }
 }

@@ -4,12 +4,54 @@ use std::path::PathBuf;
 
 use base64::Engine;
 use serapis_agent_protocol::rpc::{Method, Request, Response};
+use serapis_core::error::AppError;
 
 use crate::cli::{AppCommand, Cli, Command};
-use crate::client::call;
+use crate::client::{ClientError, call};
+use crate::exit::Exit;
 
 const TIMEOUT_MS: u64 = 5_000;
 const LAUNCH_TIMEOUT_MS: u64 = 30_000;
+const INSTALL_COMMIT_TIMEOUT_MS: u64 = 30_000;
+
+/// A CLI failure with the exit code from `docs/reference/cli.md` §5.
+#[derive(Debug)]
+pub struct Failure {
+    error: AppError,
+    message: String,
+}
+
+impl Failure {
+    fn new(error: AppError, message: impl Into<String>) -> Self {
+        Self {
+            error,
+            message: message.into(),
+        }
+    }
+
+    fn general(message: impl Into<String>) -> Self {
+        Self::new(AppError::General, message)
+    }
+
+    pub fn exit(&self) -> Exit {
+        Exit::from(self.error)
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+/// A failure to reach or talk to the supervisor is a prerequisite (3) or a mode problem (5),
+/// so a script can tell "cannot" apart from "failed".
+fn from_client(error: ClientError) -> Failure {
+    let app = match error {
+        ClientError::Connect { .. } => AppError::Prerequisite,
+        ClientError::Unsupported => AppError::Incompatible,
+        ClientError::Io(_) | ClientError::Protocol(_) => AppError::General,
+    };
+    Failure::new(app, error.to_string())
+}
 
 pub fn status_request(id: u64) -> Request {
     Request {
@@ -29,11 +71,12 @@ pub fn launch_request(id: u64, package: &str) -> Request {
     }
 }
 
-pub fn screenshot_request(id: u64) -> Request {
+/// `getScreenshot` is global in M1; the package travels so a per-app scope can be added later.
+pub fn screenshot_request(id: u64, package: &str) -> Request {
     Request {
         id,
         method: Method::GetScreenshot,
-        params: "{}".to_owned(),
+        params: serde_json::json!({ "package": package }).to_string(),
         deadline_ms: TIMEOUT_MS,
     }
 }
@@ -74,7 +117,7 @@ pub fn install_commit_request(id: u64) -> Request {
         id,
         method: Method::InstallPackage,
         params: serde_json::json!({ "mode": "commit" }).to_string(),
-        deadline_ms: 30_000,
+        deadline_ms: INSTALL_COMMIT_TIMEOUT_MS,
     }
 }
 
@@ -109,38 +152,53 @@ fn default_data_dir() -> PathBuf {
     }
 }
 
-/// Run one command. The error is a message for the user; `main` maps it to an exit code.
-pub fn execute(cli: &Cli) -> Result<(), String> {
+/// Run one command. The failure carries the exit code `main` returns.
+pub fn execute(cli: &Cli) -> Result<(), Failure> {
     let path = control_path(cli);
     match &cli.command {
         Command::Status => {
-            let response = call(&path, &status_request(1)).map_err(display)?;
+            let response = call(&path, &status_request(1)).map_err(from_client)?;
             print_status(&response, cli.json)
         }
         Command::App {
-            command: AppCommand::Launch { package, .. },
+            command: AppCommand::Launch {
+                package,
+                wait_ready,
+            },
         } => {
-            let response = call(&path, &launch_request(2, package)).map_err(display)?;
-            print_ok(&response, &format!("launched {package}"))
+            if *wait_ready {
+                return Err(Failure::general(
+                    "--wait-ready is not implemented yet; drop it to launch without waiting",
+                ));
+            }
+            let response = call(&path, &launch_request(2, package)).map_err(from_client)?;
+            print_ok(&response, &format!("launched {package}"), cli.json)
         }
         Command::App {
             command: AppCommand::Shot { package, output },
         } => {
-            let response = call(&path, &screenshot_request(3)).map_err(display)?;
-            let png = decode_screenshot(&response)?;
-            std::fs::write(output, &png)
-                .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
-            println!(
-                "saved {} ({} bytes) for {package}",
-                output.display(),
-                png.len()
-            );
+            let response = call(&path, &screenshot_request(3, package)).map_err(from_client)?;
+            let png = decode_screenshot(&response).map_err(Failure::general)?;
+            std::fs::write(output, &png).map_err(|error| {
+                Failure::general(format!("cannot write {}: {error}", output.display()))
+            })?;
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "output": output.display().to_string(),
+                        "bytes": png.len(),
+                    })
+                );
+            } else {
+                println!("saved {} ({} bytes)", output.display(), png.len());
+            }
             Ok(())
         }
         Command::App {
             command: AppCommand::Install { apk, reinstall },
         } => run_install(&path, apk, *reinstall, cli.json),
-        other => Err(format!("not implemented: {other:?}")),
+        other => Err(Failure::general(format!("not implemented: {other:?}"))),
     }
 }
 
@@ -149,42 +207,41 @@ fn run_install(
     apk: &std::path::Path,
     reinstall: bool,
     json: bool,
-) -> Result<(), String> {
-    let bytes =
-        std::fs::read(apk).map_err(|error| format!("cannot read {}: {error}", apk.display()))?;
+) -> Result<(), Failure> {
+    let bytes = std::fs::read(apk)
+        .map_err(|error| Failure::general(format!("cannot read {}: {error}", apk.display())))?;
     let name = apk
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("upload.apk")
         .to_owned();
 
-    call(
+    // Every reply is checked: a failed `begin` or `chunk` must stop the upload, not be ignored.
+    let response = call(
         control,
         &install_begin_request(10, &name, bytes.len(), reinstall),
     )
-    .map_err(display)?;
+    .map_err(from_client)?;
+    payload(&response).map_err(Failure::general)?;
     for chunk in bytes.chunks(INSTALL_CHUNK) {
-        call(control, &install_chunk_request(11, chunk)).map_err(display)?;
+        let response = call(control, &install_chunk_request(11, chunk)).map_err(from_client)?;
+        payload(&response).map_err(Failure::general)?;
     }
-    let response = call(control, &install_commit_request(12)).map_err(display)?;
-    let result = payload(&response)?;
+    let response = call(control, &install_commit_request(12)).map_err(from_client)?;
+    let result = payload(&response).map_err(Failure::general)?;
 
     if json {
         println!("{result}");
         return Ok(());
     }
-    let value: serde_json::Value =
-        serde_json::from_str(result).map_err(|error| format!("invalid install JSON: {error}"))?;
+    let value: serde_json::Value = serde_json::from_str(result)
+        .map_err(|error| Failure::general(format!("invalid install JSON: {error}")))?;
     let output = value
         .get("output")
         .and_then(|value| value.as_str())
         .unwrap_or("ok");
     println!("installed {} ({output})", apk.display());
     Ok(())
-}
-
-fn display(error: crate::client::ClientError) -> String {
-    error.to_string()
 }
 
 fn payload(response: &Response) -> Result<&str, String> {
@@ -200,20 +257,24 @@ fn payload(response: &Response) -> Result<&str, String> {
         .ok_or_else(|| "the agent returned no result".to_owned())
 }
 
-fn print_ok(response: &Response, message: &str) -> Result<(), String> {
-    payload(response)?;
-    println!("{message}");
+fn print_ok(response: &Response, message: &str, json: bool) -> Result<(), Failure> {
+    let result = payload(response).map_err(Failure::general)?;
+    if json {
+        println!("{result}");
+    } else {
+        println!("{message}");
+    }
     Ok(())
 }
 
-fn print_status(response: &Response, json: bool) -> Result<(), String> {
-    let result = payload(response)?;
+fn print_status(response: &Response, json: bool) -> Result<(), Failure> {
+    let result = payload(response).map_err(Failure::general)?;
     if json {
         println!("{result}");
         return Ok(());
     }
-    let value: serde_json::Value =
-        serde_json::from_str(result).map_err(|error| format!("invalid status JSON: {error}"))?;
+    let value: serde_json::Value = serde_json::from_str(result)
+        .map_err(|error| Failure::general(format!("invalid status JSON: {error}")))?;
     let state = value
         .get("boot_state")
         .and_then(|value| value.as_str())

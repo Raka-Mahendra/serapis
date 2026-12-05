@@ -26,7 +26,9 @@ impl ClipboardSync {
         }
         self.enabled = enabled;
         Some(Request {
-            id: 0,
+            // Non-zero: `0` is the agent's parse-failure sentinel, so a real request must not use
+            // it (ADR-0004 requires a correlation id).
+            id: 4,
             method: Method::SetClipboardSync,
             params: format!("{{\"enabled\":{enabled}}}"),
             deadline_ms: TOGGLE_TIMEOUT_MS,

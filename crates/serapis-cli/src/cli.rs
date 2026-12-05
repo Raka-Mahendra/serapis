@@ -40,11 +40,14 @@ pub enum Command {
     Init {
         #[arg(long)]
         force: bool,
+        /// Confirm a destructive `--force` reset without an interactive prompt.
+        #[arg(long)]
+        yes: bool,
     },
     Status,
     Session {
         #[command(subcommand)]
-        command: Lifecycle,
+        command: SessionCommand,
     },
     Container {
         #[command(subcommand)]
@@ -78,6 +81,13 @@ pub enum Lifecycle {
     Start,
     Stop,
     Restart,
+}
+
+/// `session` has no `restart`; only `container` does (`docs/reference/cli.md` §1).
+#[derive(Debug, Subcommand)]
+pub enum SessionCommand {
+    Start,
+    Stop,
 }
 
 #[derive(Debug, Subcommand)]

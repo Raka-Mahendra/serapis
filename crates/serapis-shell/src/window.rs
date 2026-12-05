@@ -1,6 +1,8 @@
 //! The one host window: the guest surface plus pointer mapping.
 
-/// Guest screen size the surface maps onto. The `phone` profile is 720x1280.
+/// Guest surface size the window maps onto. This is the `--gpu` window size
+/// (`displays=[[mode=windowed[720,1280]]]`), not the profile resolution: the `phone` profile is
+/// 1080x2400, and deriving the surface from the profile is part of the shell transport work.
 pub const GUEST_WIDTH: u16 = 720;
 pub const GUEST_HEIGHT: u16 = 1280;
 

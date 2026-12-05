@@ -7,6 +7,11 @@ use std::path::Path;
 
 use serapis_agent_protocol::rpc::{Request, Response};
 
+/// The supervisor bounds one forwarded call at 35 s (`run.rs` `CONTROL_DEADLINE`); the client
+/// waits a little past that so the supervisor's own error arrives first.
+#[cfg(unix)]
+const SUPERVISOR_CALL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(35);
+
 #[derive(Debug, thiserror::Error)]
 pub enum ClientError {
     #[error("cannot reach the supervisor at {path}: {source}")]
@@ -37,7 +42,7 @@ pub fn call(path: &Path, request: &Request) -> Result<Response, ClientError> {
     })?;
 
     // `control-api.md` forbids a call without a deadline; the supervisor also bounds the call.
-    let deadline = Some(std::time::Duration::from_secs(35));
+    let deadline = Some(SUPERVISOR_CALL_DEADLINE);
     stream.set_read_timeout(deadline)?;
     stream.set_write_timeout(deadline)?;
 

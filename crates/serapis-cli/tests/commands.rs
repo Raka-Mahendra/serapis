@@ -24,8 +24,10 @@ fn a_launch_request_carries_the_package() {
 
 #[test]
 fn a_screenshot_request_asks_for_the_screenshot() {
-    let request = screenshot_request(3);
+    let request = screenshot_request(3, "com.example.app");
     assert_eq!(request.method, Method::GetScreenshot);
+    let params: serde_json::Value = serde_json::from_str(&request.params).unwrap();
+    assert_eq!(params["package"], "com.example.app");
 }
 
 #[test]
