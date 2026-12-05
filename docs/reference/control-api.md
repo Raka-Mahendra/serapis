@@ -12,7 +12,7 @@ kept as close as possible so users who have used the emulator do not have to lea
 
 | Aspect | Decision |
 |---|---|
-| Transport | gRPC/HTTP2 over the `hvc3` channel (host ↔ guest), `crosvm_control` (host ↔ VMM) |
+| Transport | Length-prefixed JSON frames over the `hvc3` channel (host ↔ guest), `crosvm_control` (host ↔ VMM) ([ADR-0012](../adr/0012-rpc-wire-format.md)) |
 | Bind | loopback only; no mode listens on a network interface |
 | Authorization | random token per session, sent by the host during the handshake; rejected after 1 failure |
 | Version | `major.minor`; adding a method is a minor change, a semantic change is major |
@@ -20,6 +20,10 @@ kept as close as possible so users who have used the emulator do not have to lea
 
 One rule is not negotiable: no call without a deadline. A hung VM must not make the host UI
 hang with it.
+
+The `hvc3` and `hvc4` frames are `[u32 LE length][kind: u8][payload]`, where the length covers
+the kind byte and the payload; the payload is JSON for RPC. The maximum frame is 1 MiB
+([ADR-0012](../adr/0012-rpc-wire-format.md)).
 
 ### VMM transport (`crosvm_control`)
 
@@ -44,11 +48,14 @@ seconds) while suspended, and resumes (`+3536` bytes in 8 seconds) after resumin
 
 ## 2. Methods
 
+This is the v1 target. M1 ships `getStatus`, `launchApp`, `getScreenshot` and
+`installPackage` only; the rows below note the M1 shape where it differs.
+
 ### Status and lifecycle
 
 | Method | Input | Output |
 |---|---|---|
-| `getStatus` | none | `boot_state`, `uptime_ms`, `gpu_mode`, `profile`, `agent_version` |
+| `getStatus` | none | `boot_state`, `uptime_ms`, `gpu_mode`, `profile`, `agent_version` (M1 returns `boot_state`, `agent_version`) |
 | `getProperties` | list of keys | map of active `androidboot.serapis_*` values |
 | `shutdown` | `force: bool` | `ok` |
 | `reboot` | none | `ok` |
@@ -58,9 +65,9 @@ seconds) while suspended, and resumes (`+3536` bytes in 8 seconds) after resumin
 | Method | Input | Output |
 |---|---|---|
 | `listPackages` | `include_system: bool` | list of `package_name`, `label`, `version_name`, `icon_png` |
-| `installPackage` | stream `apk`, `replace: bool` | `package_name`, `success`, `failure_reason` |
+| `installPackage` | stream `apk`, `replace: bool` (M1 uses `begin`, `chunk`, `commit`) | `package_name`, `success`, `failure_reason` (M1 returns `success`, `output`) |
 | `uninstallPackage` | `package_name` | `ok` |
-| `launchApp` | `package_name`, `activity?` | `task_id`, `surface_id` |
+| `launchApp` | `package_name`, `activity?` | `task_id`, `surface_id` (M1 returns `ok`) |
 | `stopApp` | `package_name` | `ok` |
 | `listTasks` | none | list of `task_id`, `package_name`, `surface_id`, `state` |
 | `resizeTask` | `task_id`, `width`, `height`, `dpi` | `surface_id` |
@@ -114,7 +121,8 @@ provides `--no-clipboard-autosync` for the same reason.
 ## 3. CLI counterparts
 
 Every method must have a command counterpart, and the reverse. Without this rule the API and
-CLI drift apart and only one of them gets tested.
+CLI drift apart and only one of them gets tested. In M1 only `serapis status`,
+`serapis app install`, `serapis app launch` and `serapis app shot` exist; the rest are stubs.
 
 | CLI | RPC |
 |---|---|

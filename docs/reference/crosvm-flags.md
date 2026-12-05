@@ -52,6 +52,23 @@ Parser evidence:
   and `--shared-dir /tmp:/mnt:type=fs` passes parsing until it fails to open
   `/nonexistent-initrd` (exit code 1). `--audio null` is rejected (exit code 35).
 
+### 2.1 Flags and forms added in M1
+
+These are emitted by `LaunchSpec::argv()` and were accepted by the pinned binary during the M1
+supervisor boots (a parse failure would have stopped crosvm before `boot_completed`). They
+belong here so the "only permission" rule above stays true.
+
+| Flag or form | Emitted as | Note |
+|---|---|---|
+| `--no-usb` | `--no-usb` | the image needs no USB controller |
+| `--no-smt` | `--no-smt` | the image runs per core |
+| `--vsock` | `--vsock cid=N` | only when `vsock_cid` is set; debug only, not the control path ([ADR-0004](../adr/0004-hvc-control-channel.md)) |
+| `--serial` two-way | `...,type=unix-stream,path=PATH,input-unix-stream` | hvc3, the RPC channel |
+| `--serial` stream | `...,type=unix-stream,path=PATH` | hvc4, the event channel |
+| `--serial` sink | `...,type=sink` | holds a port number without a path |
+| raw serial `earlycon` | `hardware=serial,type=file,path=PATH,earlycon=true` | early kernel output |
+| virtio-console `console` | `...,console=true` | marks hvc0 as the kernel console |
+
 ## 3. Flags that must not be used
 
 | Old flag | Why | Evidence |
@@ -180,3 +197,4 @@ the test cannot pass just by checking nothing.
 | 2026-12-01 | Created from Windows `run --help`, `run --version` (absent), and the parser test without a hypervisor |
 | 2026-12-01 | Linux column filled from measurements of the `~/src/crosvm/target/release/crosvm` binary in an Ubuntu 24.04 VM (`serapis-m0-linux`) |
 | 2026-12-01 | The `--features gfxstream,gfxstream_display,x` build succeeded after `minigbm`+`gfxstream` were installed; the Linux-only flag table (`--x-display`, `--gpu-render-server`, `--disable-sandbox`) was added |
+| 2026-12-05 | Added the M1 flags and console forms the code emits (section 2.1) so the "only permission" rule holds ([ADR-0012](../adr/0012-rpc-wire-format.md)) |

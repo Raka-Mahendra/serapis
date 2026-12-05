@@ -51,6 +51,10 @@ in Cuttlefish's `crosvm_manager.cpp`; they are not verified for the crosvm + WHP
 With `serapis_gpu_mode=none`, the guest boots without SurfaceFlinger and is only useful for
 headless tests.
 
+The host currently sets only `serapis_profile` and `serapis_gpu_mode` on the kernel command
+line; the `androidboot.hardware.*` values come from the image. Setting them from
+`serapis_gpu_mode` on the host is open ([ADR-0012](../adr/0012-rpc-wire-format.md)).
+
 ## 3. virtio-console channels
 
 The control channel uses a multiplexed virtio-console, not vsock
@@ -61,23 +65,23 @@ The control channel uses a multiplexed virtio-console, not vsock
 | `hvc0` | kernel log | `dmesg` output | free-form lines |
 | `hvc1` | emergency console | serial shell when init fails | free-form lines |
 | `hvc2` | logcat | `logcat -v threadtime` | free-form lines |
-| `hvc3` | RPC agent | schema-checked request/reply | length + checksum |
-| `hvc4` | event | boot complete, app start/stop, focus | JSON lines |
+| `hvc3` | RPC agent | schema-checked request/reply | length-prefixed JSON frames ([ADR-0012](../adr/0012-rpc-wire-format.md)) |
+| `hvc4` | event | boot complete, app start/stop, focus | length-prefixed event frames ([ADR-0012](../adr/0012-rpc-wire-format.md)) |
 
-Channels `hvc0` through `hvc2` are text streams with no message boundary guarantee; the host
-must not assume one line is one complete record on channel `hvc3`.
+Channels `hvc0` through `hvc2` are text streams with no message boundary guarantee. Channels
+`hvc3` and `hvc4` are framed: one frame is one record.
 
 ## 4. Boot sequence the host expects
 
 ```
-1. guest writes "serapis: agent listening" on hvc3
-2. host sends RPC `getStatus` and waits for a reply < 2 s
-3. host waits for the `boot_completed` event on hvc4
+1. guest writes `boot_completed` on hvc4 once the agent is serving
+2. host waits for that event
+3. host writes the session token on hvc3 and expects it echoed (the handshake)
 4. host marks READY and shows the window
 ```
 
-If step 2 fails three times in a row, the supervisor treats the agent as dead and reports the
-failure instead of waiting without a limit.
+If the handshake fails three times in a row, the supervisor treats the agent as dead and
+reports the failure instead of waiting without a limit.
 
 ## 5. Sources
 
