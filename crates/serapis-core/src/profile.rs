@@ -83,10 +83,15 @@ impl Profile {
     }
 
     fn check(&self) -> Result<(), ProfileError> {
-        if self.name.is_empty() || !self.name.chars().all(|c| c.is_ascii_lowercase()) {
+        let valid = !self.name.is_empty()
+            && self
+                .name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+        if !valid {
             return Err(ProfileError::Rule {
                 name: self.name.clone(),
-                reason: "name must be lowercase ASCII",
+                reason: "name must use lowercase letters, digits, '-' or '_'",
             });
         }
         if self.snapshot_ok && self.gpu_mode != GpuMode::Guest {

@@ -10,7 +10,7 @@ The pattern comes from Cuttlefish, which keeps `config_phone.json`, `config_tabl
 
 | Key | Type | Required | Meaning |
 |---|---|---|---|
-| `name` | string | yes | must match the file name without `.json` |
+| `name` | string | yes | must match the file name without `.json`, using lowercase letters, digits, `-` or `_` |
 | `description` | string | no | one sentence, for humans |
 | `display.width` | int | yes | logical width in pixels |
 | `display.height` | int | yes | logical height in pixels |
@@ -24,7 +24,8 @@ The pattern comes from Cuttlefish, which keeps `config_phone.json`, `config_tabl
 ## Rules
 
 1. **`name` must match the file name.** The `tablet` profile may only live in
-   `profiles/tablet.json`.
+   `profiles/tablet.json`. The name uses lowercase letters, digits, `-` or `_`, so `pixel_8`
+   and `tv-4k` are valid names.
 2. **`snapshot_ok: true` is only valid when `gpu_mode` is `guest`.** crosvm and Cuttlefish
    reject accelerated graphics combined with snapshot
    ([ADR-0005](../docs/adr/0005-snapshot-as-separate-mode.md)). `snapshot.json` is the only
