@@ -8,7 +8,7 @@
 //! The local client is the CLI or the Shell; the guest channel is the two-way `hvc3` stream the
 //! supervisor already owns after the handshake.
 
-use serapis_agent_protocol::Kind;
+use serapis_agent_protocol::{Frame, Kind};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::link::{LinkError, read_frame, write_frame};
@@ -23,17 +23,33 @@ pub enum ControlError {
     NotResponse(Kind),
 }
 
-/// Read one request from `client`, forward it on `guest`, and write the response back.
-pub async fn forward<G, C>(guest: &mut G, client: &mut C) -> Result<(), ControlError>
+/// Read one request frame from the client. This touches only the client stream, so it is safe to
+/// time out: dropping the future loses at most this client's partial frame.
+pub async fn read_request<C>(client: &mut C) -> Result<Frame, ControlError>
 where
-    G: AsyncRead + AsyncWrite + Unpin,
-    C: AsyncRead + AsyncWrite + Unpin,
+    C: AsyncRead + Unpin,
 {
     let request = read_frame(client).await?;
     if request.kind != Kind::RpcRequest {
         return Err(ControlError::NotRequest(request.kind));
     }
-    write_frame(guest, &request).await?;
+    Ok(request)
+}
+
+/// Forward one already-read request on `guest` and write the response back to `client`.
+///
+/// This writes to the shared guest stream, so the caller must not cancel it once it has started:
+/// a half-written frame leaves `hvc3` desynchronised. A timeout here is a fatal condition.
+pub async fn forward_request<G, C>(
+    guest: &mut G,
+    client: &mut C,
+    request: &Frame,
+) -> Result<(), ControlError>
+where
+    G: AsyncRead + AsyncWrite + Unpin,
+    C: AsyncRead + AsyncWrite + Unpin,
+{
+    write_frame(guest, request).await?;
 
     let response = read_frame(guest).await?;
     if response.kind != Kind::RpcResponse {
@@ -42,4 +58,14 @@ where
     write_frame(client, &response).await?;
 
     Ok(())
+}
+
+/// Read one request from `client`, forward it on `guest`, and write the response back.
+pub async fn forward<G, C>(guest: &mut G, client: &mut C) -> Result<(), ControlError>
+where
+    G: AsyncRead + AsyncWrite + Unpin,
+    C: AsyncRead + AsyncWrite + Unpin,
+{
+    let request = read_request(client).await?;
+    forward_request(guest, client, &request).await
 }

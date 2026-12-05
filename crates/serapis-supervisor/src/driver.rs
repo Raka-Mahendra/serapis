@@ -112,6 +112,10 @@ impl<C: VmmControl> Driver<C> {
         }
         self.state.apply(Event::Wake);
         self.idle_since = None;
+        // The watchdog is not polled while dozing, so restart its clock here. Without this, the
+        // first tick after a doze longer than the threshold sees stale silence and restarts a
+        // healthy guest.
+        self.watchdog.heartbeat(Heartbeat::now());
         self.control.resume()
     }
 

@@ -124,6 +124,19 @@ async fn a_paused_guest_is_not_treated_as_hung() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_wake_after_a_long_doze_does_not_restart_the_guest() {
+    let (mut driver, _) = ready_driver();
+
+    driver.on_idle().unwrap();
+    tokio::time::advance(Duration::from_secs(120)).await;
+    driver.on_wake().unwrap();
+    assert_eq!(driver.state(), State::Ready);
+
+    // The watchdog clock restarted on wake, so the stale doze silence is not a hang.
+    assert_eq!(driver.tick(), Step::None);
+}
+
+#[tokio::test(start_paused = true)]
 async fn seven_minutes_of_doze_shuts_the_vm_down() {
     let (mut driver, _) = ready_driver();
 

@@ -37,6 +37,8 @@ pub enum RunError {
     Link(#[from] LinkError),
     #[error("the guest did not finish booting in time")]
     BootTimeout,
+    #[error("a control call exceeded the deadline; the hvc3 stream is desynchronised")]
+    ControlDesync,
 }
 
 /// The boot and timing budget for one run.
@@ -120,15 +122,28 @@ where
         // dropped; it must not stop the guest.
         match clients.try_recv() {
             Ok(mut client) => {
-                match tokio::time::timeout(
-                    CONTROL_DEADLINE,
-                    crate::control::forward(rpc, &mut client),
-                )
-                .await
+                // Reading the client's request touches only the client, so a timeout here is
+                // safe: the client is dropped and the guest stream is untouched.
+                match tokio::time::timeout(CONTROL_DEADLINE, crate::control::read_request(&mut client))
+                    .await
                 {
-                    Ok(Ok(())) => {}
+                    Ok(Ok(request)) => {
+                        // This writes to the shared `hvc3` stream. A timeout can leave a
+                        // half-written frame, so a deadline overrun ends the run instead of
+                        // continuing on a desynchronised stream.
+                        match tokio::time::timeout(
+                            CONTROL_DEADLINE,
+                            crate::control::forward_request(rpc, &mut client, &request),
+                        )
+                        .await
+                        {
+                            Ok(Ok(())) => {}
+                            Ok(Err(error)) => eprintln!("control client error: {error}"),
+                            Err(_) => break Err(RunError::ControlDesync),
+                        }
+                    }
                     Ok(Err(error)) => eprintln!("control client error: {error}"),
-                    Err(_) => eprintln!("control client exceeded the deadline"),
+                    Err(_) => eprintln!("control client sent no request before the deadline"),
                 }
                 continue;
             }
