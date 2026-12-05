@@ -22,7 +22,9 @@ pub enum ControlError {
 pub trait VmmControl {
     fn pause(&self) -> Result<(), ControlError>;
     fn resume(&self) -> Result<(), ControlError>;
-    /// Adds guest memory without a reboot; `bytes` is in bytes.
+    /// Inflates the balloon, which reclaims guest memory for the host (the opposite of adding
+    /// memory). `bytes` is the size passed to `crosvm_client_balloon_vms`. Not yet verified against
+    /// a live VM (`docs/evidence/2026-12-01-m1-vmm-control.md`).
     fn inflate(&self, bytes: u64) -> Result<(), ControlError>;
 }
 
