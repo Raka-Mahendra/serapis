@@ -131,7 +131,6 @@ def main():
     print(f"decoded cpio {len(decoded)} bytes")
 
     entries = parse_cpio(decoded)
-    names = {entry[0] for entry in entries}
     print(f"{len(entries)} members; first {entries[0][0]!r}, last {entries[-1][0]!r}")
 
     for spec in args.add:
@@ -144,7 +143,6 @@ def main():
             (key, 0o100644, 0, 0, 1, 0, 0, 0, 0, 0, body)
         )
         entries.append(trailer)
-        names.add(key)
         print(f"added {name} ({len(body)} bytes)")
 
     cpio = build_cpio(entries)

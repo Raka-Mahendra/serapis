@@ -44,7 +44,8 @@ fn exit(code: i32) -> ExitCode {
     if code == 0 {
         ExitCode::SUCCESS
     } else {
-        ExitCode::from(code as u8)
+        // A gate maps any failure to 1; `code as u8` would truncate a status such as 256 to 0.
+        ExitCode::FAILURE
     }
 }
 
@@ -56,7 +57,10 @@ fn run_docs() -> ExitCode {
 ///
 /// Returns the module exit code, or `3` when no interpreter is found.
 fn python_module(module: &str) -> i32 {
-    // Windows installs `python`; many Linux distributions only have `python3`.
+    // Windows installs `python`; many Linux distributions only have `python3`. `python` may be a
+    // Python 2 interpreter that cannot import these modules, so remember its failure and give
+    // `python3` a chance before returning.
+    let mut first_failure: Option<i32> = None;
     for candidate in ["python", "python3"] {
         let status = Command::new(candidate)
             .args(["-m", module])
@@ -65,11 +69,18 @@ fn python_module(module: &str) -> i32 {
 
         match status {
             Ok(status) if status.success() => return 0,
-            Ok(status) => return status.code().unwrap_or(1),
+            Ok(status) => {
+                if first_failure.is_none() {
+                    first_failure = Some(status.code().unwrap_or(1));
+                }
+            }
             Err(_) => continue,
         }
     }
 
+    if let Some(code) = first_failure {
+        return code;
+    }
     eprintln!("python not found; install Python 3 or run `python -m {module}` yourself");
     3
 }
@@ -94,13 +105,13 @@ fn run_ci() -> ExitCode {
     for (program, args) in steps {
         let code = run(program, args);
         if code != 0 {
-            return ExitCode::from(code as u8);
+            return ExitCode::FAILURE;
         }
     }
     for module in ["tools.check_docs", "tools.i18n_audit"] {
         let code = python_module(module);
         if code != 0 {
-            return ExitCode::from(code as u8);
+            return ExitCode::FAILURE;
         }
     }
     ExitCode::SUCCESS

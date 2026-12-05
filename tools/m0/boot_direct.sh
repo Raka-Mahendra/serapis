@@ -179,7 +179,8 @@ echo "crosvm exit=$RC after $((END - START))s"
 echo
 echo "=== boot markers (hvc0) ==="
 for pat in boot_completed SurfaceFlinger zygote 'init:' 'Android '; do
-  printf '%-18s %s\n' "$pat" "$(grep -ac "$pat" "$T8/hvc0.log" 2>/dev/null || echo 0)"
+  count=$(grep -ac "$pat" "$T8/hvc0.log" 2>/dev/null) || count=0
+  printf '%-18s %s\n' "$pat" "$count"
 done
 echo
 echo "=== last 30 lines of hvc0 ==="

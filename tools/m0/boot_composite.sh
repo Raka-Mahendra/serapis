@@ -30,7 +30,7 @@ cp "$CF/os_composite_gpt_header.img" "$CF/os_composite_gpt_footer.img" \
    "$CF/persistent_composite_gpt_header.img" "$CF/persistent_composite_gpt_footer.img" \
    "$CF/misc.img" "$CF/metadata.img" "$CF/uboot_env.img" \
    "$CF/persistent_vbmeta.img" "$CF/internal/factory_reset_protected.img" \
-   "$CF/internal/bootconfig" "$CF/pflash.img" "$T8/"
+   "$CF/internal/bootconfig" "$CF/pflash.img" "$T8/" || exit 1
 
 echo "=== 2. build the OS composite disk with the Serapis tool ==="
 python3 "$TOOL" build \
@@ -116,7 +116,8 @@ ls -l "$T8"/*.log 2>/dev/null
 echo
 echo "=== boot markers (hvc0) ==="
 for pat in boot_completed SurfaceFlinger zygote 'init:' 'Android '; do
-  printf '%-18s %s\n' "$pat" "$(grep -ac "$pat" "$T8/hvc0.log" 2>/dev/null || echo 0)"
+  count=$(grep -ac "$pat" "$T8/hvc0.log" 2>/dev/null) || count=0
+  printf '%-18s %s\n' "$pat" "$count"
 done
 echo
 echo "=== last 25 lines of hvc0 ==="

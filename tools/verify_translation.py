@@ -79,12 +79,16 @@ def main() -> int:
         old = git_show(path)
         if old is None:
             continue
-        new = Path(path).read_text(encoding="utf-8")
+        target = Path(path)
+        # A deleted file is not a translation change.
+        if not target.is_file():
+            continue
+        new = target.read_text(encoding="utf-8")
         if old == new:
             continue
         a, b = metrics(old), metrics(new)
         issues = []
-        for key in ("fences", "code_blocks", "headings", "table_rows"):
+        for key in ("fences", "code_blocks", "headings", "heading_depth", "table_rows"):
             issues.append(describe(key, a[key], b[key]))
         for key in ("inline_code", "links", "numbers"):
             issues.append(describe(key, a[key], b[key]))

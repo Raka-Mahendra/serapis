@@ -25,11 +25,14 @@ def normalize(text: str) -> str:
     return text.replace(EM_DASH, "-")
 
 
+IGNORED_DIRS = {".git", "node_modules", "target", "build", "dist", "out", ".venv", "run"}
+
+
 def markdown_files() -> list[pathlib.Path]:
     return [
         p
         for p in sorted(ROOT.rglob("*.md"))
-        if ".git" not in p.parts and "target" not in p.parts
+        if not any(part in IGNORED_DIRS for part in p.relative_to(ROOT).parts)
     ]
 
 

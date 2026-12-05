@@ -16,7 +16,7 @@ out/
 
 # M0 working area: measurement output and raw logs do not enter the repo
 run/
-*.snap/
+*.snap
 
 # Large artifacts: never enter the repo
 *.img
