@@ -67,6 +67,30 @@ fn a_valid_download_is_kept() {
     std::fs::remove_file(target).ok();
 }
 
+#[test]
+fn a_failed_verification_keeps_an_existing_image() {
+    let target = temp_target("existing");
+    std::fs::write(&target, b"old").unwrap();
+
+    let result = verify_to(&b"hello"[..], &target, 5, "deadbeef");
+
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), b"old");
+    std::fs::remove_file(target).ok();
+}
+
+#[test]
+fn a_valid_download_replaces_an_existing_image() {
+    const HELLO_SHA256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+    let target = temp_target("replace");
+    std::fs::write(&target, b"an older and longer image").unwrap();
+
+    verify_to(&b"hello"[..], &target, 5, HELLO_SHA256).unwrap();
+
+    assert_eq!(std::fs::read(&target).unwrap(), b"hello");
+    std::fs::remove_file(target).ok();
+}
+
 fn temp_target(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("serapis-provision-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create the fixture directory");
